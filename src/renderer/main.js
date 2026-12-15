@@ -10,6 +10,8 @@ import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./u
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
 import { MODELS, noiseOf, batteryOf, sceneState } from "./models.js";
 import { bridge } from "./transports.js";
+import { homeScreen } from "./ui/home.js";
+import { updateDevice } from "./devices.js";
 
 const ACCENTS = {
   anc: ["#5aa9ff", "#9ad8ff"],
@@ -67,11 +69,33 @@ ctx.setFinish = (name) => {
   setUI({ finish: name });
   if (glbHeadset) glbHeadset.setFinish(name);
 };
+// Loading screen (markup lives in index.html so it shows before this script runs).
+const splash = document.getElementById("splash");
+const splashStart = performance.now();
+function splashStatus(text, pct) {
+  if (!splash) return;
+  splash.querySelector(".sp-status").textContent = text;
+  if (pct != null) splash.style.setProperty("--sp-progress", pct + "%");
+}
+let splashGone = false;
+function hideSplash() {
+  if (!splash || splashGone) return;
+  splashGone = true;
+  splashStatus("Ready", 100);
+  const wait = Math.max(0, 900 - (performance.now() - splashStart));
+  setTimeout(() => { splash.classList.add("out"); setTimeout(() => splash.remove(), 700); }, wait);
+}
+setTimeout(hideSplash, 8000); // never keep the app hidden behind the splash
+
 if (window.native && window.native.readAsset) {
+  splashStatus("Loading 3D headset…", 35);
   window.native.readAsset(MODEL_FILE)
-    .then((bytes) => createGlbHeadphones(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { finish: store.ui.finish }))
+    .then((bytes) => { splashStatus("Preparing materials…", 70); return createGlbHeadphones(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { finish: store.ui.finish }); })
     .then((api) => { glbHeadset = api; stage.upgradeModel("xm6", api); setUI({ modelCredit: api.credit }); })
-    .catch((e) => log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message));
+    .catch((e) => log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message))
+    .finally(() => requestAnimationFrame(() => requestAnimationFrame(hideSplash)));
+} else {
+  requestAnimationFrame(hideSplash);
 }
 
 const tabBar = h("nav.tabs");
@@ -89,6 +113,16 @@ for (const t of TABS) {
 sidebar.append(tabBar, panelsWrap);
 
 const connect = connectDialog();
+async function connectTo(target) {
+  const ok = await actions.connect(target);
+  if (ok === false && store.conn.error) toast(store.conn.error, "err", 5200);
+}
+const home = homeScreen({
+  onConnect: (t) => { home.hide(); connectTo(t); },
+  onAdd: () => { home.hide(); connect.open(); },
+  onDemo: (model) => { home.hide(); connectTo({ kind: "demo", model, name: `${MODELS[model].name} (demo)` }); },
+  onPreview: () => home.hide(),
+});
 const gesture = h("div.gesture-chip");
 const dockSlot = h("div.dock-slot");
 const hotspotSlot = h("div.hotspot-slot");
@@ -121,7 +155,7 @@ function buildForModel() {
 }
 
 app.append(
-  titleBar(),
+  titleBar({ onHome: () => (home.open ? home.hide() : home.show()) }),
   h("div.top-left", {}, deviceCard({ openConnect: connect.open })),
   dockSlot,
   viewToolbar(stage),
@@ -130,6 +164,7 @@ app.append(
   gesture,
   toastBox,
   h("div.drop-hint", {}, icon("upload", 28), h("b", {}, "Drop a .glb to use your own model")),
+  home.el,
 );
 document.documentElement.style.setProperty("--sidebar-w", SIDEBAR_W + "px");
 
@@ -213,6 +248,8 @@ subscribe((st, keys, source) => {
   else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : st.model === "liberty" ? "#f4f6ff" : "#3a8cff");
   else stage.hp.setLed("off");
 
+  if (c.status === "connected" && c.deviceId) rememberLive(c.deviceId, st.model, s);
+
   if (c.status !== lastStatus) {
     if (c.status === "connected") {
       stage.celebrate();
@@ -227,6 +264,20 @@ subscribe((st, keys, source) => {
   if (keys.includes("eqBass") && s.eqBass > 0) stage.hp.thump(Math.min(1, s.eqBass / 10));
 });
 
+// Keep the home screen's "last battery / firmware" for this headset current (written at most every few seconds).
+let liveTimer = 0;
+function rememberLive(id, model, s) {
+  if (liveTimer) return;
+  liveTimer = setTimeout(() => {
+    liveTimer = 0;
+    const b = batteryOf(model, s);
+    const battery = b.parts ? { L: b.parts.L, R: b.parts.R, case: b.parts.C } : b.pct != null ? { pct: b.pct } : null;
+    const patch = { battery };
+    if (s.firmware) patch.firmware = s.firmware;
+    if (battery) updateDevice(id, patch);
+  }, 3000);
+}
+
 /* ------------------------------------------------------------------ input */
 
 window.addEventListener("keydown", (e) => {
@@ -239,7 +290,7 @@ window.addEventListener("keydown", (e) => {
     actions.setNoiseMode(order[(order.indexOf(noiseOf(store.model, store.state)) + 1) % 3]);
   } else if (k === "e") { setUI({ explode: !store.ui.explode }); stage.setExplode(store.ui.explode); }
   else if (k === "r") stage.resetView();
-  else if (k === "escape") connect.close();
+  else if (k === "escape") { connect.close(); home.hide(); }
 });
 
 let dragDepth = 0;
@@ -262,21 +313,11 @@ selectTab("sound", { focus: false });
 runUpdaters(store);
 log("info", "Headset Studio ready. Settings change the 3D preview until a headset is connected.");
 
-// Quietly try the last headset used, if the native bridge is available.
-(async () => {
-  const last = actions.lastDevice();
-  if (!bridge.available || !last || last.kind !== "native") return;
-  try {
-    await bridge.start();
-    const ok = await actions.connect(last);
-    if (!ok) toast("Couldn't reach your headphones. Press Connect when they're on.", "warn", 4200);
-  } catch (e) {
-    log("warn", "Auto-connect skipped: " + e.message);
-  }
-})();
+// Start on the home screen: the headsets this PC has used before, one click to connect.
+home.show();
 
 // Warm up the bridge in the background so the first Connect is fast.
 if (bridge.available) bridge.start().catch((e) => log("warn", "Bridge: " + e.message));
 
 // Handy for poking at the app from DevTools (Ctrl+Shift+I).
-window.xm6 = { store, actions, stage, selectTab, setUI };
+window.xm6 = { store, actions, stage, selectTab, setUI, home };

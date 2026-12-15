@@ -28,7 +28,11 @@ node scripts/probe.mjs   # command-line check: connects to your XM6 and prints w
 Pair the device in Windows Bluetooth settings first. Then click **Connect** and pick it from the list.
 The app chooses the right protocol and 3D model from the device name, and reads every setting from it.
 Without a device, use the model switcher on the device card or the **Demo** buttons in the connect
-dialog to try every control. The app reconnects to the last device automatically on the next launch.
+dialog to try every control.
+
+The app opens on **Your devices**, which lists every headset this PC has connected to. Each card
+shows when you last used it, its last battery level and whether it is still paired in Windows; click a
+card to connect. Use **Devices** in the title bar to come back to it.
 
 Only one app at a time can hold a device's control channel. If Sony's or soundcore's own Windows app
 (or a second copy of this one) is connected, the app reports that the channel is busy.

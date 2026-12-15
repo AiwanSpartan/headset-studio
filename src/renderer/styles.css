@@ -53,7 +53,7 @@ input { font: inherit; color: inherit; }
   background: linear-gradient(180deg, rgba(6, 7, 10, 0.75), rgba(6, 7, 10, 0));
 }
 .tb-brand { display: flex; align-items: center; gap: 9px; }
-.tb-logo { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: #0b0d12; background: linear-gradient(135deg, var(--accent-2), var(--accent)); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); transition: background 0.6s, box-shadow 0.6s; }
+.tb-logo { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--accent-2); background: linear-gradient(180deg, #172238, #080b12); border: 1px solid rgba(255, 255, 255, 0.09); box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 28%, transparent); transition: color 0.6s, box-shadow 0.6s; }
 .tb-name { font: 600 14px var(--font-display); letter-spacing: 0.01em; }
 .tb-tag { font-size: 10.5px; color: var(--faint); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; text-transform: uppercase; letter-spacing: 0.08em; }
 .tb-status { font-size: 11.5px; color: var(--dim); display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); }
@@ -469,3 +469,47 @@ body.dragging-file .drop-hint { opacity: 1; }
 /* Credit line for the glTF headset model (CC Attribution). */
 .model-credit { display: block; margin-top: 10px; color: var(--faint); font-size: 11.5px; line-height: 1.45; }
 .model-credit a { color: var(--muted, #aab2c0); text-decoration: underline; text-decoration-color: rgba(255,255,255,0.2); }
+
+/* ------------------------------------------------------------------ title-bar home button */
+.tb-home { -webkit-app-region: no-drag; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 9px; font-size: 12px; color: var(--dim); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); transition: color 0.2s, background 0.2s, border-color 0.2s; }
+.tb-home:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+body.at-home .tb-home { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* ------------------------------------------------------------------ home screen */
+.home { position: fixed; inset: 0; z-index: 28; display: flex; justify-content: center; overflow-y: auto; padding: 84px 40px 40px;
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%), rgba(4, 5, 8, 0.72);
+  backdrop-filter: blur(22px) saturate(1.2); opacity: 0; pointer-events: none; transition: opacity 0.4s var(--ease); }
+body.at-home .home { opacity: 1; pointer-events: auto; }
+.home-inner { width: min(1040px, 100%); transform: translateY(14px); transition: transform 0.5s var(--ease); }
+body.at-home .home-inner { transform: none; }
+.home-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+.home-head h1 { margin: 0; font: 600 30px var(--font-display); letter-spacing: -0.01em; }
+.home-sub { margin: 6px 0 0; color: var(--dim); max-width: 560px; }
+.home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.home-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 4px; min-height: 250px; padding: 20px; border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.02)); border: 1px solid var(--line);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: transform 0.35s var(--spring), border-color 0.3s, box-shadow 0.3s; animation: home-in 0.55s var(--ease) both; }
+button.home-card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: 0 26px 60px rgba(0, 0, 0, 0.45), 0 0 40px color-mix(in srgb, var(--accent) 16%, transparent); }
+button.home-card:active { transform: translateY(-1px) scale(0.985); }
+@keyframes home-in { from { opacity: 0; transform: translateY(16px) scale(0.98); } }
+.home-art { width: 100%; height: 108px; display: grid; place-items: center; margin-bottom: 10px; border-radius: 16px; background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%); }
+.home-art svg { width: 84px; height: 84px; filter: drop-shadow(0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent)); transition: transform 0.4s var(--spring); }
+button.home-card:hover .home-art svg { transform: scale(1.08) rotate(-3deg); }
+.home-name { font: 600 16px var(--font-display); }
+.home-brand { font-size: 12.5px; color: var(--dim); }
+.home-meta { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 12px; color: var(--dim); }
+.home-meta span { display: inline-flex; align-items: center; gap: 6px; }
+.home-meta .warn { color: var(--warn); }
+.home-cta { margin-top: auto; padding-top: 14px; display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; color: var(--accent-2); }
+button.home-card:hover .home-cta { color: var(--text); }
+.home-forget { position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; color: var(--faint); opacity: 0; transition: opacity 0.2s, background 0.2s, color 0.2s; }
+.home-card:hover .home-forget { opacity: 1; }
+.home-forget:hover { background: rgba(255, 93, 93, 0.14); color: #ff8a8a; }
+.home-card.add { justify-content: center; align-items: center; text-align: center; border-style: dashed; background: rgba(255, 255, 255, 0.015); box-shadow: none; }
+.home-plus { width: 62px; height: 62px; border-radius: 20px; display: grid; place-items: center; margin-bottom: 10px; color: var(--accent-2); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); transition: transform 0.35s var(--spring); }
+.home-card.add:hover .home-plus { transform: rotate(90deg) scale(1.06); }
+.home-card.demo { justify-content: center; background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.04)); }
+.home-demos { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 14px; }
+.home-demos .btn { justify-content: flex-start; background: rgba(255, 255, 255, 0.05); border-color: var(--line); }
+.home-demos .btn:hover { background: rgba(255, 255, 255, 0.09); }

@@ -7,6 +7,7 @@ import { DEFAULT_STATE as SC_DEFAULT, SoundcoreSession } from "../protocol/sound
 import { Set as ScCmd, Get as ScGet } from "../protocol/soundcore/commands.js";
 import { openNative, openWebSerial, openDemo, bridge } from "./transports.js";
 import { MODELS, modelForName, GENERIC_TO_SC } from "./models.js";
+import { rememberDevice, deviceId } from "./devices.js";
 
 const LAST_DEVICE = "xm6.lastDevice";
 const MY_PRESETS = "xm6.myPresets";
@@ -214,6 +215,8 @@ export const actions = {
     });
     setConn({ status: "connected", service: t.service || null, info: "", name: target.name || (target.kind === "demo" ? `${M.name} (demo)` : M.name) });
     if (target.kind !== "demo") localStorage.setItem(LAST_DEVICE, JSON.stringify({ kind: target.kind, address: target.address, name: target.name, model }));
+    rememberDevice(target, model);
+    setConn({ deviceId: target.kind === "demo" ? null : deviceId(target) });
     s.start();
     return true;
   },

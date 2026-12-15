@@ -18,7 +18,7 @@ export function toast(text, kind = "info", ms = 2600) {
 
 /* ------------------------------------------------------------------ title bar */
 
-export function titleBar() {
+export function titleBar({ onHome } = {}) {
   const status = h("span.tb-status");
   bind((s, st) => {
     const c = st.conn;
@@ -26,8 +26,9 @@ export function titleBar() {
     status.textContent = c.status === "connected" ? (c.kind === "demo" ? "Demo mode" : "Live") : c.status === "connecting" ? "Connecting" : "Preview";
   });
   return h("header.titlebar", {},
-    h("div.tb-brand", {}, h("div.tb-logo", { html: `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 15v-3a8 8 0 0 1 16 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="2.5" y="13.5" width="5" height="8" rx="2.4" fill="currentColor"/><rect x="16.5" y="13.5" width="5" height="8" rx="2.4" fill="currentColor"/></svg>` }),
+    h("div.tb-brand", {}, h("div.tb-logo", { html: `<svg viewBox="0 0 24 24" width="16" height="16"><path d="M5.5 14v-2a6.5 6.5 0 0 1 13 0v2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="3.6" y="12.6" width="4.4" height="7.4" rx="2.2" fill="currentColor"/><rect x="16" y="12.6" width="4.4" height="7.4" rx="2.2" fill="currentColor"/></svg>` }),
       h("span.tb-name", {}, "Headset Studio"), h("span.tb-tag", {}, "unofficial")),
+    onHome ? h("button.tb-home", { type: "button", title: "Your devices", onclick: () => onHome() }, icon("home", 14), h("span", {}, "Devices")) : null,
     status,
   );
 }
