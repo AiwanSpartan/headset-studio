@@ -2,6 +2,7 @@
 // Built into site/viewer.js by scripts/build-site.mjs.
 import { createStage } from "../renderer/scene/stage.js";
 import { createGlbHeadphones, XM4_CREDIT, XM4_FINISHES } from "../renderer/scene/xm-glb.js";
+import { importGeometry } from "../renderer/scene/geo-cache.js";
 import { MODELS, sceneState } from "../renderer/models.js";
 import { DEFAULT_STATE } from "../protocol/session.js";
 import { DEFAULT_STATE as SC_DEFAULT } from "../protocol/soundcore/session.js";
@@ -45,6 +46,7 @@ function init(root) {
     model: MODELS[model].scene,
     getState,
     zoom: false,
+    maxPixelRatio: 1.5,
     onHover: (part) => { canvasBox.title = part && PARTS[part] ? PARTS[part][0] : ""; },
     onPick: (part) => { showInfo(part); if (part) stage.focus(part); },
     onGesture: (g) => {
@@ -63,11 +65,19 @@ function init(root) {
     b.addEventListener("click", () => select(id));
     tabs.appendChild(b);
   }
-  function select(id) {
+  const meshes = meshWorker(DEVICES.map((id) => MODELS[id].scene));
+  async function select(id) {
     model = id;
     for (const b of tabs.children) b.classList.toggle("on", b.dataset.id === id);
-    stage.setModel(MODELS[id].scene);
     info.classList.remove("on");
+    const scene = MODELS[id].scene;
+    if (!meshes.ready(scene)) {
+      root.classList.add("building");
+      await meshes.get(scene);
+      if (model !== id) return; // another device was picked meanwhile
+      root.classList.remove("building");
+    }
+    stage.setModel(scene);
   }
   select("xm6");
 
@@ -95,6 +105,47 @@ function init(root) {
     load("models/xm5.glb", "overear", { finish: "black" }),
     load("models/xm4.glb", "overear-xm4", { credit: XM4_CREDIT, finishes: XM4_FINISHES }),
   ]).then(() => { status.textContent = "Drag to turn · click a part · tap the touch panel"; });
+}
+
+/**
+ * The earbud models are generated from signed-distance shapes, which takes a second or two each: do it in
+ * a worker, one model at a time, so the page stays smooth. A model asked for jumps the queue. If the
+ * worker can't run, the stage builds the model itself on first use, as the app does.
+ */
+function meshWorker(scenes) {
+  const JOBS = ["earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds"];
+  const queue = JOBS.filter((s) => scenes.includes(s));
+  const done = new Set(), waiting = {};
+  let worker = null, busy = null;
+  const finish = (scene) => { done.add(scene); (waiting[scene] || []).forEach((r) => r()); delete waiting[scene]; };
+  const giveUp = () => { worker = null; for (const s of [...queue, busy]) if (s) finish(s); queue.length = 0; };
+  const next = () => {
+    busy = queue.shift() || null;
+    if (busy && worker) worker.postMessage(busy);
+  };
+  try {
+    if (typeof OffscreenCanvas === "undefined") throw new Error("no OffscreenCanvas");
+    worker = new Worker("mesh-worker.js");
+    worker.onmessage = ({ data }) => {
+      if (data.error) { console.warn("mesh worker:", data.error); giveUp(); return; }
+      importGeometry(data.data);
+      finish(data.scene);
+      next();
+    };
+    worker.onerror = (e) => { console.warn("mesh worker failed", e.message); giveUp(); };
+    next();
+  } catch (e) {
+    giveUp();
+  }
+  return {
+    ready: (scene) => !JOBS.includes(scene) || done.has(scene),
+    get(scene) {
+      if (this.ready(scene)) return Promise.resolve();
+      const i = queue.indexOf(scene);
+      if (i > 0) { queue.splice(i, 1); queue.unshift(scene); }
+      return new Promise((r) => (waiting[scene] ||= []).push(r));
+    },
+  };
 }
 
 // Start when the viewer comes near the screen, so the page itself loads fast.

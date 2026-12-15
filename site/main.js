@@ -1,4 +1,4 @@
-// Page behaviour: latest download link, scroll reveals, hero tilt. (The 3D viewer is viewer.js.)
+// Page behaviour: latest download link and scroll reveals. (The 3D viewer is viewer.js.)
 (() => {
   // The buttons already link straight to the newest installer (a fixed file name in the latest release);
   // this only adds the version number and size, and copes with older releases' versioned file names.
@@ -18,16 +18,6 @@
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
   }, { threshold: 0.12 });
   document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
-
-  // Hero screenshot leans toward the pointer.
-  const tilt = document.querySelector(".tilt");
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (tilt && !reduce) {
-    addEventListener("pointermove", (e) => {
-      const x = e.clientX / innerWidth - 0.5, y = e.clientY / innerHeight - 0.5;
-      tilt.style.transform = `perspective(1400px) rotateY(${-8 + x * 6}deg) rotateX(${4 - y * 5}deg)`;
-    });
-  }
 
   // Nav gets a backdrop once the page scrolls.
   const nav = document.querySelector(".nav");

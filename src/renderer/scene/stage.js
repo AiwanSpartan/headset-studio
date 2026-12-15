@@ -22,9 +22,9 @@ export const VIEWS = {
   home: { az: 0.62, polar: 1.3, r: 8.0 },
 };
 
-export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true }) {
+export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true, maxPixelRatio = 2 }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -169,12 +169,18 @@ export function createStage(container, { model = "overear", getState, onPick, on
       return;
     }
     if (userBusy) return;
-    const h = pick(ev);
+    hoverEv = ev; // picked once per frame, not on every pointer event
+  });
+  let hoverEv = null;
+  function updateHover() {
+    if (!hoverEv) return;
+    const h = pick(hoverEv);
+    hoverEv = null;
     const part = h ? h.object.userData.part : null;
     if (part !== hp.hover) { hp.hover = part; onHover && onHover(part); }
     el.style.cursor = part ? (part === "touch" ? "crosshair" : "pointer") : "grab";
-  });
-  el.addEventListener("pointerleave", () => { pointerIn = false; hp.hover = null; onHover && onHover(null); });
+  }
+  el.addEventListener("pointerleave", () => { pointerIn = false; hoverEv = null; hp.hover = null; onHover && onHover(null); });
   el.addEventListener("pointerdown", (ev) => {
     const h = pick(ev);
     const onPanel = !!(h && h.uv && hp.touchPanels.includes(h.object));
@@ -279,6 +285,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
     last = now;
     clock += dt;
     const s = getState();
+    if (!userBusy) updateHover(); else hoverEv = null;
 
     accent.lerp(accentTarget, 1 - Math.pow(0.02, dt));
     hp.accent.copy(accent);

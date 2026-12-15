@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
+import { cached } from "./geo-cache.js";
 import { sdfGeometry, surfacePoint, ellipsoid, sphere, capsule, roundCylX, roundBox, roundSlab, smin, smax } from "./sdf.js";
 
 const GRAIN = grainTexture(512, 0.7);
@@ -160,8 +161,6 @@ function driverGroup(M, reg) {
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const STEP_BUD = 0.0058;
-const geoCache = {};
-const cached = (key, fn) => geoCache[key] || (geoCache[key] = fn());
 /** Point an object's +Y (cylinders, discs) along n. */
 const faceY = (o, n) => { o.quaternion.setFromUnitVectors(V3(0, 1, 0), n); return o; };
 /** A thin disc of radius r and thickness t along axis g, centred at c (for recesses). */

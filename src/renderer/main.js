@@ -202,6 +202,21 @@ app.append(
 );
 document.documentElement.style.setProperty("--sidebar-w", SIDEBAR_W + "px");
 
+// The noise dock is centred under the stage, but in a narrower window that puts it under the
+// view toolbar: slide it right until it clears the toolbar.
+function placeDock() {
+  const dock = dockSlot.querySelector(".dock"), bar = app.querySelector(".toolbar");
+  if (!dock || !bar) return;
+  dock.style.left = "";
+  const t = bar.getBoundingClientRect(), d = dock.getBoundingClientRect();
+  const min = t.right + 14;
+  if (d.left < min) dock.style.left = `${min + d.width / 2}px`;
+}
+const dockFit = new ResizeObserver(placeDock);
+new MutationObserver(() => { dockFit.disconnect(); const d = dockSlot.querySelector(".dock"); if (d) dockFit.observe(d); placeDock(); })
+  .observe(dockSlot, { childList: true });
+addEventListener("resize", placeDock);
+
 // Shared by every driver: send what the app learned about this headset to the project.
 function reportCard() {
   const M = modelInfo(store.model);

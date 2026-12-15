@@ -6,13 +6,12 @@
 import * as THREE from "three";
 import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
+import { cached } from "./geo-cache.js";
 import { sphere, ellipsoid, capsule, roundBox, roundSlab, smin, smax, sdfGeometry, surfacePoint } from "./sdf.js";
 
 const GRAIN = grainTexture(512, 0.7);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const geoCache = {};
-const cached = (key, fn) => geoCache[key] || (geoCache[key] = fn());
 
 /** One material with two finishes blended per vertex by aMix (glossy stem flowing into the matte head). */
 function twoTone(base, alt) {

@@ -1,10 +1,11 @@
-// Builds the website's live 3D viewer (src/site/viewer.js -> site/viewer.js) and copies the Draco decoder.
+// Builds the website's live 3D viewer (src/site/viewer.js -> site/viewer.js), the worker that makes its
+// earbud meshes (site/mesh-worker.js), and copies the Draco decoder.
 // The rest of site/ is plain HTML/CSS/JS. Light model copies come from scripts/blender/web_lite.py.
 import * as esbuild from "esbuild";
 import { cpSync, mkdirSync } from "node:fs";
 
 await esbuild.build({
-  entryPoints: { viewer: "src/site/viewer.js" },
+  entryPoints: { viewer: "src/site/viewer.js", "mesh-worker": "src/site/mesh-worker.js" },
   bundle: true,
   outdir: "site",
   format: "iife",
