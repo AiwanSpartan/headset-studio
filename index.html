@@ -47,6 +47,11 @@
       </div>
       <div class="hero-shot reveal">
         <div class="ring" aria-hidden="true"></div>
+        <div class="badge" aria-hidden="true">
+          <svg viewBox="0 0 200 200"><defs><path id="badge-circle" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0"/></defs>
+            <text><textPath href="#badge-circle" textLength="486" lengthAdjust="spacing">FREE · OPEN SOURCE · NO ACCOUNT · NO ADS ·</textPath></text></svg>
+          <span><svg viewBox="0 0 24 24" width="34" height="34"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="7" rx="2" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="7" rx="2" fill="currentColor"/></svg></span>
+        </div>
         <div class="frame tilt">
           <img src="img/shot-studio.webp" alt="Headset Studio showing a 3D headset with its noise-cancelling field and the sound settings" width="1800" height="1066">
         </div>
@@ -54,11 +59,22 @@
     </section>
 
     <!-- Works with -->
-    <section class="strip reveal" aria-label="Works with">
-      <span class="strip-label">Works with</span>
-      <ul>
-        <li>WH-1000XM6</li><li>WH-1000XM5</li><li>WH-1000XM4</li><li>WF-1000XM5</li><li>WF-1000XM4</li><li>LinkBuds S</li><li>Liberty 4 NC</li><li>+ more Sony headsets</li>
-      </ul>
+    <section class="works reveal" aria-label="Works with">
+      <p class="strip-label">Works with</p>
+      <div class="works-panel">
+        <a class="cat" href="#devices">
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="13.5" width="4.5" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="16.5" y="13.5" width="4.5" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <b>Over-ear</b><span>WH-1000XM6 · WH-1000XM5 · WH-1000XM4</span>
+        </a>
+        <a class="cat" href="#devices">
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><circle cx="8" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 11.5v8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="16.5" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 11.5v8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <b>Earbuds</b><span>WF-1000XM5 · WF-1000XM4 · LinkBuds S · Liberty 4 NC</span>
+        </a>
+        <a class="cat" href="#devices">
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <b>And more</b><span>Other Sony headsets on the same protocol</span>
+        </a>
+      </div>
     </section>
 
     <!-- Live 3D viewer -->
@@ -152,12 +168,12 @@
       </article>
 
       <div class="grid reveal">
-        <div class="card"><b>Free &amp; open source</b><span>GPL-3.0. Read every line on GitHub.</span></div>
-        <div class="card"><b>Private</b><span>No account, no ads, no tracking. Settings stay on your PC.</span></div>
-        <div class="card"><b>Updates itself</b><span>New versions download automatically; one click installs them.</span></div>
-        <div class="card"><b>Your own 3D model</b><span>Drop in any .glb model of your headset.</span></div>
-        <div class="card"><b>Demo mode</b><span>Explore every control without a headset.</span></div>
-        <div class="card"><b>Report your device</b><span>Not listed? The app gathers what's needed to add it.</span></div>
+        <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>Free &amp; open source</b><span>GPL-3.0. Read every line on GitHub.</span></div>
+        <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></i><b>Private</b><span>No account, no ads, no tracking. Settings stay on your PC.</span></div>
+        <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>Updates itself</b><span>New versions download automatically; one click installs them.</span></div>
+        <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 21v-9 M20 7.5l-8 4.5-8-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></i><b>Your own 3D model</b><span>Drop in any .glb model of your headset.</span></div>
+        <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></i><b>Demo mode</b><span>Explore every control without a headset.</span></div>
+        <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 20V5h11l-1.5 3.5L16 12H5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></i><b>Report your device</b><span>Not listed? The app gathers what's needed to add it.</span></div>
       </div>
     </section>
 
