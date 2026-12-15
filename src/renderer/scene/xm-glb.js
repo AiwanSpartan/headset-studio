@@ -17,6 +17,17 @@ export const MODEL_CREDIT = {
   license: "CC Attribution 4.0",
 };
 
+// "Sony WH-1000XM4 - Black and brown" by La_Grekula (CC BY 4.0), converted with scripts/blender/build_xm4.py.
+export const XM4_FILE = "models/sony-wh-1000xm4-black-and-brown/source/xm4.glb";
+export const XM4_CREDIT = {
+  title: "Sony WH-1000XM4 - Black and brown",
+  author: "La_Grekula",
+  url: "https://sketchfab.com/3d-models/sony-wh-1000xm4-black-and-brown-18e9aa472d884f95897a3e70ee38026b",
+  license: "CC Attribution 4.0",
+};
+/** The XM4 keeps its own black plastic and brown leather whatever finish the studio is set to. */
+export const XM4_FINISHES = { original: { label: "Black & Brown" } };
+
 /** Colours per finish. null = keep the model's own texture colour. */
 export const FINISHES = {
   black: {
@@ -82,7 +93,7 @@ const classify = (name) => {
   return "other";
 };
 
-export async function createGlbHeadphones(buffer, { finish = "black" } = {}) {
+export async function createGlbHeadphones(buffer, { finish = "black", credit = MODEL_CREDIT, finishes = FINISHES } = {}) {
   const gltf = await new GLTFLoader().parseAsync(buffer, "");
   const src = gltf.scene;
   src.updateMatrixWorld(true);
@@ -93,14 +104,17 @@ export async function createGlbHeadphones(buffer, { finish = "black" } = {}) {
   const byKind = (k) => tops.filter((o) => classify(o.name) === k);
 
   /* ---- orientation: left-right along X, headband up along Y ---- */
-  const inners = byKind("inner");
+  // Parts named *_L / *_R (our own conversions) say which side they are; otherwise the file order does.
+  const sideTag = (o) => (/_l$/i.test(o.name) ? -1 : /_r$/i.test(o.name) ? 1 : 0);
+  const inners = byKind("inner").sort((a, b) => sideTag(a) - sideTag(b));
+  const named = inners.length === 2 && sideTag(inners[0]) === -1 && sideTag(inners[1]) === 1;
   const sideA = inners[0] ? centerOf([inners[0]]) : new THREE.Vector3(-1, 0, 0);
   const sideB = inners[1] ? centerOf([inners[1]]) : new THREE.Vector3(1, 0, 0);
   const mid = sideA.clone().add(sideB).multiplyScalar(0.5);
   const xAxis = sideB.clone().sub(sideA).normalize();
   // The left cup carries the buttons; put it at -X like the built-in model.
   const ctrl = byKind("controls");
-  if (ctrl.length && centerOf(ctrl).sub(mid).dot(xAxis) > 0) xAxis.negate();
+  if (!named && ctrl.length && centerOf(ctrl).sub(mid).dot(xAxis) > 0) xAxis.negate();
   const up = centerOf(byKind("headband")).sub(mid);
   const yAxis = up.sub(xAxis.clone().multiplyScalar(up.dot(xAxis))).normalize();
   const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis);
@@ -238,7 +252,8 @@ export async function createGlbHeadphones(buffer, { finish = "black" } = {}) {
   for (const o of headband.children) register(o, null);
 
   function setFinish(name) {
-    const f = FINISHES[name] || FINISHES.black;
+    const fallback = Object.keys(finishes)[0];
+    const f = finishes[name] || finishes[fallback];
     for (const m of allMats) {
       const role = m.userData.role;
       const target = role ? f[role] : null;
@@ -249,7 +264,7 @@ export async function createGlbHeadphones(buffer, { finish = "black" } = {}) {
       m.color.setRGB(want.r / Math.max(avg.r, 0.02), want.g / Math.max(avg.g, 0.02), want.b / Math.max(avg.b, 0.02));
       if (role === "shell" || role === "leather") m.roughness = Math.min(1, (m.userData.roughness ?? 0.6) + 0.08);
     }
-    api.finish = FINISHES[name] ? name : "black";
+    api.finish = finishes[name] ? name : fallback;
   }
 
   /* ---- touch panel overlay on the right cup, fitted to its curved surface ---- */
@@ -321,7 +336,8 @@ export async function createGlbHeadphones(buffer, { finish = "black" } = {}) {
     baseY: 0.05,
     ringScale,
     anchors,
-    credit: MODEL_CREDIT,
+    credit,
+    finishes: Object.keys(finishes),
     finish: "black",
     setFinish,
     setExplode(on) { explodeTarget = on ? 1 : 0; },

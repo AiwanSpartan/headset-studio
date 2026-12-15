@@ -6,3 +6,5 @@ release/
 assets/models/**/textures/
 .github/modernize/
 bridge/*.exe
+# Source files of converted models (the app ships the .glb)
+assets/models/**/*.fbx

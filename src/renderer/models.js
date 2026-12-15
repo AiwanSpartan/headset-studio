@@ -49,7 +49,7 @@ export const MODELS = {
   // auto-off options and setting slots, and both noise-control variants (0x15/0x17 and the XM6's 0x19).
   // Experimental until someone confirms them on real hardware via "Report my device".
   xm5: model({ id: "xm5", name: "WH-1000XM5", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear", match: /WH-1000XM5/i, status: "experimental" }),
-  xm4: model({ id: "xm4", name: "WH-1000XM4", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear", match: /WH-1000XM4/i, status: "experimental" }),
+  xm4: model({ id: "xm4", name: "WH-1000XM4", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear-xm4", match: /WH-1000XM4/i, status: "experimental", preview: true }),
   wfxm5: model({ id: "wfxm5", name: "WF-1000XM5", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm5", match: /WF-1000XM5/i, status: "experimental" }),
   wfxm4: model({ id: "wfxm4", name: "WF-1000XM4", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm4", match: /WF-1000XM4/i, status: "experimental" }),
   linkbudss: model({ id: "linkbudss", name: "LinkBuds S", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-linkbuds", match: /LinkBuds S\b/i, status: "experimental" }),

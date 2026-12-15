@@ -287,10 +287,12 @@ export function devicePanel(ctx) {
           segmented({ options: [{ value: "black", label: "Black" }, { value: "silver", label: "Platinum Silver" }, { value: "blue", label: "Midnight Blue" }], get: () => ctx.store.ui.finish || "black", set: (v) => ctx.setFinish(v) }),
         ),
         credit);
+      const colourRow = el.querySelector(".row.stack");
       bind((s, store) => {
         el.style.display = store.ui.modelCredit ? "" : "none";
         const c = store.ui.modelCredit;
-        if (c) credit.innerHTML = `3D model: <a href="${c.url}" target="_blank" rel="noopener">“${c.title}” by ${c.author}</a>, ${c.license}. Recoloured.`;
+        if (colourRow) colourRow.style.display = c && c.recolour ? "" : "none";
+        if (c) credit.innerHTML = `3D model: <a href="${c.url}" target="_blank" rel="noopener">“${c.title}” by ${c.author}</a>, ${c.license}. ${c.recolour ? "Recoloured." : "Converted to glTF."}`;
       });
       return el;
     })(),

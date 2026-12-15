@@ -3,7 +3,7 @@ import { h, icon } from "./ui/dom.js";
 import { runUpdaters, scoped, card } from "./ui/controls.js";
 import { store, subscribe, setUI, actions, log } from "./store.js";
 import { createStage } from "./scene/stage.js";
-import { createGlbHeadphones, MODEL_FILE } from "./scene/xm-glb.js";
+import { createGlbHeadphones, MODEL_FILE, XM4_FILE, XM4_CREDIT, XM4_FINISHES } from "./scene/xm-glb.js";
 import { titleBar, deviceCard, noiseDock, viewToolbar, hotspotLayer, connectDialog, toast, toastBox, hotspotsFor } from "./ui/chrome.js";
 import { soundPanel, controlsPanel, devicePanel, GESTURES } from "./ui/panels.js";
 import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./ui/liberty-panels.js";
@@ -68,6 +68,11 @@ stage = createStage(stageEl, {
 const FINISH_KEY = "studio.finish";
 setUI({ finish: localStorage.getItem(FINISH_KEY) || "black", modelCredit: null });
 let glbHeadset = null;
+// Credits of the downloaded models, by scene, for the Appearance card.
+const glbCredits = {};
+const showCredit = () => setUI({ modelCredit: glbCredits[sceneOf(store.model)] || null });
+const creditOf = (api) => ({ ...api.credit, recolour: api.finishes.length > 1 });
+const assetBuffer = (bytes) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 ctx.setFinish = (name) => {
   localStorage.setItem(FINISH_KEY, name);
   setUI({ finish: name });
@@ -101,10 +106,17 @@ setTimeout(hideSplash, 8000); // never keep the app hidden behind the splash
 if (window.native && window.native.readAsset) {
   splashStatus("Loading 3D headset…", 35);
   window.native.readAsset(MODEL_FILE)
-    .then((bytes) => { splashStatus("Preparing materials…", 70); return createGlbHeadphones(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { finish: store.ui.finish }); })
-    .then((api) => { glbHeadset = api; stage.upgradeModel("overear", api); setUI({ modelCredit: api.credit }); })
+    .then((bytes) => { splashStatus("Preparing materials…", 70); return createGlbHeadphones(assetBuffer(bytes), { finish: store.ui.finish }); })
+    .then((api) => { glbHeadset = api; stage.upgradeModel("overear", api); glbCredits.overear = creditOf(api); showCredit(); })
     .catch((e) => log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message))
-    .finally(() => { splashStatus("Almost there…", 90); refreshThumbs(); requestAnimationFrame(() => requestAnimationFrame(hideSplash)); });
+    .finally(() => { splashStatus("Almost there…", 90); refreshThumbs(); requestAnimationFrame(() => requestAnimationFrame(hideSplash)); loadXm4(); });
+  // The WH-1000XM4 has its own model; it loads after the app is showing.
+  function loadXm4() {
+    window.native.readAsset(XM4_FILE)
+      .then((bytes) => createGlbHeadphones(assetBuffer(bytes), { credit: XM4_CREDIT, finishes: XM4_FINISHES }))
+      .then((api) => { stage.upgradeModel("overear-xm4", api); glbCredits["overear-xm4"] = creditOf(api); showCredit(); refreshThumbs(["overear-xm4"]); })
+      .catch((e) => log("warn", "WH-1000XM4 model not loaded, using the built-in one: " + e.message));
+  }
 } else {
   requestAnimationFrame(() => { refreshThumbs(); hideSplash(); });
 }
@@ -171,6 +183,7 @@ function buildForModel() {
   document.body.dataset.model = model;
   document.body.dataset.driver = modelInfo(model).driver;
   document.body.dataset.scene = sceneOf(model);
+  showCredit();
   lastMode = null;
   if (store.ui.tab) selectTab(store.ui.tab, { focus: false });
 }

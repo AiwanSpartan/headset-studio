@@ -78,6 +78,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
   // 3D scenes by kind; each catalogue model names the scene it uses.
   const builders = {
     overear: createHeadphones,
+    "overear-xm4": createHeadphones, // replaced by the WH-1000XM4 glTF once it loads
     earbuds: createEarbuds,
     "sony-wfxm5": () => createSonyBuds("wfxm5"),
     "sony-wfxm4": () => createSonyBuds("wfxm4"),
