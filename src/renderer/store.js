@@ -89,9 +89,9 @@ export const actions = {
     send(Cmd.eqPreset(code));
     send(Get.eq()); // read back the preset's curve
   },
-  setEqBands(bass, bands) {
+  setEqBands(bass, bands, { preset: force } = {}) {
     // Keep a user slot (Custom 1-3) selected if one is active, otherwise switch to Manual.
-    const preset = store.state.eqPreset >= 0xa0 ? store.state.eqPreset : 0xa0;
+    const preset = force ?? (store.state.eqPreset >= 0xa0 ? store.state.eqPreset : 0xa0);
     patchState({ eqBass: bass, eqBands: [...bands], eqPreset: preset });
     send(Cmd.eqBands(bass, bands, preset, store.state.eqStep));
   },

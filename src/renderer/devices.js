@@ -51,7 +51,7 @@ export function forgetDevice(id) {
 
 /** "just now", "5 min ago", "yesterday", "3 days ago"… */
 export function ago(ts) {
-  if (!ts) return "Not yet connected from this version";
+  if (!ts) return "Connected before";
   const s = Math.max(0, (Date.now() - ts) / 1000);
   if (s < 60) return "Just now";
   if (s < 3600) return `${Math.round(s / 60)} min ago`;

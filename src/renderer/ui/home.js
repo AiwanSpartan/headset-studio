@@ -15,7 +15,15 @@ const ART = {
     <circle cx="40" cy="44" r="15" fill="url(#bg)"/><rect x="36" y="52" width="9" height="40" rx="4.5" fill="url(#bg)"/>
     <circle cx="80" cy="44" r="15" fill="url(#bg)"/><rect x="75" y="52" width="9" height="40" rx="4.5" fill="url(#bg)"/></svg>`,
 };
-const artFor = (model) => (MODELS[model] && MODELS[model].kind === "earbuds" ? ART.buds : ART.over);
+const glyphFor = (model) => (MODELS[model] && MODELS[model].kind === "earbuds" ? ART.buds : ART.over);
+const THUMB_KEY = (model) => `studio.thumb.${model}`;
+/** Save a rendered picture of a model (from the 3D stage) for the cards. */
+export function saveThumb(model, url) { try { if (url) localStorage.setItem(THUMB_KEY(model), url); } catch {} }
+function artFor(model) {
+  const url = localStorage.getItem(THUMB_KEY(MODELS[model] ? model : "xm6"));
+  if (url) return h("div.home-art.photo", {}, h("img", { src: url, alt: "", draggable: "false" }));
+  return h("div.home-art", { html: glyphFor(model) });
+}
 
 function batteryText(b) {
   if (!b) return null;
@@ -56,7 +64,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview }) {
     forget.addEventListener("click", (e) => { e.stopPropagation(); forgetDevice(d.id); render(); });
     const card = h("button.home-card", { type: "button", style: { animationDelay: `${i * 60}ms` } },
       forget,
-      h("div.home-art", { html: artFor(d.model) }),
+      artFor(d.model),
       h("div.home-name", {}, d.name || M.name),
       h("div.home-brand", {}, `${M.brand} · ${M.kind === "earbuds" ? "Wireless earbuds" : "Over-ear headphones"}`),
       h("div.home-meta", {},
@@ -95,5 +103,6 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview }) {
     show() { render(); loadPaired(); document.body.classList.add("at-home"); },
     hide() { document.body.classList.remove("at-home"); },
     get open() { return document.body.classList.contains("at-home"); },
+    refresh() { if (this.open) render(); },
   };
 }

@@ -1,5 +1,7 @@
 // Sidebar tab contents.
 import { h, icon } from "./dom.js";
+import { profilePicker, profileBands } from "./eq-profiles.js";
+import { bandLabels } from "./eq-editor.js";
 import { card, toggle, segmented, selectRow, slider, radioCards, stepper, note, bind } from "./controls.js";
 import { ambientDial } from "./dial.js";
 import { eqEditor } from "./eq-editor.js";
@@ -12,6 +14,8 @@ const NOISE_TEXT = {
   off: "Noise control is off. Sound passes through untouched.",
   wind: "Wind noise reduction is on.",
 };
+
+const hzOf = (label) => (label.endsWith("k") ? parseFloat(label) * 1000 : parseFloat(label));
 
 export const GESTURES = {
   "swipe-up": { label: "Swipe up", action: "Volume up", icon: "▲" },
@@ -32,6 +36,17 @@ export function soundPanel(ctx) {
     range: () => eqRangeOf(ctx.store.state.eqStep),
   });
 
+  const profiles = profilePicker({
+    bandsFor: (p) => {
+      const s = ctx.store.state;
+      return profileBands(p, bandLabels(s.eqBands.length || 10).map(hzOf), { range: eqRangeOf(s.eqStep), step: 1 });
+    },
+    current: (s) => s.eqBands,
+    apply: (p, bands) => {
+      actions.setEqBands(ctx.store.state.eqBass === null ? null : 0, bands, { preset: 0xa0 });
+      ctx.toast(`${p.name} sound applied`);
+    },
+  });
   const presetRow = h("div.chips");
   const myRow = h("div.chips.mine");
   function renderPresets() {
@@ -112,6 +127,8 @@ export function soundPanel(ctx) {
     ),
 
     card("Equalizer", "sound", { id: "card-eq", action: h("button.icon-btn", { type: "button", title: "Reset to flat", onclick: () => actions.setEqBands(ctx.store.state.eqBass === null ? null : 0, ctx.store.state.eqBands.map(() => 0)) }, icon("refresh", 15)) },
+      profiles,
+      h("div.pf-label", {}, "Headset presets"),
       presetRow,
       myRow,
       eq.el,

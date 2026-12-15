@@ -32,7 +32,12 @@ dialog to try every control.
 
 The app opens on **Your devices**, which lists every headset this PC has connected to. Each card
 shows when you last used it, its last battery level and whether it is still paired in Windows; click a
-card to connect. Use **Devices** in the title bar to come back to it.
+card to connect. Use **Devices** in the title bar, or the home button at the bottom left, to come back to it.
+
+The equalizer has **Sound for** profiles grouped by what you're doing (Music, TV shows, Movies, YouTube,
+Games), such as Footsteps for shooters, Night mode for late films and Clear dialogue for TV. They are
+curves kept in the app and written to the headset's manual EQ (the XM6 switches to Manual, so Custom 1
+and 2 are left alone), so they work on both headsets.
 
 Only one app at a time can hold a device's control channel. If Sony's or soundcore's own Windows app
 (or a second copy of this one) is connected, the app reports that the channel is busy.

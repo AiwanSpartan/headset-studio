@@ -10,7 +10,7 @@ import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./u
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
 import { MODELS, noiseOf, batteryOf, sceneState } from "./models.js";
 import { bridge } from "./transports.js";
-import { homeScreen } from "./ui/home.js";
+import { homeScreen, saveThumb } from "./ui/home.js";
 import { updateDevice } from "./devices.js";
 
 const ACCENTS = {
@@ -67,8 +67,15 @@ let glbHeadset = null;
 ctx.setFinish = (name) => {
   localStorage.setItem(FINISH_KEY, name);
   setUI({ finish: name });
-  if (glbHeadset) glbHeadset.setFinish(name);
+  if (glbHeadset) { glbHeadset.setFinish(name); refreshThumbs(["xm6"]); }
 };
+// Pictures of each headset for the home screen, rendered from the 3D models themselves.
+function refreshThumbs(ids = ["xm6", "liberty"]) {
+  for (const id of ids) {
+    try { saveThumb(id, stage.snapshot(id)); } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
+  }
+  home.refresh();
+}
 // Loading screen (markup lives in index.html so it shows before this script runs).
 const splash = document.getElementById("splash");
 const splashStart = performance.now();
@@ -93,9 +100,9 @@ if (window.native && window.native.readAsset) {
     .then((bytes) => { splashStatus("Preparing materials…", 70); return createGlbHeadphones(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { finish: store.ui.finish }); })
     .then((api) => { glbHeadset = api; stage.upgradeModel("xm6", api); setUI({ modelCredit: api.credit }); })
     .catch((e) => log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message))
-    .finally(() => requestAnimationFrame(() => requestAnimationFrame(hideSplash)));
+    .finally(() => { splashStatus("Almost there…", 90); refreshThumbs(); requestAnimationFrame(() => requestAnimationFrame(hideSplash)); });
 } else {
-  requestAnimationFrame(hideSplash);
+  requestAnimationFrame(() => { refreshThumbs(); hideSplash(); });
 }
 
 const tabBar = h("nav.tabs");
@@ -158,7 +165,7 @@ app.append(
   titleBar({ onHome: () => (home.open ? home.hide() : home.show()) }),
   h("div.top-left", {}, deviceCard({ openConnect: connect.open })),
   dockSlot,
-  viewToolbar(stage),
+  viewToolbar(stage, { onHome: () => home.show() }),
   sidebar,
   hotspotSlot,
   gesture,

@@ -115,7 +115,7 @@ export function noiseDock(model) {
 
 /* ------------------------------------------------------------------ view toolbar */
 
-export function viewToolbar(stage) {
+export function viewToolbar(stage, { onHome } = {}) {
   const btn = (ic, title, fn, key) => {
     const b = h("button.tool", { type: "button", title }, icon(ic, 17));
     b.addEventListener("click", () => fn(b));
@@ -129,7 +129,9 @@ export function viewToolbar(stage) {
     file.value = "";
   });
   return h("div.toolbar.glass", {},
-    btn("home", "Reset view", () => stage.resetView()),
+    onHome ? btn("home", "Your devices", () => onHome()) : null,
+    onHome ? h("span.tool-sep") : null,
+    btn("cube", "Reset view (R)", () => stage.resetView()),
     btn("rotate", "Auto-rotate when idle", () => { setUI({ autoRotate: !store.ui.autoRotate }); stage.setAutoRotate(store.ui.autoRotate); }, "autoRotate"),
     btn("explode", "Exploded view", () => { setUI({ explode: !store.ui.explode }); stage.setExplode(store.ui.explode); }, "explode"),
     h("span.tool-sep"),

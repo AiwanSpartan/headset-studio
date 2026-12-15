@@ -2,6 +2,7 @@
 import { h, icon } from "./dom.js";
 import { card, toggle, segmented, selectRow, select, slider, note, bind } from "./controls.js";
 import { eqEditor } from "./eq-editor.js";
+import { profilePicker, profileBands } from "./eq-profiles.js";
 import { EQ_PRESETS, EQ_CUSTOM, BAND_HZ, NC_MODES, TRANSPORT, TRANSPARENCY, BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL, AUTO_OFF, VOLUME_REFRESH } from "../../protocol/soundcore/commands.js";
 import { actions } from "../store.js";
 
@@ -24,6 +25,11 @@ export function libertySoundPanel(ctx) {
     set: (bands) => sc.eq(EQ_CUSTOM, bands.map((v) => v * 10)),
   });
 
+  const profiles = profilePicker({
+    bandsFor: (p) => profileBands(p, BAND_HZ, { range: 6, step: 0.1 }),
+    current: (s) => s.eqBands.map((v) => v / 10),
+    apply: (p, bands) => { sc.eq(EQ_CUSTOM, bands.map((v) => Math.round(v * 10))); ctx.toast(`${p.name} sound applied`); },
+  });
   const presetRow = h("div.chips");
   const myRow = h("div.chips.mine");
   function renderPresets() {
@@ -110,6 +116,8 @@ export function libertySoundPanel(ctx) {
     ),
 
     card("Equalizer", "sound", { id: "card-eq", action: h("button.icon-btn", { type: "button", title: "Back to Soundcore Signature", onclick: () => sc.eq(0, EQ_PRESETS[0].v) }, icon("refresh", 15)) },
+      profiles,
+      h("div.pf-label", {}, "soundcore presets"),
       presetRow,
       myRow,
       eq.el,
