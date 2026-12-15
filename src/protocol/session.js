@@ -89,6 +89,7 @@ export class Session {
     if (this.state.ready) return;
     clearTimeout(this.initTimer);
     this.patch({ ready: true }, false);
+    if (this.state.protocol === "v1") this.log("warn", "This headset uses Sony's older protocol (v1). The app speaks v2, so many settings may not respond.");
     for (const g of INITIAL_QUERIES) this.send(g());
   }
 
