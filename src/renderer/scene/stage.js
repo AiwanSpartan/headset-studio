@@ -268,6 +268,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
   let spin = 0, spinT = 1;
   let last = performance.now();
   let autoRotate = true;
+  let exploded = false;
   let live = false;
 
   function frame(now) {
@@ -332,6 +333,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
     hp = api;
     scene.add(hp.root);
     hp.hover = wasHover;
+    hp.setExplode(exploded);
     hp.root.visible = !custom;
   }
 
@@ -340,7 +342,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
    * background in the model's own home pose, returned as a data URL.
    */
   let thumbR = null;
-  function snapshot(id, { width = 560, height = 400 } = {}) {
+  function snapshot(id, { width = 560, height = 400, view = null } = {}) {
     if (!builders[id]) return null;
     const m = built[id] || (built[id] = builders[id]());
     if (!thumbR) {
@@ -381,11 +383,11 @@ export function createStage(container, { model = "overear", getState, onPick, on
     });
     const center = box.getCenter(new THREE.Vector3());
     const radius = box.getSize(new THREE.Vector3()).length() / 2;
-    const v = (m.views || VIEWS).home;
+    const v = view || (m.views || VIEWS).home;
     const cam = new THREE.PerspectiveCamera(26, width / height, 0.05, 100);
     const fitV = radius / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2));
     const fitH = fitV / Math.min(1, cam.aspect);
-    cam.position.copy(center).add(new THREE.Vector3().setFromSphericalCoords(Math.max(fitV, fitH) * 0.92, Math.min(v.polar, 1.25), v.az));
+    cam.position.copy(center).add(new THREE.Vector3().setFromSphericalCoords(Math.max(fitV, fitH) * 0.92, view ? v.polar : Math.min(v.polar, 1.25), v.az));
     cam.lookAt(center);
     r.render(sc, cam);
     const url = r.domElement.toDataURL("image/webp", 0.9);
@@ -406,12 +408,13 @@ export function createStage(container, { model = "overear", getState, onPick, on
     hp = built[id] || (built[id] = builders[id]());
     scene.add(hp.root);
     hp.hover = null;
+    hp.setExplode(exploded);
     if (!custom) hp.root.visible = true; else hp.root.visible = false;
     if (spinT >= 1) spinT = 0;
     const v = views();
     controls.minDistance = v.minR || 4.2;
     controls.maxDistance = v.maxR || 13;
-    focus(showcase ? "showcase" : "home");
+    focus(showcase ? "showcase" : exploded ? "explode" : "home");
   }
 
   /** The home screen's showroom: plinth, beam and turntable; the scene shifts to the right of the info column. */
@@ -435,13 +438,16 @@ export function createStage(container, { model = "overear", getState, onPick, on
     resize,
     projectAnchor,
     loadModelFile,
+    /** A built model by scene id (for debugging and previews). */
+    getModel(id) { return built[id] || null; },
     useBuiltInModel,
     setAccent(hex) { accentTarget.set(hex); },
-    setExplode(on) { hp.setExplode(on); focus(on ? "explode" : "home"); },
-    setAutoRotate(on) { autoRotate = on; },
+    setExplode(on) { exploded = !!on; hp.setExplode(exploded); focus(exploded ? "explode" : "home"); },
+    // Turning auto-rotate on starts it straight away rather than after the usual idle pause.
+    setAutoRotate(on) { autoRotate = on; if (on) { lastInteract = performance.now() - 10000; tween = null; } },
     setLive(on) { live = on; },
     celebrate() { if (spinT >= 1) spinT = 0; },
-    resetView() { focus("home"); },
+    resetView() { focus(showcase ? "showcase" : exploded ? "explode" : "home"); },
     touchFeedback(kind, side = 1) {
       const uv = new THREE.Vector2(0.5, 0.5);
       if (hp.gestureMode === "tap") {

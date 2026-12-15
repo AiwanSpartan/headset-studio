@@ -59,6 +59,27 @@ for side, sgn in (("L", -1), ("R", 1)):
             o.data.transform(T)
             o.data.update()
 
+# 3b. The source has the cups tilted in their own plane (the folded pose), which after the swivel leaves each
+# cup hanging forward of its arm. Tilt each cup about the left-right axis through its hinge so its centre
+# lies on the line of the headband arm, as on the real headset.
+def bbox_centre(objs):
+    vs = [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
+    mn = mathutils.Vector([min(v[i] for v in vs) for i in range(3)]); mx = mathutils.Vector([max(v[i] for v in vs) for i in range(3)])
+    return (mn + mx) / 2
+top = bbox_centre([o for o in scene.objects if o.type == 'MESH' and o.name.startswith("Headband_C")])
+for side in ("L", "R"):
+    hinge = bbox_centre([next(o for o in scene.objects if o.name.startswith(f"HingesBlock_{side}"))])
+    cups = [o for o in scene.objects if o.type == 'MESH' and o.get("side") == side and any(o.name.startswith(r) for r in cup_parts)]
+    cup = bbox_centre([o for o in cups if o.name.startswith("OuterCup_")])
+    want = math.atan2(hinge.x - top.x, hinge.z - top.z)        # direction of the arm, top to hinge (XZ plane)
+    have = math.atan2(cup.x - hinge.x, cup.z - hinge.z)        # direction hinge to cup centre
+    ang = want - have
+    # Rotation about Y by +a maps (x, z) -> (x cos a + z sin a, -x sin a + z cos a), i.e. the XZ angle atan2(x, z) grows by a.
+    T = mathutils.Matrix.Translation(hinge) @ mathutils.Matrix.Rotation(ang, 4, 'Y') @ mathutils.Matrix.Translation(-hinge)
+    for o in cups:
+        o.data.transform(T); o.data.update()
+    print(f"cup {side}: tilted {math.degrees(ang):.1f} deg onto the arm line")
+
 # 4. Materials from the textures (downscaled to keep the file small).
 def img(name, colour, size=1024):
     im = bpy.data.images.load(os.path.join(TEXDIR, name))
@@ -95,7 +116,8 @@ def material(name, base=None, base_rgb=None, rough=None, normal=None, rough_val=
 # plain satin-black plastic, so it gets a clean material.
 plastic = material("plastic", base_rgb=(0.016, 0.016, 0.018), rough_val=0.42)
 leather = material("leather", base=img("Leather028_2K_Color.jpg", True), rough=img("Leather028_2K_roughnes.jpg", False), normal=img("Leather028_2K_Normal.jpg", False))
-cloth = material("cloth", base_rgb=(0.02, 0.02, 0.022), rough=img("woofnes_roughnes.png", False), normal=img("normal.png", False))
+# The fabric's normal map doesn't match its UVs either (it shows blotches through the pads): plain dark fabric.
+cloth = material("cloth", base_rgb=(0.012, 0.012, 0.014), rough_val=0.92)
 for o in scene.objects:
     if o.type != 'MESH' or not o.material_slots: continue
     for s in o.material_slots:
