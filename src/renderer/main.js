@@ -1,0 +1,282 @@
+import "./styles.css";
+import { h, icon } from "./ui/dom.js";
+import { runUpdaters, scoped } from "./ui/controls.js";
+import { store, subscribe, setUI, actions, log } from "./store.js";
+import { createStage } from "./scene/stage.js";
+import { createGlbHeadphones, MODEL_FILE } from "./scene/xm-glb.js";
+import { titleBar, deviceCard, noiseDock, viewToolbar, hotspotLayer, connectDialog, toast, toastBox, hotspotsFor } from "./ui/chrome.js";
+import { soundPanel, controlsPanel, devicePanel, GESTURES } from "./ui/panels.js";
+import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./ui/liberty-panels.js";
+import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
+import { MODELS, noiseOf, batteryOf, sceneState } from "./models.js";
+import { bridge } from "./transports.js";
+
+const ACCENTS = {
+  anc: ["#5aa9ff", "#9ad8ff"],
+  ambient: ["#ffb547", "#ffe09a"],
+  off: ["#aab2c3", "#e3e7ee"],
+  wind: ["#6fe3cf", "#bff7ee"],
+};
+const TABS = [
+  { id: "sound", label: "Sound", icon: "sound" },
+  { id: "controls", label: "Controls", icon: "touch" },
+  { id: "device", label: "Device", icon: "device" },
+];
+const PANEL_BUILDERS = {
+  xm6: { sound: soundPanel, controls: controlsPanel, device: devicePanel },
+  liberty: { sound: libertySoundPanel, controls: libertyControlsPanel, device: libertyDevicePanel },
+};
+const SIDEBAR_W = 452;
+
+/* ------------------------------------------------------------------ layout */
+
+const app = document.getElementById("app");
+const stageEl = h("div.stage");
+const sidebar = h("aside.sidebar.glass");
+app.append(stageEl);
+
+let stage;
+const ctx = {
+  store,
+  toast,
+  refresh: () => scheduleRender(),
+  tryGesture(k, side = 1) {
+    if (store.ui.explode) { setUI({ explode: false }); stage.setExplode(false); }
+    stage.focus("controls");
+    setTimeout(() => stage.touchFeedback(k, side), 450);
+    gestureChip(k, touchEnabled(), side);
+  },
+};
+const touchEnabled = () => (store.model === "liberty" ? !store.state.touchLock : store.state.touchPanel);
+
+stage = createStage(stageEl, {
+  model: store.model,
+  getState: () => sceneState(store.model, store.state),
+  sidebarWidth: () => (window.innerWidth > 980 ? SIDEBAR_W + 16 : 0),
+  onHover: (part) => setUI({ hoverPart: part }),
+  onPick: (part) => selectHotspot(part),
+  onGesture: (g, enabled, side) => gestureChip(g, enabled, side),
+});
+
+// The detailed over-ear headset (glTF) loads in the background; the built-in model shows until it's ready.
+const FINISH_KEY = "studio.finish";
+setUI({ finish: localStorage.getItem(FINISH_KEY) || "black", modelCredit: null });
+let glbHeadset = null;
+ctx.setFinish = (name) => {
+  localStorage.setItem(FINISH_KEY, name);
+  setUI({ finish: name });
+  if (glbHeadset) glbHeadset.setFinish(name);
+};
+if (window.native && window.native.readAsset) {
+  window.native.readAsset(MODEL_FILE)
+    .then((bytes) => createGlbHeadphones(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { finish: store.ui.finish }))
+    .then((api) => { glbHeadset = api; stage.upgradeModel("xm6", api); setUI({ modelCredit: api.credit }); })
+    .catch((e) => log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message));
+}
+
+const tabBar = h("nav.tabs");
+const tabInk = h("span.tab-ink");
+tabBar.appendChild(tabInk);
+const panelsWrap = h("div.panels");
+let panels = {};
+const tabButtons = {};
+for (const t of TABS) {
+  const b = h("button.tab", { type: "button", dataset: { tab: t.id } }, icon(t.icon, 16), h("span", {}, t.label));
+  b.addEventListener("click", () => selectTab(t.id));
+  tabBar.appendChild(b);
+  tabButtons[t.id] = b;
+}
+sidebar.append(tabBar, panelsWrap);
+
+const connect = connectDialog();
+const gesture = h("div.gesture-chip");
+const dockSlot = h("div.dock-slot");
+const hotspotSlot = h("div.hotspot-slot");
+
+// Everything that differs between the two headsets is rebuilt when the model changes.
+let modelScope = null, builtModel = null, hotspots = null;
+function buildForModel() {
+  const model = store.model;
+  if (model === builtModel) return;
+  builtModel = model;
+  if (modelScope) modelScope.dispose();
+  if (hotspots) hotspots.dispose();
+  modelScope = scoped(() => {
+    panelsWrap.innerHTML = "";
+    panels = {};
+    for (const t of TABS) {
+      panels[t.id] = PANEL_BUILDERS[model][t.id](ctx);
+      panels[t.id].dataset.tab = t.id;
+      panelsWrap.appendChild(panels[t.id]);
+    }
+    dockSlot.innerHTML = "";
+    dockSlot.appendChild(noiseDock(model));
+  });
+  hotspots = hotspotLayer(stage, selectHotspot, model);
+  hotspotSlot.appendChild(hotspots);
+  stage.setModel(model);
+  document.body.dataset.model = model;
+  lastMode = null;
+  if (store.ui.tab) selectTab(store.ui.tab, { focus: false });
+}
+
+app.append(
+  titleBar(),
+  h("div.top-left", {}, deviceCard({ openConnect: connect.open })),
+  dockSlot,
+  viewToolbar(stage),
+  sidebar,
+  hotspotSlot,
+  gesture,
+  toastBox,
+  h("div.drop-hint", {}, icon("upload", 28), h("b", {}, "Drop a .glb to use your own model")),
+);
+document.documentElement.style.setProperty("--sidebar-w", SIDEBAR_W + "px");
+
+/* ------------------------------------------------------------------ behaviour */
+
+function selectTab(id, { focus = true } = {}) {
+  setUI({ tab: id });
+  for (const [k, p] of Object.entries(panels)) p.classList.toggle("active", k === id);
+  for (const [k, b] of Object.entries(tabButtons)) b.classList.toggle("on", k === id);
+  const b = tabButtons[id];
+  tabInk.style.width = b.offsetWidth + "px";
+  tabInk.style.transform = `translateX(${b.offsetLeft}px)`;
+  panelsWrap.scrollTop = 0;
+  if (focus && !store.ui.explode) stage.focus(id);
+  requestAnimationFrame(() => scheduleRender());
+}
+
+function selectHotspot(part) {
+  const hs = hotspotsFor(store.model)[part];
+  if (!hs) return;
+  selectTab(hs.tab, { focus: !store.ui.explode });
+  const el = document.getElementById(hs.card);
+  if (el) {
+    setTimeout(() => {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.remove("flash");
+      void el.offsetWidth;
+      el.classList.add("flash");
+    }, 60);
+  }
+}
+
+let chipTimer = 0;
+const TAP_GLYPH = { single: "•", double: "◉", triple: "⁂", long: "✋" };
+function gestureChip(kind, enabled, side = 1) {
+  let g = GESTURES[kind];
+  if (store.model === "liberty") {
+    const slot = BUTTONS.findIndex((b) => b.gesture === kind && b.side === side);
+    if (slot < 0) return;
+    const act = BUTTON_ACTIONS.find((a) => a.code === store.state.buttons[slot]);
+    g = { icon: TAP_GLYPH[kind], label: `${side ? "Right" : "Left"} · ${GESTURE_LABEL[kind]}`, action: act ? act.label : "Nothing" };
+  }
+  if (!g) return;
+  gesture.innerHTML = "";
+  gesture.append(h("span.gc-glyph", {}, g.icon), h("div", {}, h("b", {}, g.label), h("small", {}, enabled ? g.action : store.model === "liberty" ? "Touch lock is on" : "Touch panel is turned off")));
+  gesture.classList.toggle("off", !enabled);
+  gesture.classList.add("show");
+  clearTimeout(chipTimer);
+  chipTimer = setTimeout(() => gesture.classList.remove("show"), 1800);
+}
+
+/* ------------------------------------------------------------------ store → view */
+
+let pending = false;
+function scheduleRender() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; runUpdaters(store); });
+}
+
+let lastStatus = "idle";
+let lastMode = null;
+subscribe((st, keys, source) => {
+  if (keys.includes("model")) buildForModel();
+  scheduleRender();
+  const s = st.state;
+  const mode = noiseOf(st.model, s);
+  if (mode !== lastMode) {
+    lastMode = mode;
+    const [a, b] = ACCENTS[mode] || ACCENTS.anc;
+    document.documentElement.style.setProperty("--accent", a);
+    document.documentElement.style.setProperty("--accent-2", b);
+    stage.setAccent(a);
+    panels.sound && panels.sound.querySelector(".eq-editor") && requestAnimationFrame(() => runUpdaters(store));
+  }
+  const c = st.conn;
+  const bat = batteryOf(st.model, s);
+  stage.setLive(c.status === "connected");
+  stage.hp.setMicGlow(st.model === "liberty" ? s.ambient === "transparency" : s.s2c || (s.noiseMode === "ambient" && s.focusVoice));
+  if (c.status === "connecting") stage.hp.setLed("pairing", "#3a8cff");
+  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : st.model === "liberty" ? "#f4f6ff" : "#3a8cff");
+  else stage.hp.setLed("off");
+
+  if (c.status !== lastStatus) {
+    if (c.status === "connected") {
+      stage.celebrate();
+      toast(c.kind === "demo" ? `Demo ${MODELS[st.model].name} connected` : `Connected to ${c.name}`);
+    }
+    if (lastStatus === "connected" && c.status === "idle" && c.error) toast(c.error, "warn", 4200);
+    lastStatus = c.status;
+  }
+  // Visual reactions to specific setting changes.
+  if (source !== "ui" && keys.includes("touchPanel") && s.touchPanel) stage.touchFeedback("tap");
+  if (source !== "ui" && keys.includes("touchLock") && !s.touchLock) stage.touchFeedback("single", 1);
+  if (keys.includes("eqBass") && s.eqBass > 0) stage.hp.thump(Math.min(1, s.eqBass / 10));
+});
+
+/* ------------------------------------------------------------------ input */
+
+window.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (["1", "2", "3"].includes(k)) selectTab(TABS[+k - 1].id);
+  else if (k === "n") {
+    const order = ["anc", "ambient", "off"];
+    actions.setNoiseMode(order[(order.indexOf(noiseOf(store.model, store.state)) + 1) % 3]);
+  } else if (k === "e") { setUI({ explode: !store.ui.explode }); stage.setExplode(store.ui.explode); }
+  else if (k === "r") stage.resetView();
+  else if (k === "escape") connect.close();
+});
+
+let dragDepth = 0;
+window.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging-file"); });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging-file"); } });
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  document.body.classList.remove("dragging-file");
+  const f = [...(e.dataTransfer?.files || [])].find((x) => /\.(glb|gltf)$/i.test(x.name));
+  if (!f) { toast("Drop a .glb file", "warn"); return; }
+  try { toast(`Loaded ${await stage.loadModelFile(f)}`); setUI({ customModel: true }); } catch (err) { toast("Couldn't load that model: " + err.message, "err", 4000); }
+});
+
+/* ------------------------------------------------------------------ start */
+
+buildForModel();
+selectTab("sound", { focus: false });
+runUpdaters(store);
+log("info", "Headset Studio ready. Settings change the 3D preview until a headset is connected.");
+
+// Quietly try the last headset used, if the native bridge is available.
+(async () => {
+  const last = actions.lastDevice();
+  if (!bridge.available || !last || last.kind !== "native") return;
+  try {
+    await bridge.start();
+    const ok = await actions.connect(last);
+    if (!ok) toast("Couldn't reach your headphones. Press Connect when they're on.", "warn", 4200);
+  } catch (e) {
+    log("warn", "Auto-connect skipped: " + e.message);
+  }
+})();
+
+// Warm up the bridge in the background so the first Connect is fast.
+if (bridge.available) bridge.start().catch((e) => log("warn", "Bridge: " + e.message));
+
+// Handy for poking at the app from DevTools (Ctrl+Shift+I).
+window.xm6 = { store, actions, stage, selectTab, setUI };

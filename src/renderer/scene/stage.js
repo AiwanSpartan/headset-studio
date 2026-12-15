@@ -1,0 +1,362 @@
+// The 3D stage: renderer, lights, bloom, camera choreography, picking and touch-panel gestures.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createHeadphones } from "./headphones.js";
+import { createEarbuds } from "./earbuds.js";
+import { createEffects } from "./effects.js";
+import { shadowTexture, backdropTexture } from "./textures.js";
+
+export const VIEWS = {
+  sound: { az: 0.62, polar: 1.3, r: 8.0 },
+  controls: { az: 1.3, polar: 1.36, r: 7.0 },
+  device: { az: -1.2, polar: 1.4, r: 7.0 },
+  explode: { az: 0.78, polar: 1.22, r: 9.2 },
+  home: { az: 0.62, polar: 1.3, r: 8.0 },
+};
+
+export function createStage(container, { model = "xm6", getState, onPick, onHover, onGesture, sidebarWidth = () => 0 }) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  container.appendChild(renderer.domElement);
+  renderer.domElement.className = "stage-canvas";
+
+  const scene = new THREE.Scene();
+  scene.background = backdropTexture();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.32;
+  scene.fog = new THREE.Fog(0x06070a, 9, 18);
+
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, -0.08, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.enablePan = false;
+  controls.minDistance = 4.2;
+  controls.maxDistance = 13;
+  controls.minPolarAngle = 0.35;
+  controls.maxPolarAngle = 1.75;
+  controls.rotateSpeed = 0.7;
+  controls.zoomSpeed = 0.8;
+  setSpherical(VIEWS.home);
+
+  // Lights: neutral key, accent-coloured rims.
+  scene.add(new THREE.HemisphereLight(0xb9c8ff, 0x08080a, 0.35));
+  const key = new THREE.DirectionalLight(0xffffff, 1.7);
+  key.position.set(3, 5, 4.5);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xdfe6ff, 0.35);
+  fill.position.set(-4, 1, 3);
+  scene.add(fill);
+  const rimL = new THREE.SpotLight(0x5aa9ff, 55, 14, 0.6, 0.8, 1.6);
+  rimL.position.set(-4.2, 2.4, -3.6);
+  const rimR = new THREE.SpotLight(0x5aa9ff, 45, 14, 0.6, 0.8, 1.6);
+  rimR.position.set(4.4, 3.0, -3.2);
+  const top = new THREE.SpotLight(0xffffff, 18, 10, 0.5, 1, 1.5);
+  top.position.set(0, 5.5, 0.5);
+  scene.add(rimL, rimR, top, rimL.target, rimR.target, top.target);
+
+  // Floor shadow.
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.6), new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: 0.85 }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = -1.33;
+  scene.add(shadow);
+
+  // Headset + effects. Each model is built on first use and kept for quick switching.
+  const builders = { xm6: createHeadphones, liberty: createEarbuds };
+  const built = {};
+  let modelId = builders[model] ? model : "xm6";
+  let hp = (built[modelId] = builders[modelId]());
+  scene.add(hp.root);
+  const fx = createEffects(scene, () => hp);
+  const views = () => hp.views || VIEWS;
+  setSpherical(views().home);
+  controls.minDistance = views().minR || 4.2;
+  controls.maxDistance = views().maxR || 13;
+
+  // Post-processing.
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.55, 0.82);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+
+  /* ---------------- sizing (the scene centres in the space left of the sidebar) ---------------- */
+  function resize() {
+    const w = container.clientWidth, h = container.clientHeight;
+    renderer.setSize(w, h, false);
+    composer.setSize(w, h);
+    bloom.setSize(w, h);
+    camera.aspect = w / h;
+    camera.setViewOffset(w, h, sidebarWidth() / 2, 0, w, h);
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(container);
+  resize();
+
+  /* ---------------- camera choreography ---------------- */
+  let tween = null;
+  const sph = new THREE.Spherical();
+  function setSpherical(v) {
+    const p = new THREE.Vector3().setFromSphericalCoords(v.r, v.polar, v.az);
+    camera.position.copy(controls.target).add(p);
+    camera.lookAt(controls.target);
+  }
+  function focus(name) {
+    const v = views()[name];
+    if (!v) return;
+    sph.setFromVector3(camera.position.clone().sub(controls.target));
+    let daz = v.az - sph.theta;
+    daz = Math.atan2(Math.sin(daz), Math.cos(daz));
+    tween = { from: { az: sph.theta, polar: sph.phi, r: sph.radius }, to: { az: sph.theta + daz, polar: v.polar, r: v.r }, t: 0, dur: 1.25 };
+  }
+  let userBusy = false, lastInteract = performance.now() - 10000;
+  controls.addEventListener("start", () => { tween = null; userBusy = true; lastInteract = performance.now(); });
+  controls.addEventListener("end", () => { userBusy = false; lastInteract = performance.now(); });
+
+  /* ---------------- picking, hover, gestures ---------------- */
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2(9, 9);
+  let pointerIn = false;
+  let down = null;
+  let clock = 0;
+  const el = renderer.domElement;
+
+  function pick(ev) {
+    const r = el.getBoundingClientRect();
+    ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    if (!hp.root.visible) return null;
+    const hits = ray.intersectObjects(hp.pickables, false);
+    return hits.find((h) => h.object.visible) || null;
+  }
+
+  el.addEventListener("pointermove", (ev) => {
+    pointerIn = true;
+    pointer.x = (ev.clientX / window.innerWidth) * 2 - 1;
+    pointer.y = (ev.clientY / window.innerHeight) * 2 - 1;
+    if (down && down.onPanel) {
+      const h = pick(ev);
+      if (h && h.uv && h.object === down.hit.object) down.lastUv = h.uv.clone();
+      return;
+    }
+    if (userBusy) return;
+    const h = pick(ev);
+    const part = h ? h.object.userData.part : null;
+    if (part !== hp.hover) { hp.hover = part; onHover && onHover(part); }
+    el.style.cursor = part ? (part === "touch" ? "crosshair" : "pointer") : "grab";
+  });
+  el.addEventListener("pointerleave", () => { pointerIn = false; hp.hover = null; onHover && onHover(null); });
+  el.addEventListener("pointerdown", (ev) => {
+    const h = pick(ev);
+    const onPanel = !!(h && h.uv && hp.touchPanels.includes(h.object));
+    down = { x: ev.clientX, y: ev.clientY, time: performance.now(), hit: h, onPanel, uv: h && h.uv ? h.uv.clone() : null, lastUv: h && h.uv ? h.uv.clone() : null };
+    if (onPanel) { controls.enabled = false; el.setPointerCapture(ev.pointerId); }
+  });
+  let lastTap = 0;
+  let taps = 0, tapTimer = 0;
+  el.addEventListener("pointerup", (ev) => {
+    if (!down) return;
+    const d = down;
+    down = null;
+    controls.enabled = true;
+    const moved = Math.hypot(ev.clientX - d.x, ev.clientY - d.y);
+    const held = performance.now() - d.time;
+    if (d.onPanel && hp.gestureMode === "tap") {
+      // Earbud stems: count taps (single/double/triple) or a long press, per side.
+      const s = getState();
+      const side = d.hit.object.userData.side ?? 1;
+      hp.ripple(d.uv, clock, d.hit.object);
+      if (held > 650) { clearTimeout(tapTimer); taps = 0; hp.ripple(d.uv, clock + 0.2, d.hit.object); onGesture && onGesture("long", s.touchPanel, side); return; }
+      taps = Math.min(3, taps + 1);
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { const n = taps; taps = 0; onGesture && onGesture(["single", "double", "triple"][n - 1], getState().touchPanel, side); }, 420);
+      return;
+    }
+    if (d.onPanel) {
+      const s = getState();
+      const du = d.lastUv.x - d.uv.x, dv = d.lastUv.y - d.uv.y;
+      let gesture;
+      if (Math.hypot(du, dv) > 0.12) {
+        // The cup's local frame is mirrored relative to the screen on the right side.
+        if (Math.abs(dv) > Math.abs(du)) { gesture = dv > 0 ? "swipe-up" : "swipe-down"; hp.swipe(0, Math.sign(dv), clock); }
+        else { gesture = du > 0 ? "swipe-back" : "swipe-forward"; hp.swipe(Math.sign(du), 0, clock); }
+      } else if (held > 650) {
+        gesture = "hold"; hp.ripple(d.uv, clock); setTimeout(() => hp.ripple(d.uv, clock), 220);
+      } else {
+        const now = performance.now();
+        gesture = now - lastTap < 380 ? "double-tap" : "tap";
+        lastTap = now;
+        hp.ripple(d.uv, clock);
+      }
+      onGesture && onGesture(gesture, s.touchPanel);
+      return;
+    }
+    if (moved < 5 && d.hit) onPick && onPick(d.hit.object.userData.part, d.hit);
+  });
+  el.addEventListener("dblclick", (ev) => {
+    const h = pick(ev);
+    if (h && (h.object.userData.part === "cushion" || h.object.userData.part === "controls" || h.object.userData.part === "case")) hp.toggleSwivel();
+  });
+
+  /* ---------------- hotspots (each model knows where its parts are) ---------------- */
+  function projectAnchor(name) {
+    const fn = hp.anchors[name];
+    if (!fn) return null;
+    const w = fn();
+    const camDist = camera.position.distanceTo(w);
+    const centerDist = camera.position.distanceTo(controls.target);
+    const v = w.clone().project(camera);
+    const r = el.getBoundingClientRect();
+    return { x: (v.x * 0.5 + 0.5) * r.width + r.left, y: (-v.y * 0.5 + 0.5) * r.height + r.top, behind: camDist > centerDist + 0.25 };
+  }
+
+  /* ---------------- custom .glb model ---------------- */
+  let custom = null;
+  async function loadModelFile(file) {
+    const buf = await file.arrayBuffer();
+    const gltf = await new GLTFLoader().parseAsync(buf, "");
+    if (custom) scene.remove(custom);
+    custom = gltf.scene;
+    const box = new THREE.Box3().setFromObject(custom);
+    const size = box.getSize(new THREE.Vector3());
+    const s = 2.4 / Math.max(size.x, size.y, size.z);
+    custom.scale.setScalar(s);
+    box.setFromObject(custom);
+    custom.position.sub(box.getCenter(new THREE.Vector3())).add(new THREE.Vector3(0, -0.05, 0));
+    custom.userData.offset = custom.position.clone();
+    scene.add(custom);
+    hp.root.visible = false;
+    return file.name;
+  }
+  function useBuiltInModel() {
+    if (custom) { scene.remove(custom); custom = null; }
+    hp.root.visible = true;
+  }
+
+  /* ---------------- loop ---------------- */
+  const pointer = new THREE.Vector2();
+  const accent = new THREE.Color(0x5aa9ff);
+  const accentTarget = new THREE.Color(0x5aa9ff);
+  let spin = 0, spinT = 1;
+  let last = performance.now();
+  let autoRotate = true;
+  let live = false;
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (document.hidden) { last = now; return; }
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    clock += dt;
+    const s = getState();
+
+    accent.lerp(accentTarget, 1 - Math.pow(0.02, dt));
+    hp.accent.copy(accent);
+    rimL.color.copy(accent);
+    rimR.color.copy(accent).lerp(new THREE.Color(0xffffff), 0.25);
+
+    if (tween) {
+      tween.t += dt / tween.dur;
+      const e = tween.t >= 1 ? 1 : 1 - Math.pow(1 - tween.t, 3);
+      setSpherical({
+        az: tween.from.az + (tween.to.az - tween.from.az) * e,
+        polar: tween.from.polar + (tween.to.polar - tween.from.polar) * e,
+        r: tween.from.r + (tween.to.r - tween.from.r) * e,
+      });
+      if (tween.t >= 1) tween = null;
+    }
+    const idle = performance.now() - lastInteract > 9000 && !tween && !userBusy;
+    controls.autoRotate = autoRotate && idle;
+    controls.autoRotateSpeed = 0.55;
+    controls.update();
+
+    // Float, pointer parallax and the connect spin.
+    if (spinT < 1) {
+      spinT = Math.min(1, spinT + dt / 1.9);
+      spin = Math.PI * 2 * (1 - Math.pow(1 - spinT, 3));
+      if (spinT >= 1) { spin = 0; hp.root.rotation.y -= Math.PI * 2; }
+    }
+    hp.root.position.y = (hp.baseY ?? 0.05) + Math.sin(clock * 0.9) * 0.025;
+    const px = pointerIn && !userBusy ? pointer.x : 0, py = pointerIn && !userBusy ? pointer.y : 0;
+    hp.root.rotation.y += ((px * 0.12 + spin) - hp.root.rotation.y) * Math.min(1, dt * 3);
+    hp.root.rotation.x += ((py * 0.06) - hp.root.rotation.x) * Math.min(1, dt * 3);
+    hp.root.rotation.z = Math.sin(clock * 0.6) * 0.012;
+    if (custom) custom.rotation.y = hp.root.rotation.y;
+
+    hp.update(dt, clock, s);
+    fx.update(dt, clock, s, accent, live);
+    composer.render(dt);
+  }
+  requestAnimationFrame(frame);
+
+  /** Swap a model's built-in geometry for a better one once it has loaded (e.g. the glTF headset). */
+  function upgradeModel(id, api) {
+    built[id] = api;
+    if (modelId !== id) return;
+    const wasHover = hp.hover;
+    scene.remove(hp.root);
+    hp = api;
+    scene.add(hp.root);
+    hp.hover = wasHover;
+    hp.root.visible = !custom;
+  }
+
+  function setModel(id) {
+    if (!builders[id] || id === modelId) return;
+    scene.remove(hp.root);
+    modelId = id;
+    hp = built[id] || (built[id] = builders[id]());
+    scene.add(hp.root);
+    hp.hover = null;
+    if (!custom) hp.root.visible = true; else hp.root.visible = false;
+    if (spinT >= 1) spinT = 0;
+    const v = views();
+    controls.minDistance = v.minR || 4.2;
+    controls.maxDistance = v.maxR || 13;
+    focus("home");
+  }
+
+  return {
+    get hp() { return hp; },
+    camera, controls,
+    setModel,
+    upgradeModel,
+    focus,
+    resize,
+    projectAnchor,
+    loadModelFile,
+    useBuiltInModel,
+    setAccent(hex) { accentTarget.set(hex); },
+    setExplode(on) { hp.setExplode(on); focus(on ? "explode" : "home"); },
+    setAutoRotate(on) { autoRotate = on; },
+    setLive(on) { live = on; },
+    celebrate() { if (spinT >= 1) spinT = 0; },
+    resetView() { focus("home"); },
+    touchFeedback(kind, side = 1) {
+      const uv = new THREE.Vector2(0.5, 0.5);
+      if (hp.gestureMode === "tap") {
+        const panel = hp.touchPanels.find((p) => p.userData.side === side) || hp.touchPanels[0];
+        const n = { single: 1, double: 2, triple: 3, long: 1 }[kind] || 1;
+        for (let i = 0; i < n; i++) setTimeout(() => hp.ripple(uv, clock, panel), i * 190);
+        if (kind === "long") setTimeout(() => hp.ripple(uv, clock, panel), 260);
+        return;
+      }
+      if (kind === "swipe-up") hp.swipe(0, 1, clock);
+      else if (kind === "swipe-down") hp.swipe(0, -1, clock);
+      else if (kind === "swipe-forward") hp.swipe(-1, 0, clock);
+      else if (kind === "swipe-back") hp.swipe(1, 0, clock);
+      else hp.ripple(uv, clock);
+    },
+  };
+}

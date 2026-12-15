@@ -1,0 +1,72 @@
+{
+  "name": "headset-studio",
+  "version": "0.1.0",
+  "description": "Unofficial desktop controller for the Sony WH-1000XM6 and soundcore Liberty 4 NC, with an interactive 3D interface",
+  "main": "app/main.cjs",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "start": "node scripts/build.mjs && electron .",
+    "test": "node scripts/test-protocol.mjs",
+    "dist": "node scripts/build.mjs && electron-builder --win nsis"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0",
+    "three-mesh-bvh": "^0.10.1"
+  },
+  "type": "module",
+  "productName": "Headset Studio",
+  "dependencies": {},
+  "build": {
+    "appId": "com.aiwanspartan.headsetstudio",
+    "productName": "Headset Studio",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "app/**",
+      "dist/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bridge",
+        "to": "bridge"
+      },
+      {
+        "from": "assets",
+        "to": "assets",
+        "filter": [
+          "**/*.glb"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Headset Studio",
+      "runAfterFinish": true
+    }
+  }
+}

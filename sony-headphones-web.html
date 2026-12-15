@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WH-1000XM6 Web Controller</title>
+<!--
+STATUS (starting point, NOT yet tested on real hardware)
+- UI: done.
+- Transport: Web Serial over Bluetooth Classic (RFCOMM). Needs desktop Chrome/Edge 117+, headphones already paired.
+- Framing (start 0x3E, end 0x3C, escape 0x3D, checksum): written from memory of the open-source
+  Sony headphones clients. VERIFY against their source.
+- Service UUIDs below: also from memory. VERIFY.
+- COMMANDS table: intentionally EMPTY. Each entry must be filled with the real payload bytes for the XM6.
+  The log panel shows everything the headphones send, which is how we find out what's right.
+-->
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#262a34;--text:#e8eaf0;--dim:#8b92a5;--acc:#4f8cff;--ok:#3ecf8e;--warn:#f5a524}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+main{max-width:920px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+header{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;flex:1}
+h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.wide{grid-column:1/-1}
+button{font:inherit;color:var(--text);background:#232834;border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.seg{display:flex;gap:6px}.seg button{flex:1}.seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.eq{display:flex;gap:10px;justify-content:space-between;height:150px;margin:12px 0}
+.band{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1;font-size:12px;color:var(--dim)}
+.band input{writing-mode:vertical-lr;direction:rtl;height:110px;width:24px}
+#status{font-size:13px;color:var(--dim)} #status.on{color:var(--ok)}
+#banner{grid-column:1/-1;background:#3a2a10;border:1px solid var(--warn);color:var(--warn);padding:10px 14px;border-radius:12px;display:none}
+.switch{position:relative;width:44px;height:24px}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#2b3040;border-radius:12px;transition:.15s}
+.switch span:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.switch input:checked+span{background:var(--acc)}.switch input:checked+span:before{transform:translateX(20px)}
+#log{height:220px;overflow:auto;background:#0b0d11;border-radius:10px;padding:10px;font:12px/1.5 ui-monospace,Consolas,monospace}
+.tx{color:#7fb0ff}.rx{color:var(--ok)}.todo{color:var(--warn)}.err{color:#ff6b6b}.info{color:var(--dim)}
+input[type=text]{flex:1;background:#0b0d11;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:13px ui-monospace,Consolas,monospace}
+.big{font-size:34px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>WH-1000XM6 Controller</h1>
+    <span id="status">Not connected</span>
+    <button class="primary" id="connect">Connect</button>
+    <label class="info" style="font-size:12px;color:var(--dim)"><input type="checkbox" id="allports"> show all Bluetooth ports</label>
+  </header>
+  <div id="banner">Web Serial isn't available here. Use desktop Chrome or Edge (117+), and open this file from your computer or an https page.</div>
+
+  <section class="card">
+    <h2>Noise control</h2>
+    <div class="seg" id="nc">
+      <button data-mode="anc" class="on">Noise cancelling</button>
+      <button data-mode="ambient">Ambient</button>
+      <button data-mode="off">Off</button>
+    </div>
+    <div class="row"><span>Ambient level <b id="ambVal">10</b></span></div>
+    <input type="range" id="amb" min="0" max="20" value="10">
+    <div class="row"><span>Focus on voice</span><label class="switch"><input type="checkbox" id="voice"><span></span></label></div>
+  </section>
+
+  <section class="card">
+    <h2>Battery</h2>
+    <div class="big" id="batt">--%</div>
+    <div class="info" style="color:var(--dim)" id="battNote">Waiting for the headphones to report it</div>
+    <div style="margin-top:12px"><button id="refreshBatt">Ask for battery</button></div>
+  </section>
+
+  <section class="card wide">
+    <h2>Equalizer</h2>
+    <div class="seg" id="presets"></div>
+    <div class="eq" id="eq"></div>
+    <div class="row"><span>Clear Bass <b id="bassVal">0</b></span></div>
+    <input type="range" id="bass" min="-10" max="10" value="0">
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button id="savePreset">Save as my preset</button><button id="applyEq" class="primary">Send to headphones</button>
+    </div>
+  </section>
+
+  <section class="card wide">
+    <h2>Toggles</h2>
+    <div id="toggles"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>Log</h2>
+    <div id="log"></div>
+    <div class="row" style="border:0">
+      <input type="text" id="raw" placeholder="raw payload in hex, e.g. 0c 00 ...  (sent inside a framed packet)">
+      <button id="sendRaw">Send</button>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ---------- Config (VERIFY these against the open-source Sony clients) ---------- */
+const SONY_UUIDS = ["96cc203e-5068-46ad-b32d-e316f5e069ba", "956c7b26-d49a-4ba8-b03f-b17d393cb6e2"];
+const T = { ACK: 0x01, DATA_MDR: 0x0c };
+const START = 0x3e, END = 0x3c, ESC = 0x3d;
+
+/* ---------- Commands: FILL THESE IN. Each returns an array of payload bytes. ----------
+   Leave as null and the UI just logs a [todo] line instead of sending anything. */
+const COMMANDS = {
+  requestBattery: null,          // () => [...]
+  noiseMode: null,               // ({mode:"anc"|"ambient"|"off", level:0..20, voice:boolean}) => [...]
+  eq: null,                      // ({preset, bands:[5 x -10..10], bass:-10..10}) => [...]
+  toggle: null,                  // ({key, value:boolean}) => [...]
+};
+/* Decoders: functions (type, payload) => {battery?:number} | null. FILL IN once we see real replies. */
+const DECODERS = [];
+
+/* ---------- Helpers ---------- */
+const $ = id => document.getElementById(id);
+const hex = a => [...a].map(b => b.toString(16).padStart(2, "0")).join(" ");
+function log(kind, msg) {
+  const d = document.createElement("div"); d.className = kind;
+  d.textContent = new Date().toLocaleTimeString() + "  " + msg;
+  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
+}
+
+/* ---------- Framing ---------- */
+const escapeBytes = a => a.flatMap(b => (b === 0x3c || b === 0x3d || b === 0x3e) ? [ESC, b & 0xef] : [b]);
+function unescapeBytes(a) { const o = []; for (let i = 0; i < a.length; i++) { if (a[i] === ESC) { o.push(a[++i] | 0x10); } else o.push(a[i]); } return o; }
+function buildFrame(type, seq, payload) {
+  const n = payload.length;
+  const body = [type, seq, (n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255, ...payload];
+  const sum = body.reduce((s, b) => (s + b) & 255, 0);
+  return Uint8Array.from([START, ...escapeBytes([...body, sum]), END]);
+}
+
+/* ---------- Serial connection ---------- */
+let port = null, writer = null, seq = 0, inFrame = false, rx = [];
+
+async function connect() {
+  try {
+    const opts = $("allports").checked ? {} : {
+      allowedBluetoothServiceClassIds: SONY_UUIDS,
+      filters: SONY_UUIDS.map(u => ({ bluetoothServiceClassId: u }))
+    };
+    port = await navigator.serial.requestPort(opts);
+    await port.open({ baudRate: 9600 });
+    writer = port.writable.getWriter();
+    setStatus(true); log("info", "connected");
+    readLoop();
+    dispatch("requestBattery");
+  } catch (e) {
+    log("err", e.name + ": " + e.message);
+    if (e.name === "NotFoundError") log("info", "No port chosen/found. Is the XM6 paired to this computer? Try ticking 'show all Bluetooth ports'.");
+  }
+}
+async function disconnect() {
+  try { writer?.releaseLock(); await port?.close(); } catch (e) { log("err", e.message); }
+  port = writer = null; setStatus(false); log("info", "disconnected");
+}
+function setStatus(on) {
+  $("status").textContent = on ? "Connected" : "Not connected"; $("status").className = on ? "on" : "";
+  $("connect").textContent = on ? "Disconnect" : "Connect";
+}
+async function readLoop() {
+  const reader = port.readable.getReader();
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      for (const b of value) {
+        if (b === START) { inFrame = true; rx = []; }
+        else if (b === END && inFrame) { inFrame = false; handleFrame(unescapeBytes(rx)); }
+        else if (inFrame) rx.push(b);
+      }
+    }
+  } catch (e) { log("err", "read: " + e.message); }
+  finally { reader.releaseLock(); }
+}
+function handleFrame(bytes) {
+  const sum = bytes.slice(0, -1).reduce((s, b) => (s + b) & 255, 0);
+  if (sum !== bytes[bytes.length - 1]) { log("err", "bad checksum: " + hex(bytes)); return; }
+  const type = bytes[0], s = bytes[1], payload = bytes.slice(6, -1);
+  log("rx", `type=${type.toString(16)} seq=${s} payload=${hex(payload)}`);
+  if (type !== T.ACK) sendFrame(T.ACK, s ? 0 : 1, []);   // acknowledge (VERIFY ack seq rule)
+  for (const d of DECODERS) { const r = d(type, payload); if (r) { applyDecoded(r); break; } }
+}
+async function sendFrame(type, s, payload) {
+  if (!writer) { log("err", "not connected"); return; }
+  const f = buildFrame(type, s, payload);
+  await writer.write(f); log("tx", hex(f));
+}
+async function sendPayload(payload) { await sendFrame(T.DATA_MDR, seq, payload); seq ^= 1; }
+async function dispatch(name, args) {
+  const build = COMMANDS[name];
+  if (!build) { log("todo", `[todo] "${name}" not wired yet. args=${JSON.stringify(args ?? {})}`); return; }
+  await sendPayload(build(args));
+}
+function applyDecoded(r) {
+  if (r.battery != null) { $("batt").textContent = r.battery + "%"; $("battNote").textContent = "Reported by headphones"; }
+}
+
+/* ---------- UI state ---------- */
+const state = { mode: "anc", level: 10, voice: false, bands: [0, 0, 0, 0, 0], bass: 0, preset: "Flat" };
+const PRESETS = { Flat: [0,0,0,0,0], Bright: [-2,-1,0,2,4], Excited: [3,1,-1,2,3], Mellow: [1,2,0,-2,-3], Vocal: [-2,0,4,2,0], Bass: [5,3,0,-1,-2] };
+const BAND_LABELS = ["400", "1k", "2.5k", "6.3k", "16k"];
+const loadMine = () => { try { return JSON.parse(localStorage.getItem("myPresets") || "{}"); } catch { return {}; } };
+const TOGGLES = [["multipoint", "Connect to 2 devices (multipoint)"], ["speakToChat", "Speak-to-Chat"], ["wearing", "Pause when taken off"], ["dsee", "DSEE upscaling"], ["autoOff", "Auto power off"]];
+
+function renderNC() {
+  document.querySelectorAll("#nc button").forEach(b => b.classList.toggle("on", b.dataset.mode === state.mode));
+  $("amb").disabled = $("voice").disabled = state.mode !== "ambient";
+}
+function renderEQ() {
+  const box = $("eq"); box.innerHTML = "";
+  state.bands.forEach((v, i) => {
+    const w = document.createElement("div"); w.className = "band";
+    w.innerHTML = `<span>${v > 0 ? "+" : ""}${v}</span><input type="range" min="-10" max="10" value="${v}"><span>${BAND_LABELS[i]}</span>`;
+    w.querySelector("input").oninput = e => { state.bands[i] = +e.target.value; state.preset = "Custom"; w.firstChild.textContent = (state.bands[i] > 0 ? "+" : "") + state.bands[i]; };
+    box.appendChild(w);
+  });
+}
+function renderPresets() {
+  const all = { ...PRESETS, ...loadMine() }, box = $("presets"); box.innerHTML = "";
+  box.style.flexWrap = "wrap";
+  for (const [name, bands] of Object.entries(all)) {
+    const b = document.createElement("button"); b.textContent = name;
+    b.onclick = () => { state.bands = [...bands]; state.preset = name; renderEQ(); };
+    box.appendChild(b);
+  }
+}
+function init() {
+  if (!("serial" in navigator)) $("banner").style.display = "block";
+  $("connect").onclick = () => (port ? disconnect() : connect());
+  document.querySelectorAll("#nc button").forEach(b => b.onclick = () => { state.mode = b.dataset.mode; renderNC(); dispatch("noiseMode", { mode: state.mode, level: state.level, voice: state.voice }); });
+  $("amb").oninput = e => { state.level = +e.target.value; $("ambVal").textContent = state.level; };
+  $("amb").onchange = () => dispatch("noiseMode", { mode: state.mode, level: state.level, voice: state.voice });
+  $("voice").onchange = e => { state.voice = e.target.checked; dispatch("noiseMode", { mode: state.mode, level: state.level, voice: state.voice }); };
+  $("bass").oninput = e => { state.bass = +e.target.value; $("bassVal").textContent = state.bass; };
+  $("applyEq").onclick = () => dispatch("eq", { preset: state.preset, bands: state.bands, bass: state.bass });
+  $("savePreset").onclick = () => {
+    const name = prompt("Name for your preset?"); if (!name) return;
+    const m = loadMine(); m[name] = [...state.bands]; localStorage.setItem("myPresets", JSON.stringify(m)); renderPresets();
+  };
+  $("refreshBatt").onclick = () => dispatch("requestBattery");
+  $("sendRaw").onclick = () => {
+    const bytes = $("raw").value.trim().split(/\s+/).filter(Boolean).map(h => parseInt(h, 16));
+    if (!bytes.length || bytes.some(isNaN)) { log("err", "enter hex bytes like: 0c 00"); return; }
+    sendPayload(bytes);
+  };
+  const tg = $("toggles");
+  for (const [key, label] of TOGGLES) {
+    const r = document.createElement("div"); r.className = "row";
+    r.innerHTML = `<span>${label}</span><label class="switch"><input type="checkbox"><span></span></label>`;
+    r.querySelector("input").onchange = e => dispatch("toggle", { key, value: e.target.checked });
+    tg.appendChild(r);
+  }
+  renderNC(); renderEQ(); renderPresets();
+  log("info", "Ready. Buttons that aren't wired yet will log a [todo] line.");
+}
+init();
+</script>
+</body>
+</html>

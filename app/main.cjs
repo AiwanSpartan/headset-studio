@@ -1,0 +1,132 @@
+// Electron main process: window, native Bluetooth bridge process, and Web Serial permissions.
+const { app, BrowserWindow, ipcMain, session, shell } = require("electron");
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+const fs = require("node:fs");
+
+const SONY_UUIDS = ["956c7b26-d49a-4ba8-b03f-b17d393cb6e2", "96cc203e-5068-46ad-b32d-e316f5e069ba"];
+
+let win = null;
+let bridge = null;
+let bridgeBuf = "";
+
+function bridgeDir() {
+  const packed = path.join(process.resourcesPath || "", "bridge");
+  return fs.existsSync(path.join(packed, "bridge.ps1")) ? packed : path.join(__dirname, "..", "bridge");
+}
+
+function startBridge() {
+  if (bridge) return true;
+  if (process.platform !== "win32") return false;
+  const script = path.join(bridgeDir(), "bridge.ps1");
+  bridge = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  bridgeBuf = "";
+  bridge.stdout.on("data", (chunk) => {
+    bridgeBuf += chunk.toString("ascii");
+    let i;
+    while ((i = bridgeBuf.indexOf("\n")) >= 0) {
+      const line = bridgeBuf.slice(0, i).trim();
+      bridgeBuf = bridgeBuf.slice(i + 1);
+      if (line && win && !win.isDestroyed()) win.webContents.send("bridge:line", line);
+    }
+  });
+  bridge.stderr.on("data", (d) => {
+    const text = d.toString().trim();
+    if (text && win && !win.isDestroyed()) win.webContents.send("bridge:line", "INFO stderr: " + text.split("\n")[0]);
+  });
+  bridge.on("exit", (code) => {
+    bridge = null;
+    if (win && !win.isDestroyed()) win.webContents.send("bridge:line", `EXIT ${code}`);
+  });
+  return true;
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1480,
+    height: 920,
+    minWidth: 1100,
+    minHeight: 700,
+    show: false,
+    backgroundColor: "#06070a",
+    icon: path.join(__dirname, "..", "build", "icon.png"),
+    title: "Headset Studio",
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#00000000", symbolColor: "#c9ced8", height: 44 },
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.once("ready-to-show", () => win.show());
+  win.loadFile(path.join(__dirname, "index.html"));
+  if (process.env.XM6_STEPS_FILE) runScriptedSnapshots(win, process.env.XM6_STEPS_FILE);
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+}
+
+// Dev aid: XM6_STEPS_FILE points at JSON [[delayMs, "js to run" | null, "screenshot.png" | null], ...].
+// Runs the steps, saves screenshots, prints renderer console output, then quits.
+function runScriptedSnapshots(w, file) {
+  const steps = JSON.parse(fs.readFileSync(file, "utf8"));
+  w.webContents.on("console-message", (e, level, message) => {
+    const msg = (e && e.message) || message;
+    const lvl = (e && e.level) || level;
+    console.log(`[renderer:${lvl}] ${msg}`);
+  });
+  w.webContents.once("did-finish-load", async () => {
+    for (const [delay, js, shot] of steps) {
+      await new Promise((r) => setTimeout(r, delay));
+      try {
+        if (js) { const r = await w.webContents.executeJavaScript(js, true); if (r !== undefined) console.log("[step]", JSON.stringify(r)); }
+        if (shot) { const img = await w.webContents.capturePage(); fs.writeFileSync(shot, img.toPNG()); console.log("[shot]", shot); }
+      } catch (err) { console.log("[step error]", err.message); }
+    }
+    app.quit();
+  });
+}
+
+app.whenReady().then(() => {
+  const ses = session.defaultSession;
+
+  // Web Serial fallback: pick the Sony RFCOMM service automatically when Chromium lists it.
+  ses.on("select-serial-port", (event, portList, _wc, callback) => {
+    event.preventDefault();
+    const sony = portList.find((p) => SONY_UUIDS.includes(String(p.bluetoothServiceClassId || "").toLowerCase()));
+    if (win) win.webContents.send("serial:ports", portList.map((p) => ({ id: p.portId, name: p.displayName || p.portName, uuid: p.bluetoothServiceClassId })));
+    callback(sony ? sony.portId : portList[0] ? portList[0].portId : "");
+  });
+  ses.setPermissionCheckHandler((_wc, permission) => permission === "serial" || permission === "clipboard-sanitized-write");
+  ses.setDevicePermissionHandler((details) => details.deviceType === "serial");
+
+  ipcMain.handle("bridge:start", () => startBridge());
+  ipcMain.handle("bridge:send", (_e, line) => {
+    if (!bridge) return false;
+    bridge.stdin.write(String(line).replace(/[\r\n]/g, " ") + "\n");
+    return true;
+  });
+  // Read a bundled asset (3D models) from the project's assets folder, never outside it.
+  ipcMain.handle("asset:read", async (_e, rel) => {
+    // Installed: resources/assets next to the app; from source: the project's assets folder.
+    const packed = path.join(process.resourcesPath || "", "assets");
+    const base = path.resolve(fs.existsSync(packed) ? packed : path.join(__dirname, "..", "assets"));
+    const file = path.resolve(base, String(rel));
+    if (!file.startsWith(base + path.sep)) throw new Error("Asset path outside assets/");
+    return fs.promises.readFile(file);
+  });
+  ipcMain.handle("app:info", () => ({ platform: process.platform, version: app.getVersion(), electron: process.versions.electron }));
+
+  createWindow();
+});
+
+app.on("window-all-closed", () => {
+  if (bridge) { try { bridge.stdin.write("QUIT\n"); } catch {} setTimeout(() => bridge && bridge.kill(), 400); }
+  app.quit();
+});

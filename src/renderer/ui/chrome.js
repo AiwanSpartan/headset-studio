@@ -1,0 +1,251 @@
+// App chrome around the 3D stage: title bar, device card, noise dock, view toolbar, toasts,
+// connect dialog and the hotspot labels that track parts of the model.
+import { h, icon } from "./dom.js";
+import { bind, segmented, tilt } from "./controls.js";
+import { actions, store, setUI } from "../store.js";
+import { bridge, webSerialAvailable } from "../transports.js";
+import { MODELS, noiseOf, batteryOf } from "../models.js";
+
+/* ------------------------------------------------------------------ toasts */
+
+const toastBox = h("div.toasts");
+export function toast(text, kind = "info", ms = 2600) {
+  const t = h("div.toast." + kind, {}, icon(kind === "warn" ? "info" : kind === "err" ? "x" : "check", 15), h("span", {}, text));
+  toastBox.appendChild(t);
+  requestAnimationFrame(() => t.classList.add("in"));
+  setTimeout(() => { t.classList.remove("in"); setTimeout(() => t.remove(), 400); }, ms);
+}
+
+/* ------------------------------------------------------------------ title bar */
+
+export function titleBar() {
+  const status = h("span.tb-status");
+  bind((s, st) => {
+    const c = st.conn;
+    status.className = "tb-status " + c.status + (c.kind === "demo" ? " demo" : "");
+    status.textContent = c.status === "connected" ? (c.kind === "demo" ? "Demo mode" : "Live") : c.status === "connecting" ? "Connecting" : "Preview";
+  });
+  return h("header.titlebar", {},
+    h("div.tb-brand", {}, h("div.tb-logo", { html: `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 15v-3a8 8 0 0 1 16 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="2.5" y="13.5" width="5" height="8" rx="2.4" fill="currentColor"/><rect x="16.5" y="13.5" width="5" height="8" rx="2.4" fill="currentColor"/></svg>` }),
+      h("span.tb-name", {}, "Headset Studio"), h("span.tb-tag", {}, "unofficial")),
+    status,
+  );
+}
+
+/* ------------------------------------------------------------------ device card */
+
+export function deviceCard({ openConnect }) {
+  const name = h("div.dc-name");
+  const meta = h("div.dc-meta");
+  const dot = h("span.dc-dot");
+  const battFill = h("span.dc-batt-fill");
+  const battText = h("span.dc-batt-text");
+  const btn = h("button.btn.primary.dc-btn", { type: "button" });
+  const err = h("div.dc-err");
+  btn.addEventListener("click", () => (store.conn.status === "connected" ? actions.disconnect() : store.conn.status === "idle" ? openConnect() : null));
+  // Which headset to preview while nothing is connected.
+  const switcher = h("div.dc-models", {}, ...Object.values(MODELS).map((m) => {
+    const b = h("button.dc-model", { type: "button", dataset: { model: m.id } }, icon(m.kind === "earbuds" ? "earbuds" : "device", 14), m.name);
+    b.addEventListener("click", () => actions.setModel(m.id));
+    return b;
+  }));
+  bind((s, st) => {
+    const c = st.conn;
+    const M = MODELS[st.model];
+    name.textContent = c.name || M.name;
+    dot.className = "dc-dot " + c.status;
+    switcher.querySelectorAll(".dc-model").forEach((b) => b.classList.toggle("on", b.dataset.model === st.model));
+    switcher.classList.toggle("hidden", c.status !== "idle");
+    const bat = batteryOf(st.model, s);
+    const bits = [];
+    if (c.status === "connected") {
+      bits.push(c.kind === "demo" ? "Simulated" : "Connected");
+      if (st.model === "xm6" && s.codec) bits.push(s.codec);
+      if (st.model === "liberty" && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
+      if (st.model === "liberty" && s.ldac) bits.push("LDAC");
+    } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
+    else bits.push("Not connected · changes preview only");
+    meta.textContent = bits.join(" · ");
+    const b = c.status === "connected" ? bat.pct : null;
+    battFill.style.width = (b ?? 0) + "%";
+    battFill.classList.toggle("low", b != null && b <= 20);
+    battText.textContent = b != null ? b + "%" : "";
+    battFill.parentElement.parentElement.classList.toggle("hidden", b == null);
+    battFill.parentElement.parentElement.classList.toggle("charging", !!bat.charging);
+    btn.innerHTML = "";
+    btn.className = "btn dc-btn " + (c.status === "connected" ? "ghost" : "primary") + (c.status === "connecting" ? " busy" : "");
+    btn.append(icon(c.status === "connected" ? "unlink" : "link", 15), h("span", {}, c.status === "connected" ? "Disconnect" : c.status === "connecting" ? "Connecting" : "Connect"));
+    err.textContent = c.error || "";
+    err.classList.toggle("show", !!c.error && c.status === "idle");
+  });
+  const el = h("div.device-card.glass", {},
+    h("div.dc-top", {}, dot, h("div.dc-text", {}, name, meta)),
+    switcher,
+    h("div.dc-bottom", {}, h("div.dc-batt", {}, h("span.dc-batt-body", {}, battFill), battText), btn),
+    err,
+  );
+  tilt(el, 4);
+  return el;
+}
+
+/* ------------------------------------------------------------------ noise dock */
+
+export function noiseDock(model) {
+  const M = MODELS[model];
+  const level = h("span.dock-level");
+  bind((s, st) => {
+    const mode = noiseOf(st.model, s);
+    const opt = M.noise.find((o) => o.value === mode);
+    if (st.model === "xm6" && mode === "ambient") level.textContent = `Level ${s.ambientLevel}${s.focusVoice ? " · Voice" : ""}${s.autoAmbient ? " · Auto" : ""}`;
+    else if (st.model === "liberty" && mode === "anc") level.textContent = ["Manual · strength " + Math.max(1, s.ncManual), "Adaptive", "Transport · " + ["plane", "train", "bus", "car"][s.transport]][s.ncMode] || "";
+    else if (st.model === "liberty" && mode === "ambient") level.textContent = s.transparency ? "Vocal mode" : "Fully transparent";
+    else level.textContent = mode === "wind" ? "Wind reduction" : opt ? opt.hint : "";
+  });
+  return h("div.dock.glass", {},
+    segmented({
+      options: M.noise.map(({ value, label, icon }) => ({ value, label, icon })),
+      get: (s) => { const m = noiseOf(model, s); return m === "wind" ? "anc" : m; },
+      set: (v) => actions.setNoiseMode(v),
+      size: "dockseg",
+    }),
+    level,
+  );
+}
+
+/* ------------------------------------------------------------------ view toolbar */
+
+export function viewToolbar(stage) {
+  const btn = (ic, title, fn, key) => {
+    const b = h("button.tool", { type: "button", title }, icon(ic, 17));
+    b.addEventListener("click", () => fn(b));
+    if (key) bind((s, st) => b.classList.toggle("on", !!st.ui[key]));
+    return b;
+  };
+  const file = h("input", { type: "file", accept: ".glb,.gltf", style: { display: "none" } });
+  file.addEventListener("change", async () => {
+    if (!file.files[0]) return;
+    try { toast(`Loaded ${await stage.loadModelFile(file.files[0])}`); setUI({ customModel: true }); } catch (e) { toast("Couldn't load that model: " + e.message, "err", 4000); }
+    file.value = "";
+  });
+  return h("div.toolbar.glass", {},
+    btn("home", "Reset view", () => stage.resetView()),
+    btn("rotate", "Auto-rotate when idle", () => { setUI({ autoRotate: !store.ui.autoRotate }); stage.setAutoRotate(store.ui.autoRotate); }, "autoRotate"),
+    btn("explode", "Exploded view", () => { setUI({ explode: !store.ui.explode }); stage.setExplode(store.ui.explode); }, "explode"),
+    h("span.tool-sep"),
+    btn("upload", "Load a .glb model (or drop one on the window)", () => (store.ui.customModel ? (stage.useBuiltInModel(), setUI({ customModel: false }), toast("Back to the built-in model")) : file.click()), "customModel"),
+    file,
+  );
+}
+
+/* ------------------------------------------------------------------ hotspots */
+
+export const HOTSPOTS_BY_MODEL = {
+  xm6: {
+    touch: { label: "Touch sensor", sub: "Swipe & tap gestures", tab: "controls", card: "card-touch" },
+    controls: { label: "Power · NC/AMB · LED", sub: "Buttons & status light", tab: "controls", card: "card-ncbutton" },
+    mics: { label: "Microphones", sub: "Speak-to-Chat & calls", tab: "controls", card: "card-s2c" },
+    cushion: { label: "Ear pads", sub: "Wearing detection", tab: "device", card: "card-power" },
+    headband: { label: "Headband", sub: "Connection & info", tab: "device", card: "card-conn" },
+    driver: { label: "30 mm driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+  },
+  liberty: {
+    touch: { label: "Touch stem", sub: "Tap & hold controls", tab: "controls", card: "card-touch" },
+    mics: { label: "Microphones", sub: "Noise cancelling & transparency", tab: "sound", card: "card-noise" },
+    tips: { label: "Ear tips", sub: "Seal & sound leak compensation", tab: "sound", card: "card-quality" },
+    case: { label: "Charging case", sub: "Battery levels", tab: "device", card: "card-battery" },
+    driver: { label: "11 mm driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+  },
+};
+export const hotspotsFor = (model) => HOTSPOTS_BY_MODEL[model] || HOTSPOTS_BY_MODEL.xm6;
+
+export function hotspotLayer(stage, onSelect, model = "xm6") {
+  const HOTSPOTS = hotspotsFor(model);
+  const layer = h("div.hotspots");
+  const spots = {};
+  let alive = true;
+  for (const [key, hs] of Object.entries(HOTSPOTS)) {
+    const el = h("button.hotspot", { type: "button" }, h("span.hs-dot"), h("span.hs-label", {}, h("b", {}, hs.label), h("small", {}, hs.sub)));
+    el.addEventListener("click", () => onSelect(key));
+    layer.appendChild(el);
+    spots[key] = el;
+  }
+  function tick() {
+    if (!alive) return;
+    requestAnimationFrame(tick);
+    const explode = store.ui.explode && !store.ui.customModel;
+    const hover = store.ui.hoverPart;
+    for (const [key, el] of Object.entries(spots)) {
+      const visible = !store.ui.customModel && (explode ? true : hover === key) && !(HOTSPOTS[key].explodeOnly && !explode);
+      const p = visible ? stage.projectAnchor(key) : null;
+      const show = !!p && !p.behind;
+      el.classList.toggle("show", show);
+      if (p) {
+        const flip = p.x > window.innerWidth - (window.innerWidth > 980 ? 452 + 16 : 0) - 240;
+        el.classList.toggle("flip", flip);
+        el.style.transform = `translate(${p.x}px, ${p.y}px)${flip ? " translateX(-100%)" : ""}`;
+      }
+    }
+  }
+  requestAnimationFrame(tick);
+  layer.dispose = () => { alive = false; layer.remove(); };
+  return layer;
+}
+
+/* ------------------------------------------------------------------ connect dialog */
+
+export function connectDialog() {
+  const list = h("div.cd-list");
+  const status = h("div.cd-status");
+  const box = h("div.cd.glass", {},
+    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your WH-1000XM6 or Liberty 4 NC. It must already be paired in Windows Bluetooth settings.")),
+      h("button.icon-btn", { type: "button", title: "Close", onclick: () => close() }, icon("x", 16))),
+    h("div.cd-section", {}, h("div.cd-label", {}, "Paired devices", h("button.icon-btn.sm", { type: "button", title: "Refresh", onclick: () => load() }, icon("refresh", 14))), list, status),
+    h("div.cd-section.alt", {},
+      h("button.cd-alt", { type: "button", onclick: () => go({ kind: "demo", model: "xm6", name: "WH-1000XM6 (demo)" }) }, icon("play", 18), h("div", {}, h("b", {}, "Demo WH-1000XM6"), h("small", {}, "Simulated headphones"))),
+      h("button.cd-alt", { type: "button", onclick: () => go({ kind: "demo", model: "liberty", name: "Liberty 4 NC (demo)" }) }, icon("play", 18), h("div", {}, h("b", {}, "Demo Liberty 4 NC"), h("small", {}, "Simulated earbuds"))),
+      h("button.cd-alt", { type: "button", onclick: () => go({ kind: "webserial", model: store.model }), disabled: !webSerialAvailable() }, icon("chip", 18), h("div", {}, h("b", {}, "Web Serial"), h("small", {}, "Bluetooth serial picker (fallback)"))),
+    ),
+  );
+  const overlay = h("div.modal", { onclick: (e) => { if (e.target === overlay) close(); } }, box);
+  tilt(box, 2);
+
+  async function load() {
+    list.innerHTML = "";
+    status.textContent = "";
+    if (!bridge.available) { status.textContent = "The native bridge needs the desktop app on Windows."; return; }
+    list.appendChild(h("div.cd-loading", {}, h("span.spinner"), "Reading paired devices…"));
+    try {
+      const devs = await actions.listDevices();
+      list.innerHTML = "";
+      const score = (d) => (Object.values(MODELS).some((m) => m.match.test(d.name)) ? 3 : Object.values(MODELS).some((m) => m.family.test(d.name)) ? 2 : 0);
+      const sorted = devs.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
+      const sony = sorted.filter((d) => score(d) > 0);
+      const rest = sorted.filter((d) => score(d) === 0);
+      const last = actions.lastDevice();
+      const row = (d) => h("button.cd-dev" + (score(d) === 3 ? ".best" : ""), { type: "button", onclick: () => go({ kind: "native", address: d.address, name: d.name }) },
+        icon(MODELS.liberty.family.test(d.name) ? "earbuds" : score(d) ? "device" : "bt", 18),
+        h("div.cd-dev-text", {}, h("b", {}, d.name), h("small", {}, d.address.toUpperCase().match(/../g).join(":") + (last && last.address === d.address ? " · last used" : ""))),
+        h("span.cd-go", {}, icon("link", 15)));
+      sony.forEach((d) => list.appendChild(row(d)));
+      if (rest.length) {
+        const more = h("details.cd-more", {}, h("summary", {}, `Other paired devices (${rest.length})`), ...rest.map(row));
+        list.appendChild(more);
+      }
+      if (!devs.length) status.textContent = "No paired Bluetooth devices found.";
+    } catch (e) {
+      list.innerHTML = "";
+      status.textContent = "Couldn't read paired devices: " + e.message;
+    }
+  }
+
+  async function go(target) {
+    close();
+    const ok = await actions.connect(target);
+    if (ok === false && store.conn.error) toast(store.conn.error, "err", 5200);
+  }
+  function open() { document.body.appendChild(overlay); requestAnimationFrame(() => overlay.classList.add("in")); load(); }
+  function close() { overlay.classList.remove("in"); setTimeout(() => overlay.remove(), 250); }
+  return { open, close };
+}
+
+export { toastBox };

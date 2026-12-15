@@ -1,0 +1,258 @@
+// Single source of truth for the UI and the 3D scene. Changes apply instantly (optimistic) and are
+// sent to the headset when connected; the headset's own notifications then confirm or correct them.
+import { DEFAULT_STATE, Session } from "../protocol/session.js";
+import { Set as Cmd, Get, gsSlotFor } from "../protocol/commands.js";
+import { MT } from "../protocol/framing.js";
+import { DEFAULT_STATE as SC_DEFAULT, SoundcoreSession } from "../protocol/soundcore/session.js";
+import { Set as ScCmd, Get as ScGet } from "../protocol/soundcore/commands.js";
+import { openNative, openWebSerial, openDemo, bridge } from "./transports.js";
+import { MODELS, modelForName, GENERIC_TO_SC } from "./models.js";
+
+const LAST_DEVICE = "xm6.lastDevice";
+const MY_PRESETS = "xm6.myPresets";
+const LAST_MODEL = "studio.model";
+
+const freshState = (model) => structuredClone(model === "liberty" ? { ...SC_DEFAULT } : { ...DEFAULT_STATE });
+const savedModel = (() => { try { return localStorage.getItem(LAST_MODEL) === "liberty" ? "liberty" : "xm6"; } catch { return "xm6"; } })();
+
+const listeners = new Set();
+const logListeners = new Set();
+
+export const store = {
+  model: savedModel,
+  state: freshState(savedModel),
+  conn: { status: "idle", kind: null, name: null, address: null, error: null, info: "", service: null },
+  ui: { tab: "sound", explode: false, autoRotate: true, hoverPart: null },
+  known: new Set(),
+  logs: [],
+  session: null,
+  transport: null,
+};
+
+export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+export function onLog(fn) { logListeners.add(fn); return () => logListeners.delete(fn); }
+
+function emit(keys, source = "local") {
+  for (const fn of listeners) { try { fn(store, keys, source); } catch (e) { console.error(e); } }
+}
+
+export function log(kind, text) {
+  const entry = { kind, text, time: new Date() };
+  store.logs.push(entry);
+  if (store.logs.length > 1500) store.logs.splice(0, store.logs.length - 1500);
+  for (const fn of logListeners) fn(entry);
+}
+
+function patchState(p, source) {
+  Object.assign(store.state, p);
+  emit(Object.keys(p), source);
+}
+
+export function setUI(p) {
+  Object.assign(store.ui, p);
+  emit(Object.keys(p).map((k) => "ui." + k), "ui");
+}
+
+function setConn(p) {
+  Object.assign(store.conn, p);
+  emit(["conn"], "conn");
+}
+
+const connected = () => store.conn.status === "connected" && store.session;
+function send(req) { if (connected()) store.session.send(req); }
+
+/* ------------------------------------------------------------------ actions */
+
+export const actions = {
+  /** Switch which headset the app shows (only while disconnected, or as part of connect). */
+  setModel(model, force = false) {
+    if (!MODELS[model] || (model === store.model && !force)) return;
+    store.model = model;
+    store.state = freshState(model);
+    store.known = new Set();
+    try { localStorage.setItem(LAST_MODEL, model); } catch {}
+    emit(["model"], "model");
+  },
+  /** Generic noise mode ("anc" | "ambient" | "off") for the dock and shortcuts, on either model. */
+  setNoiseMode(mode) {
+    if (store.model === "liberty") actions.sc.soundModes({ ambient: GENERIC_TO_SC[mode] || "nc" });
+    else actions.setNoise({ noiseMode: mode });
+  },
+  setNoise(p) {
+    patchState(p);
+    const s = store.state;
+    send(Cmd.noise({ mode: s.noiseMode === "wind" ? "anc" : s.noiseMode, level: s.ambientLevel, voice: s.focusVoice, variant: s.noiseVariant, wind: s.noiseWind, autoAmbient: s.autoAmbient, sensitivity: s.ambientSensitivity }));
+  },
+  setEqPreset(code) {
+    patchState({ eqPreset: code });
+    send(Cmd.eqPreset(code));
+    send(Get.eq()); // read back the preset's curve
+  },
+  setEqBands(bass, bands) {
+    // Keep a user slot (Custom 1-3) selected if one is active, otherwise switch to Manual.
+    const preset = store.state.eqPreset >= 0xa0 ? store.state.eqPreset : 0xa0;
+    patchState({ eqBass: bass, eqBands: [...bands], eqPreset: preset });
+    send(Cmd.eqBands(bass, bands, preset, store.state.eqStep));
+  },
+  toggle(key, value) {
+    patchState({ [key]: value });
+    if (key === "preferQuality" && connected()) log("info", "Switching codec: the headphones reconnect in a few seconds");
+    const map = {
+      dsee: Cmd.dsee, preferQuality: Cmd.quality, pauseOff: Cmd.pauseOff, touchPanel: Cmd.touchPanel,
+      captureVoice: Cmd.captureVoice, multipoint: Cmd.multipoint, s2c: Cmd.s2c, voiceGuide: Cmd.voiceGuide,
+    };
+    if (["touchPanel", "captureVoice", "multipoint"].includes(key)) {
+      // These live in numbered slots that differ per model: use the slot the headset named.
+      const slot = gsSlotFor(key, store.state.gsMap);
+      if (slot == null) { log("warn", `This headset has no ${key} setting`); return; }
+      send(map[key](value, slot));
+      return;
+    }
+    if (map[key]) send(map[key](value));
+  },
+  setAutoOff(key) { patchState({ autoOff: key }); send(Cmd.autoOff(key)); },
+  setS2CConfig(sens, timeout) { patchState({ s2cSensitivity: sens, s2cTimeout: timeout }); send(Cmd.s2cConfig(sens, timeout)); },
+  setNcButton(code) { patchState({ ncButton: code }); send(Cmd.ncButton(code, store.state.ncButtonByte)); },
+  setQuickAccess(dbl, tri) { patchState({ quickDouble: dbl, quickTriple: tri }); send(Cmd.quickAccess(dbl, tri)); },
+  setAssistant(code) { patchState({ assistant: code }); send(Cmd.assistant(code)); },
+  setVoiceGuideVolume(v) { patchState({ voiceGuideVolume: v }); send(Cmd.voiceGuideVolume(v)); },
+  powerOff() { send(Cmd.powerOff()); log("info", "Power off sent"); },
+  refreshAll() {
+    if (!connected()) return;
+    if (store.model === "liberty") { store.session.send(ScGet.state()); store.session.send(ScGet.ldac()); return; }
+    store.session.send(Get.init());
+    store.session.state.ready = false;
+    setTimeout(() => store.session && store.session._afterInit(), 600);
+  },
+  refreshBattery() { if (connected()) store.session.send(store.model === "liberty" ? ScGet.state() : Get.battery()); },
+  sendRaw(type, bytes) {
+    if (!connected()) { log("err", "Not connected"); return; }
+    if (store.model === "liberty") store.session.sendRaw([bytes[0], bytes[1]], bytes.slice(2));
+    else store.session.sendRaw(type === 0x0e ? MT.CMD2 : MT.CMD1, bytes);
+  },
+
+  /* ---------- soundcore Liberty 4 NC ---------- */
+  sc: {
+    soundModes(p) { patchState(p); send(ScCmd.soundModes(store.state)); },
+    /** bands: 8 values in tenths of a dB. presetId EQ_CUSTOM for a hand-drawn curve. */
+    eq(presetId, bands) {
+      const s = store.state;
+      // Picking a preset or drawing a curve replaces HearID, as in the soundcore app.
+      const hearId = s.hearId ? { ...s.hearId, enabled: false } : null;
+      patchState({ eqPreset: presetId, eqBands: [...bands], hearId });
+      send(ScCmd.eq(presetId, bands, hearId));
+    },
+    flag(key, v) {
+      patchState({ [key]: v });
+      send(ScCmd.flag(key, v));
+    },
+    button(slot, action) {
+      const buttons = [...store.state.buttons];
+      const raw = [...store.state.buttonsRaw];
+      const msg = ScCmd.button(slot, action, raw[slot]);
+      buttons[slot] = action;
+      raw[slot] = msg.body[2];
+      patchState({ buttons, buttonsRaw: raw });
+      send(msg);
+    },
+    cycle(c) { patchState({ cycle: { ...store.state.cycle, ...c } }); send(ScCmd.cycle(store.state.cycle)); },
+    autoOff(on, code) { patchState({ autoOff: on, autoOffCode: code }); send(ScCmd.autoOff(on, code)); },
+    volumeLimit(on, db) { patchState({ volumeLimit: on, volumeLimitDb: db }); send(ScCmd.volumeLimit(on, db)); },
+    volumeRefresh(code) { patchState({ volumeRefresh: code }); send(ScCmd.volumeRefresh(code)); },
+  },
+
+  /* ---------- custom EQ presets (stored on this PC) ---------- */
+  myPresets() {
+    try { return JSON.parse(localStorage.getItem(MY_PRESETS) || "[]").filter((p) => (p.model || "xm6") === store.model); } catch { return []; }
+  },
+  savePreset(name) {
+    const all = (() => { try { return JSON.parse(localStorage.getItem(MY_PRESETS) || "[]"); } catch { return []; } })();
+    const list = all.filter((p) => !(p.name === name && (p.model || "xm6") === store.model));
+    list.push({ name, model: store.model, bass: store.state.eqBass ?? null, bands: [...store.state.eqBands] });
+    localStorage.setItem(MY_PRESETS, JSON.stringify(list));
+    emit(["myPresets"]);
+  },
+  deletePreset(name) {
+    const all = (() => { try { return JSON.parse(localStorage.getItem(MY_PRESETS) || "[]"); } catch { return []; } })();
+    localStorage.setItem(MY_PRESETS, JSON.stringify(all.filter((p) => !(p.name === name && (p.model || "xm6") === store.model))));
+    emit(["myPresets"]);
+  },
+
+  /* ---------- connection ---------- */
+  listDevices: () => bridge.list(),
+  lastDevice() { try { return JSON.parse(localStorage.getItem(LAST_DEVICE) || "null"); } catch { return null; } },
+
+  async connect(target) {
+    if (store.conn.status === "connecting") return;
+    await actions.disconnect(true);
+    const model = target.model || modelForName(target.name);
+    actions.setModel(model, true);
+    const M = MODELS[model];
+    setConn({ status: "connecting", kind: target.kind, name: target.name || null, address: target.address || null, error: null, info: "Opening Bluetooth link…" });
+    log("info", `Connecting via ${target.kind}${target.address ? " to " + target.address : ""}`);
+    let t;
+    try {
+      if (target.kind === "native") t = await openNative(target.address, (info) => { setConn({ info }); log("info", info); }, M.uuids);
+      else if (target.kind === "webserial") t = await openWebSerial(M.uuids);
+      else t = openDemo(model);
+    } catch (e) {
+      setConn({ status: "idle", error: friendlyError(e), info: "" });
+      log("err", "Connect failed: " + e.message);
+      return false;
+    }
+    store.transport = t;
+    const s = model === "liberty" ? new SoundcoreSession(t) : new Session(t);
+    store.session = s;
+    store.known = s.known;
+    s.on("log", (l) => log(l.kind, l.text));
+    s.on("state", ({ patch, fromDevice }) => { if (fromDevice) patchState(patch, "device"); });
+    t.onClose && t.onClose((why) => {
+      log("warn", "Link closed: " + why);
+      // Some changes (like connection priority) make the headset drop and rejoin: follow it back.
+      if (target.kind === "native") { actions.disconnect(true, null); autoReconnect(target); }
+      else actions.disconnect(true, "The headphones disconnected");
+    });
+    setConn({ status: "connected", service: t.service || null, info: "", name: target.name || (target.kind === "demo" ? `${M.name} (demo)` : M.name) });
+    if (target.kind !== "demo") localStorage.setItem(LAST_DEVICE, JSON.stringify({ kind: target.kind, address: target.address, name: target.name, model }));
+    s.start();
+    return true;
+  },
+
+  async disconnect(silent = false, reason = null) {
+    if (!silent) store.reconnectToken = null; // the user chose to disconnect: stop any auto-reconnect
+    const t = store.transport;
+    const s = store.session;
+    store.transport = null;
+    store.session = null;
+    if (s) s.close();
+    if (t) { try { await t.close(); } catch {} }
+    if (s || !silent || reason) {
+      setConn({ status: "idle", kind: null, info: "", error: reason, service: null });
+      if (!silent) log("info", "Disconnected");
+    }
+  },
+};
+
+/** Try to rejoin a headset that dropped the link, a few times with growing gaps. */
+async function autoReconnect(target) {
+  const token = (store.reconnectToken = {});
+  for (const wait of [2500, 5000, 9000, 15000]) {
+    setConn({ status: "idle", error: null, info: "Reconnecting…" });
+    await new Promise((r) => setTimeout(r, wait));
+    if (store.reconnectToken !== token || store.conn.status === "connected") return;
+    log("info", "Reconnecting to " + (target.name || target.address));
+    if (await actions.connect(target)) return;
+  }
+  if (store.reconnectToken === token) setConn({ status: "idle", info: "", error: "The headphones disconnected. Press Connect when they're back." });
+}
+
+function friendlyError(e) {
+  const m = String(e && e.message || e);
+  if (/^BUSY/.test(m)) return "Another app on this PC already has the headphones' control channel open. Close it (or the other copy of this app) and try again.";
+  if (/failed to respond|timed out|10060/i.test(m)) return store.model === "liberty"
+    ? "The earbuds didn't answer. Take them out of the case (or open the lid) and make sure the soundcore app on your phone isn't connected."
+    : "The headphones didn't answer. Make sure they're on, nearby, and not busy with the Sony app on your phone.";
+  if (/refused|10061/i.test(m)) return "The headphones refused the connection. Try turning Bluetooth off and on, or re-pair them.";
+  if (/No port selected|NotFoundError/i.test(m)) return "No Bluetooth serial port was chosen.";
+  return m;
+}
