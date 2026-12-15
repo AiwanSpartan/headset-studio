@@ -9,7 +9,9 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createHeadphones } from "./headphones.js";
 import { createEarbuds } from "./earbuds.js";
+import { createSonyBuds } from "./sony-buds.js";
 import { createEffects } from "./effects.js";
+import { createShowroom } from "./showroom.js";
 import { shadowTexture, backdropTexture } from "./textures.js";
 
 export const VIEWS = {
@@ -74,13 +76,25 @@ export function createStage(container, { model = "overear", getState, onPick, on
 
   // Headset + effects. Each model is built on first use and kept for quick switching.
   // 3D scenes by kind; each catalogue model names the scene it uses.
-  const builders = { overear: createHeadphones, earbuds: createEarbuds };
+  const builders = {
+    overear: createHeadphones,
+    earbuds: createEarbuds,
+    "sony-wfxm5": () => createSonyBuds("wfxm5"),
+    "sony-wfxm4": () => createSonyBuds("wfxm4"),
+    "sony-linkbuds": () => createSonyBuds("linkbuds"),
+  };
   const built = {};
   let modelId = builders[model] ? model : "overear";
   let hp = (built[modelId] = builders[modelId]());
   scene.add(hp.root);
   const fx = createEffects(scene, () => hp);
-  const views = () => hp.views || VIEWS;
+  const room = createShowroom(scene);
+  let showcase = false;
+  const views = () => {
+    const v = hp.views || VIEWS;
+    // The home screen's showroom pose: a little lower and further out so the plinth is in frame.
+    return { ...v, showcase: v.showcase || { az: v.home.az, polar: 1.4, r: v.home.r * 1.2 } };
+  };
   setSpherical(views().home);
   controls.minDistance = views().minR || 4.2;
   controls.maxDistance = views().maxR || 13;
@@ -99,7 +113,8 @@ export function createStage(container, { model = "overear", getState, onPick, on
     composer.setSize(w, h);
     bloom.setSize(w, h);
     camera.aspect = w / h;
-    camera.setViewOffset(w, h, sidebarWidth() / 2, 0, w, h);
+    // In the showroom the scene also sits a little higher, clear of the carousel.
+    camera.setViewOffset(w, h, sidebarWidth() / 2, showcase ? Math.round(h * 0.07) : 0, w, h);
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(container);
@@ -137,7 +152,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
     const r = el.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    if (!hp.root.visible) return null;
+    if (!hp.root.visible || showcase) return null;
     const hits = ray.intersectObjects(hp.pickables, false);
     return hits.find((h) => h.object.visible) || null;
   }
@@ -278,8 +293,14 @@ export function createStage(container, { model = "overear", getState, onPick, on
       if (tween.t >= 1) tween = null;
     }
     const idle = performance.now() - lastInteract > 9000 && !tween && !userBusy;
-    controls.autoRotate = autoRotate && idle;
-    controls.autoRotateSpeed = 0.55;
+    // In the showroom the headset turns slowly on its plinth (a drag still orbits it).
+    controls.autoRotate = showcase ? !userBusy && !tween : autoRotate && idle;
+    controls.autoRotateSpeed = showcase ? 0.9 : 0.55;
+    controls.target.y += ((showcase ? -0.42 : -0.08) - controls.target.y) * Math.min(1, dt * 2.5);
+    room.update(dt, clock, accent);
+    fx.group.visible = room.amount < 0.5;
+    scene.fog.near = 9 + 5 * room.amount;
+    scene.fog.far = 18 + 8 * room.amount;
     controls.update();
 
     // Float, pointer parallax and the connect spin.
@@ -389,13 +410,24 @@ export function createStage(container, { model = "overear", getState, onPick, on
     const v = views();
     controls.minDistance = v.minR || 4.2;
     controls.maxDistance = v.maxR || 13;
-    focus("home");
+    focus(showcase ? "showcase" : "home");
+  }
+
+  /** The home screen's showroom: plinth, beam and turntable; the scene shifts to the right of the info column. */
+  function setShowcase(on) {
+    if (on === showcase) return;
+    showcase = on;
+    room.set(on);
+    resize();
+    focus(on ? "showcase" : "home");
   }
 
   return {
     get hp() { return hp; },
     camera, controls,
     setModel,
+    setShowcase,
+    get showcase() { return showcase; },
     upgradeModel,
     snapshot,
     focus,

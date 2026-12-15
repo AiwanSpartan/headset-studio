@@ -202,7 +202,7 @@ assert.equal(scHex(scEncode([0x01, 0x01], [])), "08 ee 00 00 00 01 01 0a 00 02")
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "earbuds"].includes(m.scene), `${m.id} has a scene`);
+    assert.ok(["overear", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }

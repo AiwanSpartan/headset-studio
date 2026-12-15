@@ -8,7 +8,7 @@ import { titleBar, deviceCard, noiseDock, viewToolbar, hotspotLayer, connectDial
 import { soundPanel, controlsPanel, devicePanel, GESTURES } from "./ui/panels.js";
 import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./ui/liberty-panels.js";
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
-import { MODELS, modelInfo, isSoundcore, sceneOf, noiseOf, batteryOf, sceneState } from "./models.js";
+import { MODELS, modelInfo, isSoundcore, sceneOf, allScenes, noiseOf, batteryOf, sceneState } from "./models.js";
 import { bridge } from "./transports.js";
 import { homeScreen, saveThumb } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
@@ -40,6 +40,7 @@ const sidebar = h("aside.sidebar.glass");
 app.append(stageEl);
 
 let stage;
+let atHome = true;
 const ctx = {
   store,
   toast,
@@ -56,7 +57,8 @@ const touchEnabled = () => (isSoundcore(store.model) ? !store.state.touchLock : 
 stage = createStage(stageEl, {
   model: sceneOf(store.model),
   getState: () => sceneState(store.model, store.state),
-  sidebarWidth: () => (window.innerWidth > 980 ? SIDEBAR_W + 16 : 0),
+  // At home the headset stands to the right of the info column; in the studio, left of the sidebar.
+  sidebarWidth: () => (atHome ? (window.innerWidth > 900 ? -Math.round(window.innerWidth * 0.3) : 0) : window.innerWidth > 980 ? SIDEBAR_W + 16 : 0),
   onHover: (part) => setUI({ hoverPart: part }),
   onPick: (part) => selectHotspot(part),
   onGesture: (g, enabled, side) => gestureChip(g, enabled, side),
@@ -72,7 +74,7 @@ ctx.setFinish = (name) => {
   if (glbHeadset) { glbHeadset.setFinish(name); refreshThumbs(["overear"]); }
 };
 // Pictures of each headset for the home screen, rendered from the 3D models themselves.
-function refreshThumbs(ids = ["overear", "earbuds"]) {
+function refreshThumbs(ids = allScenes()) {
   for (const id of ids) {
     try { saveThumb(id, stage.snapshot(id)); } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
   }
@@ -132,6 +134,12 @@ const home = homeScreen({
   onAdd: () => { home.hide(); connect.open(); },
   onDemo: (model) => { home.hide(); connectTo({ kind: "demo", model, name: `${modelInfo(model).name} (demo)` }); },
   onPreview: () => home.hide(),
+  onShowcase: (model) => stage.setModel(sceneOf(model)),
+  onVisible: (open) => {
+    atHome = open;
+    stage.setShowcase(open);
+    if (!open) stage.setModel(sceneOf(store.model)); // back to the headset the studio is set up for
+  },
 });
 const gesture = h("div.gesture-chip");
 const dockSlot = h("div.dock-slot");
@@ -306,9 +314,10 @@ function rememberLive(id, model, s) {
 /* ------------------------------------------------------------------ input */
 
 window.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, textarea")) return;
+  if (e.target.closest?.("input, textarea")) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
+  if (home.open && k !== "escape") return; // the home screen has its own keys
   if (["1", "2", "3"].includes(k)) selectTab(TABS[+k - 1].id);
   else if (k === "n") {
     const order = ["anc", "ambient", "off"];

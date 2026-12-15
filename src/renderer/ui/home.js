@@ -1,52 +1,57 @@
-// Home screen: the headsets this PC has connected to before, one click to connect, plus "add" and demos.
+// Home screen, a showroom: the selected headset turns on a lit plinth in the live 3D scene, its name and
+// last-known state sit beside it, and a carousel along the bottom picks between the headsets this PC has
+// connected to before and the demo devices.
 import { h, icon } from "./dom.js";
 import { knownDevices, forgetDevice, ago } from "../devices.js";
 import { modelInfo, previewModels, sceneOf } from "../models.js";
 import { bridge } from "../transports.js";
 
-const ART = {
-  over: `<svg viewBox="0 0 120 120" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent-2)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs>
-    <path d="M26 70V58a34 34 0 0 1 68 0v12" stroke="url(#hg)" stroke-width="6"/>
-    <rect x="17" y="64" width="20" height="34" rx="10" fill="url(#hg)"/>
-    <rect x="83" y="64" width="20" height="34" rx="10" fill="url(#hg)"/></svg>`,
-  buds: `<svg viewBox="0 0 120 120" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent-2)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs>
-    <circle cx="40" cy="44" r="15" fill="url(#bg)"/><rect x="36" y="52" width="9" height="40" rx="4.5" fill="url(#bg)"/>
-    <circle cx="80" cy="44" r="15" fill="url(#bg)"/><rect x="75" y="52" width="9" height="40" rx="4.5" fill="url(#bg)"/></svg>`,
-};
-const glyphFor = (model) => (modelInfo(model).kind === "earbuds" ? ART.buds : ART.over);
 const THUMB_KEY = (scene) => `studio.thumb.${scene}`;
-/** Save a rendered picture of a 3D scene ("overear", "earbuds") for the cards. */
+const SEL_KEY = "studio.homeSel";
+/** Save a rendered picture of a 3D scene ("overear", "earbuds", ...) for the carousel. */
 export function saveThumb(scene, url) { try { if (url) localStorage.setItem(THUMB_KEY(scene), url); } catch {} }
-function artFor(model) {
-  const url = localStorage.getItem(THUMB_KEY(sceneOf(model)));
-  if (url) return h("div.home-art.photo", {}, h("img", { src: url, alt: "", draggable: "false" }));
-  return h("div.home-art", { html: glyphFor(model) });
-}
+const thumbOf = (model) => localStorage.getItem(THUMB_KEY(sceneOf(model)));
+const kindLabel = (M) => (M.kind === "earbuds" ? "Wireless earbuds" : "Over-ear headphones");
+const pad = (n) => String(n).padStart(2, "0");
 
-function batteryText(b) {
+function meter(label, pct) {
+  const p = Math.max(0, Math.min(100, pct ?? 0));
+  return h("div.hm-meter", { class: pct == null ? "none" : p <= 20 ? "low" : "" },
+    h("div.hm-meter-top", {}, h("span", {}, label), h("b", {}, pct == null ? "–" : `${p}%`)),
+    h("div.hm-meter-bar", {}, h("i", { style: { width: `${p}%` } })));
+}
+function batteryMeters(b) {
   if (!b) return null;
-  if (b.L != null || b.R != null) return `L ${b.L ?? "–"}% · R ${b.R ?? "–"}%${b.case != null ? ` · Case ${b.case}%` : ""}`;
+  if (b.L != null || b.R != null || b.case != null) return [meter("Left", b.L), meter("Right", b.R), b.case != null ? meter("Case", b.case) : null];
+  return b.pct != null ? [meter("Battery", b.pct)] : null;
+}
+function shortBattery(b) {
+  if (!b) return null;
+  if (b.L != null || b.R != null) return `L ${b.L ?? "–"}% · R ${b.R ?? "–"}%`;
   return b.pct != null ? `${b.pct}%` : null;
 }
 
 /**
  * onConnect(target): connect to a remembered headset. onAdd(): open the device picker.
  * onDemo(model): start a simulated headset. onPreview(): just open the studio.
+ * onShowcase(model): show this model in the 3D scene. onVisible(open): the home screen opened or closed.
  */
-export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport }) {
-  const grid = h("div.home-grid");
-  const sub = h("p.home-sub");
+export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onShowcase, onVisible }) {
+  const wm = h("div.hm-wm");
+  const info = h("div.hm-info");
+  const counter = h("div.hm-count");
+  const prev = h("button.hm-arrow", { type: "button", title: "Previous (←)", onclick: () => step(-1) }, icon("chevL", 18));
+  const next = h("button.hm-arrow", { type: "button", title: "Next (→)", onclick: () => step(1) }, icon("chevR", 18));
+  const rail = h("div.hm-rail");
   const el = h("section.home", {},
-    h("div.home-inner", {},
-      h("header.home-head", {},
-        h("div", {}, h("h1", {}, "Your devices"), sub),
-        h("button.btn.ghost.sm", { type: "button", onclick: () => onPreview() }, icon("cube", 15), "Open studio without connecting")),
-      grid,
-      h("footer.home-foot", {},
-        "Headset Studio is free, open-source software (GPL-3.0) and is not affiliated with Sony, soundcore/Anker or Apple. ",
-        "Product names are trademarks of their owners. ",
+    wm,
+    info,
+    h("div.hm-top", {},
+      h("button.btn.ghost.sm", { type: "button", onclick: () => onPreview() }, icon("cube", 15), "Open studio without connecting")),
+    h("div.hm-bottom", {},
+      h("div.hm-row", {}, rail, h("div.hm-nav", {}, counter, prev, next)),
+      h("footer.hm-foot", {},
+        "Headset Studio is free, open-source software (GPL-3.0), not affiliated with Sony, soundcore/Anker or Apple. Product names are trademarks of their owners. ",
         h("button.home-link", { type: "button", onclick: () => onReport && onReport() }, "Headset not listed or not working? Report it."))));
 
   let paired = null; // addresses Windows has paired, when the bridge can tell us
@@ -60,52 +65,135 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport }) {
     } catch {}
   }
 
-  function deviceCardEl(d, i) {
-    const M = modelInfo(d.model);
-    const isPaired = paired ? paired.has(String(d.address || "").toLowerCase()) : null;
-    const batt = batteryText(d.battery);
-    const forget = h("button.home-forget", { type: "button", title: "Forget this device" }, icon("x", 14));
-    forget.addEventListener("click", (e) => { e.stopPropagation(); forgetDevice(d.id); render(); });
-    const card = h("button.home-card", { type: "button", style: { animationDelay: `${i * 60}ms` } },
-      forget,
-      artFor(d.model),
-      h("div.home-name", {}, d.name || M.name),
-      h("div.home-brand", {}, `${M.brand} · ${M.kind === "earbuds" ? "Wireless earbuds" : "Over-ear headphones"}`,
-        M.status !== "verified" ? h("span.home-badge", { title: "Not yet tested on this model. Some settings may not work." }, "Experimental") : null),
-      h("div.home-meta", {},
-        h("span", {}, icon("timer", 13), ago(d.lastConnected)),
-        batt ? h("span", {}, icon("battery", 13), batt) : null,
-        isPaired === false ? h("span.warn", {}, icon("bt", 13), "Not paired with this PC") : null),
-      h("div.home-cta", {}, icon("link", 15), "Connect"));
-    card.addEventListener("click", () => onConnect({ kind: d.kind, address: d.address, name: d.name, model: d.model }));
-    return card;
+  let items = [];
+  let sel = localStorage.getItem(SEL_KEY);
+  function collect() {
+    const known = knownDevices().map((d) => ({ type: "device", key: `dev:${d.id}`, model: d.model, d }));
+    const demos = previewModels().map((m) => ({ type: "demo", key: `demo:${m.id}`, model: m.id }));
+    items = [...known, ...demos];
+    if (!items.some((i) => i.key === sel)) sel = items[0]?.key;
+    return { known, demos };
+  }
+  const current = () => items.find((i) => i.key === sel) || items[0];
+
+  function select(key, { quiet = false } = {}) {
+    if (key === sel && !quiet) return;
+    sel = key;
+    try { localStorage.setItem(SEL_KEY, key); } catch {}
+    render();
+    const it = current();
+    if (it && onShowcase) onShowcase(it.model);
+  }
+  function step(dir) {
+    if (!items.length) return;
+    const i = items.findIndex((x) => x.key === sel);
+    select(items[(i + dir + items.length) % items.length].key);
+    rail.querySelector(".hm-tile.on")?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }
+  function go(it = current()) {
+    if (!it) return;
+    if (it.type === "demo") onDemo(it.model);
+    else onConnect({ kind: it.d.kind, address: it.d.address, name: it.d.name, model: it.d.model });
+  }
+
+  function infoFor(it, index, total) {
+    const M = modelInfo(it.model);
+    const name = it.type === "device" ? it.d.name || M.name : M.name;
+    const isPaired = it.type === "device" && paired ? paired.has(String(it.d.address || "").toLowerCase()) : null;
+    const badge = M.status !== "verified" ? h("span.home-badge", { title: "Not yet tested on this model. Some settings may not work." }, "Experimental") : null;
+
+    let eyebrow, stats, actions, note;
+    if (it.type === "device") {
+      eyebrow = `Your devices · ${pad(index + 1)} / ${pad(total)}`;
+      const meters = batteryMeters(it.d.battery);
+      stats = h("div.hm-stats", {},
+        meters ? h("div.hm-stat.wide", {}, h("div.hm-stat-label", {}, icon("battery", 13), "Last known battery"), h("div.hm-meters", {}, ...meters)) : null,
+        h("div.hm-stat", {}, h("div.hm-stat-label", {}, icon("timer", 13), "Last connected"), h("div.hm-stat-value", {}, ago(it.d.lastConnected))),
+        isPaired == null ? null : h("div.hm-stat", { class: isPaired ? "ok" : "warn" },
+          h("div.hm-stat-label", {}, icon("bt", 13), "Bluetooth"),
+          h("div.hm-stat-value", {}, isPaired ? "Paired with this PC" : "Not paired here")));
+      const forget = h("button.btn.ghost.hm-ghost", { type: "button", title: "Remove it from this list. You can add it again any time." }, icon("trash", 15), "Forget");
+      forget.addEventListener("click", () => { forgetDevice(it.d.id); sel = null; render(); const c = current(); if (c && onShowcase) onShowcase(c.model); });
+      actions = [h("button.btn.primary.hm-go", { type: "button", onclick: () => go(it) }, icon("link", 17), "Connect", h("span.hm-go-key", {}, "Enter")), forget];
+      note = isPaired === false ? "Windows doesn't list it as paired. Pair it in Bluetooth settings first, then connect." : "Turn it on, then connect. Settings sync both ways.";
+    } else {
+      const known = items.filter((x) => x.type === "device").length;
+      eyebrow = known ? "Demo · no headphones needed" : "Welcome · try a demo";
+      stats = h("div.hm-chips", {},
+        h("span.hm-chip", {}, icon("sparkle", 13), "Simulated device"),
+        h("span.hm-chip", {}, icon("check", 13), "Every control works"),
+        h("span.hm-chip", {}, icon("bt", 13), "Nothing to pair"));
+      actions = [
+        h("button.btn.primary.hm-go", { type: "button", onclick: () => go(it) }, icon("play", 17), "Start demo", h("span.hm-go-key", {}, "Enter")),
+        h("button.btn.ghost.hm-ghost", { type: "button", onclick: () => onAdd() }, icon("plus", 15), known ? "Add a device" : "Add your headset"),
+      ];
+      note = known ? "Explore every setting on a simulated headset. Nothing is sent to a real device." : "No headsets yet. Add one that's paired with this PC, or explore a simulated one first.";
+    }
+    return [
+      h("div.hm-eyebrow", {}, eyebrow),
+      h("h1.hm-title", {}, name),
+      h("div.hm-brand", {}, `${M.brand} · ${kindLabel(M)}`, badge),
+      stats,
+      h("div.hm-actions", {}, ...actions),
+      h("p.hm-note", {}, note),
+    ];
+  }
+
+  function tileFor(it) {
+    const M = modelInfo(it.model);
+    const url = thumbOf(it.model);
+    const sub = it.type === "device" ? shortBattery(it.d.battery) || ago(it.d.lastConnected) : "Demo";
+    const t = h("button.hm-tile", { type: "button", class: it.key === sel ? "on" : "", title: it.type === "device" ? "Click to view, double-click to connect" : "Click to view, double-click to start" },
+      h("div.hm-thumb", {}, url ? h("img", { src: url, alt: "", draggable: "false" }) : icon(M.kind === "earbuds" ? "earbuds" : "device", 30)),
+      h("div.hm-tile-name", {}, it.type === "device" ? it.d.name || M.name : M.name),
+      h("div.hm-tile-sub", {}, sub));
+    t.addEventListener("click", () => select(it.key));
+    t.addEventListener("dblclick", () => go(it));
+    return t;
   }
 
   function render() {
-    const list = knownDevices();
-    sub.textContent = list.length
-      ? "Pick a headset to connect. Make sure it's on and paired in Windows Bluetooth settings."
-      : "No headsets yet. Add one that's paired with this PC, or try a demo.";
-    grid.innerHTML = "";
-    list.forEach((d, i) => grid.appendChild(deviceCardEl(d, i)));
-    const add = h("button.home-card.add", { type: "button", style: { animationDelay: `${list.length * 60}ms` }, onclick: () => onAdd() },
-      h("div.home-plus", {}, icon("plus", 26)),
-      h("div.home-name", {}, "Add a device"),
-      h("div.home-brand", {}, "A Sony or soundcore headset paired in Windows"));
-    grid.appendChild(add);
-    const demos = h("div.home-card.demo", { style: { animationDelay: `${(list.length + 1) * 60}ms` } },
-      h("div.home-plus", {}, icon("play", 24)),
-      h("div.home-name", {}, "Try without headphones"),
-      h("div.home-brand", {}, "Simulated devices, every control works"),
-      h("div.home-demos", {},
-        ...previewModels().map((m) => h("button.btn.sm", { type: "button", onclick: () => onDemo(m.id) }, icon(m.kind === "earbuds" ? "earbuds" : "device", 15), m.name))));
-    grid.appendChild(demos);
+    const { known, demos } = collect();
+    const it = current();
+    rail.innerHTML = "";
+    if (known.length) rail.append(h("div.hm-group", {}, "Yours"), ...known.map(tileFor), h("span.hm-sep"));
+    rail.append(h("div.hm-group", {}, "Demos"), ...demos.map(tileFor));
+    rail.append(h("button.hm-tile.add", { type: "button", onclick: () => onAdd() },
+      h("div.hm-thumb", {}, icon("plus", 26)), h("div.hm-tile-name", {}, "Add a device"), h("div.hm-tile-sub", {}, "Sony or soundcore")));
+    if (!it) { info.innerHTML = ""; return; }
+    const index = items.indexOf(it);
+    const M = modelInfo(it.model);
+    const prevKey = info.dataset.key;
+    info.innerHTML = "";
+    info.append(...infoFor(it, Math.min(index, known.length - 1), known.length));
+    info.dataset.key = it.key;
+    wm.textContent = M.short || M.name.replace(/^soundcore\s+/i, "");
+    counter.textContent = `${pad(index + 1)} / ${pad(items.length)}`;
+    if (prevKey !== it.key) for (const n of [info, wm]) { n.classList.remove("swap"); void n.offsetWidth; n.classList.add("swap"); }
   }
+
+  window.addEventListener("keydown", (e) => {
+    if (!document.body.classList.contains("at-home") || e.target.closest?.("input, textarea")) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+    else if (e.key === "Enter" && !e.target.closest?.("button")) { e.preventDefault(); go(); }
+  });
 
   return {
     el,
-    show() { render(); loadPaired(); document.body.classList.add("at-home"); },
-    hide() { document.body.classList.remove("at-home"); },
+    show() {
+      render();
+      loadPaired();
+      document.body.classList.add("at-home");
+      onVisible && onVisible(true);
+      const it = current();
+      if (it && onShowcase) onShowcase(it.model);
+    },
+    hide() {
+      if (!document.body.classList.contains("at-home")) return;
+      document.body.classList.remove("at-home");
+      onVisible && onVisible(false);
+    },
     get open() { return document.body.classList.contains("at-home"); },
     refresh() { if (this.open) render(); },
   };

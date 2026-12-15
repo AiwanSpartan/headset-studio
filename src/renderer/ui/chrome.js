@@ -161,6 +161,15 @@ export const HOTSPOTS_BY_SCENE = {
     driver: { label: "11 mm driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
   },
 };
+// Sony earbuds: same parts as the soundcore ones, pointing at the Sony panels.
+const SONY_BUDS_HOTSPOTS = {
+  touch: { label: "Touch sensor", sub: "Tap & hold controls", tab: "controls", card: "card-touch" },
+  mics: { label: "Microphones", sub: "Noise cancelling & Speak-to-Chat", tab: "controls", card: "card-s2c" },
+  tips: { label: "Ear tips", sub: "Sound quality", tab: "sound", card: "card-quality" },
+  case: { label: "Charging case", sub: "Power & connection", tab: "device", card: "card-power" },
+  driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+for (const id of ["sony-wfxm5", "sony-wfxm4", "sony-linkbuds"]) HOTSPOTS_BY_SCENE[id] = SONY_BUDS_HOTSPOTS;
 export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {

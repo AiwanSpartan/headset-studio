@@ -50,16 +50,16 @@ export const MODELS = {
   // Experimental until someone confirms them on real hardware via "Report my device".
   xm5: model({ id: "xm5", name: "WH-1000XM5", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear", match: /WH-1000XM5/i, status: "experimental" }),
   xm4: model({ id: "xm4", name: "WH-1000XM4", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear", match: /WH-1000XM4/i, status: "experimental" }),
-  wfxm5: model({ id: "wfxm5", name: "WF-1000XM5", brand: "Sony", kind: "earbuds", driver: "sony", scene: "earbuds", match: /WF-1000XM5/i, status: "experimental" }),
-  wfxm4: model({ id: "wfxm4", name: "WF-1000XM4", brand: "Sony", kind: "earbuds", driver: "sony", scene: "earbuds", match: /WF-1000XM4/i, status: "experimental" }),
-  linkbudss: model({ id: "linkbudss", name: "LinkBuds S", brand: "Sony", kind: "earbuds", driver: "sony", scene: "earbuds", match: /LinkBuds S\b/i, status: "experimental" }),
+  wfxm5: model({ id: "wfxm5", name: "WF-1000XM5", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm5", match: /WF-1000XM5/i, status: "experimental" }),
+  wfxm4: model({ id: "wfxm4", name: "WF-1000XM4", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm4", match: /WF-1000XM4/i, status: "experimental" }),
+  linkbudss: model({ id: "linkbudss", name: "LinkBuds S", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-linkbuds", match: /LinkBuds S\b/i, status: "experimental" }),
   // Any other Sony headset: settings it doesn't report stay hidden or inert.
   "sony-generic": model({
     id: "sony-generic", name: "Sony headphones", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear",
     match: null, status: "experimental", generic: true,
   }),
   "sony-generic-buds": model({
-    id: "sony-generic-buds", name: "Sony earbuds", brand: "Sony", kind: "earbuds", driver: "sony", scene: "earbuds",
+    id: "sony-generic-buds", name: "Sony earbuds", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm5",
     match: null, status: "experimental", generic: true,
   }),
 };
@@ -69,6 +69,8 @@ export const modelInfo = (id) => MODELS[id] || MODELS[DEFAULT_MODEL];
 export const driverOf = (id) => modelInfo(id).driver;
 export const isSoundcore = (id) => driverOf(id) === "soundcore";
 export const sceneOf = (id) => modelInfo(id).scene;
+/** Every 3D scene some model uses. */
+export const allScenes = () => [...new Set(Object.values(MODELS).map((m) => m.scene))];
 /** Models people can preview or demo without a headset. */
 export const previewModels = () => Object.values(MODELS).filter((m) => m.preview);
 
