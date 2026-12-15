@@ -11,8 +11,10 @@
     "test": "node scripts/test-protocol.mjs",
     "dist": "node scripts/build.mjs && electron-builder --win nsis"
   },
-  "author": "",
-  "license": "UNLICENSED",
+  "author": "AiwanSpartan",
+  "homepage": "https://github.com/AiwanSpartan/headset-studio",
+  "repository": { "type": "git", "url": "https://github.com/AiwanSpartan/headset-studio.git" },
+  "license": "GPL-3.0-or-later",
   "devDependencies": {
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
@@ -65,7 +67,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Headset Studio",
-      "runAfterFinish": true
+      "runAfterFinish": true,
+      "license": "LICENSE"
     }
   }
 }

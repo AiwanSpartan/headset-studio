@@ -135,3 +135,15 @@ Liberty: tap, double-tap, triple-tap or long-press a stem to see what that gestu
 double-click the case to open or close the lid.
 
 `sony-headphones-web.html` is the earlier single-file web prototype, kept for reference.
+
+## License and trademarks
+
+Headset Studio is free software under the [GNU General Public License v3.0 or later](LICENSE). It builds on
+protocol research from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0) and
+[OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) (GPL-3.0); thanks to both projects.
+
+Headset Studio is an independent project. It is not affiliated with, endorsed by or sponsored by Sony
+Group Corporation, Anker Innovations (soundcore) or Apple Inc. Sony, WH-1000XM6, soundcore and Liberty are
+trademarks of their owners and are used here only to say which devices the app works with.
+The app changes headset settings over Bluetooth using reverse-engineered protocols; it never touches
+firmware. Use it at your own risk.

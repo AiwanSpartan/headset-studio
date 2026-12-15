@@ -43,7 +43,10 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview }) {
       h("header.home-head", {},
         h("div", {}, h("h1", {}, "Your devices"), sub),
         h("button.btn.ghost.sm", { type: "button", onclick: () => onPreview() }, icon("cube", 15), "Open studio without connecting")),
-      grid));
+      grid,
+      h("footer.home-foot", {},
+        "Headset Studio is free, open-source software (GPL-3.0) and is not affiliated with Sony, soundcore/Anker or Apple. ",
+        "Product names are trademarks of their owners.")));
 
   let paired = null; // addresses Windows has paired, when the bridge can tell us
   async function loadPaired() {
