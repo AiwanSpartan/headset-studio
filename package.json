@@ -10,11 +10,15 @@
     "start": "node scripts/build.mjs && electron .",
     "test": "node scripts/test-protocol.mjs",
     "build:bridge": "node scripts/build-bridge.mjs",
-    "dist": "node scripts/build-bridge.mjs && node scripts/build.mjs && electron-builder --win nsis"
+    "dist": "node scripts/build-bridge.mjs && node scripts/build.mjs && electron-builder --win nsis --publish never",
+    "release": "node scripts/build-bridge.mjs && node scripts/build.mjs && electron-builder --win nsis --publish always"
   },
   "author": "AiwanSpartan",
   "homepage": "https://github.com/AiwanSpartan/headset-studio",
-  "repository": { "type": "git", "url": "https://github.com/AiwanSpartan/headset-studio.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AiwanSpartan/headset-studio.git"
+  },
   "license": "GPL-3.0-or-later",
   "devDependencies": {
     "electron": "^45.7.0",
@@ -64,7 +68,16 @@
       ],
       "icon": "build/icon.ico"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "AiwanSpartan",
+        "repo": "headset-studio",
+        "releaseType": "release"
+      }
+    ],
     "nsis": {
+      "artifactName": "Headset-Studio-Setup-${version}.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -74,5 +87,8 @@
       "runAfterFinish": true,
       "license": "LICENSE"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

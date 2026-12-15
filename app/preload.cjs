@@ -11,6 +11,12 @@ contextBridge.exposeInMainWorld("native", {
     ipcRenderer.on("bridge:line", fn);
     return () => ipcRenderer.removeListener("bridge:line", fn);
   },
+  onUpdate: (cb) => {
+    const fn = (_e, info) => cb(info);
+    ipcRenderer.on("update:state", fn);
+    return () => ipcRenderer.removeListener("update:state", fn);
+  },
+  installUpdate: () => ipcRenderer.invoke("update:install"),
   onSerialPorts: (cb) => {
     const fn = (_e, ports) => cb(ports);
     ipcRenderer.on("serial:ports", fn);

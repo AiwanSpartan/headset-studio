@@ -326,5 +326,20 @@ home.show();
 // Warm up the bridge in the background so the first Connect is fast.
 if (bridge.available) bridge.start().catch((e) => log("warn", "Bridge: " + e.message));
 
+// A new version was downloaded in the background: offer to restart into it.
+if (window.native && window.native.onUpdate) {
+  window.native.onUpdate(({ state, version }) => {
+    if (state !== "ready") return;
+    document.querySelector(".update-bar")?.remove();
+    const bar = h("div.update-bar.glass", {},
+      icon("sparkle", 16),
+      h("span", {}, `Headset Studio ${version} is ready.`),
+      h("button.btn.primary.sm", { type: "button", onclick: () => window.native.installUpdate() }, "Restart to update"),
+      h("button.icon-btn.sm", { type: "button", title: "Later (installs when you quit)", onclick: () => bar.remove() }, icon("x", 14)));
+    document.body.appendChild(bar);
+    requestAnimationFrame(() => bar.classList.add("in"));
+  });
+}
+
 // Handy for poking at the app from DevTools (Ctrl+Shift+I).
 window.xm6 = { store, actions, stage, selectTab, setUI, home };

@@ -131,8 +131,33 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("app:info", () => ({ platform: process.platform, version: app.getVersion(), electron: process.versions.electron }));
 
+  ipcMain.handle("update:install", () => { if (updater) updater.quitAndInstall(true, true); });
+
   createWindow();
+  setupAutoUpdate();
 });
+
+// Auto-update from GitHub Releases (installed app only). Downloads in the background, then the renderer
+// offers "Restart to update"; otherwise the update installs the next time the app quits.
+let updater = null;
+function setupAutoUpdate() {
+  if (!app.isPackaged || process.env.XM6_STEPS_FILE) return;
+  try {
+    ({ autoUpdater: updater } = require("electron-updater"));
+  } catch (e) {
+    console.warn("Auto-update unavailable:", e.message);
+    return;
+  }
+  updater.autoDownload = true;
+  updater.autoInstallOnAppQuit = true;
+  const send = (state, extra = {}) => { if (win && !win.isDestroyed()) win.webContents.send("update:state", { state, ...extra }); };
+  updater.on("update-available", (i) => send("downloading", { version: i.version }));
+  updater.on("update-downloaded", (i) => send("ready", { version: i.version }));
+  updater.on("error", (e) => console.warn("Update check failed:", e && e.message));
+  const check = () => updater.checkForUpdates().catch(() => {});
+  setTimeout(check, 8000);
+  setInterval(check, 6 * 60 * 60 * 1000);
+}
 
 app.on("window-all-closed", () => {
   if (bridge) { try { bridge.stdin.write("QUIT\n"); } catch {} setTimeout(() => bridge && bridge.kill(), 400); }
