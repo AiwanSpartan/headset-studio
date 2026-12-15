@@ -46,7 +46,7 @@ Only one app at a time can hold a device's control channel. If Sony's or soundco
 
 | Path | How it works | Status |
 | --- | --- | --- |
-| Native (default) | `bridge/SonyBridge.cs`, compiled at runtime by Windows PowerShell 5.1, opens an RFCOMM socket to the device's service UUID with Winsock (`AF_BTH`). Needs no extra installs. | Verified on a real XM6 (reads) |
+| Native (default) | `bridge/SonyBridge.cs`, precompiled to `HeadsetBridge.exe` by `npm run build:bridge` (the .NET Framework compiler built into Windows; a source checkout without the exe falls back to compiling it through PowerShell), opens an RFCOMM socket to the device's service UUID with Winsock (`AF_BTH`). Needs no extra installs. | Verified on a real XM6 (reads) |
 | Web Serial | Chromium's Bluetooth RFCOMM serial support, inside Electron | Fallback, untested |
 | Demo | Byte-level simulated devices (`src/protocol/fake-device.js`, `src/protocol/soundcore/fake-device.js`) | Works |
 
@@ -111,7 +111,7 @@ byte-for-byte against OpenSCQ30's test vector in `npm test`.
 
 ```text
 app/                    Electron main (main.cjs), preload, index.html
-bridge/                 Native RFCOMM bridge (C# compiled by PowerShell at runtime)
+bridge/                 Native RFCOMM bridge (C#, precompiled to HeadsetBridge.exe)
 src/protocol/           Sony framing, commands, session, simulated XM6
 src/protocol/soundcore/ soundcore framing, commands, session, simulated Liberty 4 NC
 src/renderer/           store, transports, models.js (device registry), UI (ui/), 3D scene (scene/)

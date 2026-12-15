@@ -5,3 +5,4 @@ release/
 # The model's loose texture copies are already embedded in the .glb.
 assets/models/**/textures/
 .github/modernize/
+bridge/*.exe

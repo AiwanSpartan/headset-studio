@@ -9,7 +9,8 @@
     "watch": "node scripts/build.mjs --watch",
     "start": "node scripts/build.mjs && electron .",
     "test": "node scripts/test-protocol.mjs",
-    "dist": "node scripts/build.mjs && electron-builder --win nsis"
+    "build:bridge": "node scripts/build-bridge.mjs",
+    "dist": "node scripts/build-bridge.mjs && node scripts/build.mjs && electron-builder --win nsis"
   },
   "author": "AiwanSpartan",
   "homepage": "https://github.com/AiwanSpartan/headset-studio",
@@ -39,7 +40,10 @@
     "extraResources": [
       {
         "from": "bridge",
-        "to": "bridge"
+        "to": "bridge",
+        "filter": [
+          "HeadsetBridge.exe"
+        ]
       },
       {
         "from": "assets",

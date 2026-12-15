@@ -12,14 +12,22 @@ let bridgeBuf = "";
 
 function bridgeDir() {
   const packed = path.join(process.resourcesPath || "", "bridge");
-  return fs.existsSync(path.join(packed, "bridge.ps1")) ? packed : path.join(__dirname, "..", "bridge");
+  return fs.existsSync(packed) ? packed : path.join(__dirname, "..", "bridge");
+}
+// The installed app ships a precompiled HeadsetBridge.exe; a source checkout without it falls back to
+// compiling SonyBridge.cs through Windows PowerShell.
+function bridgeCommand() {
+  const dir = bridgeDir();
+  const exe = path.join(dir, "HeadsetBridge.exe");
+  if (fs.existsSync(exe)) return [exe, []];
+  return ["powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(dir, "bridge.ps1")]];
 }
 
 function startBridge() {
   if (bridge) return true;
   if (process.platform !== "win32") return false;
-  const script = path.join(bridgeDir(), "bridge.ps1");
-  bridge = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+  const [cmd, args] = bridgeCommand();
+  bridge = spawn(cmd, args, {
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });
