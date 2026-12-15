@@ -482,13 +482,14 @@ body.at-home .top-left, body.at-home .sidebar, body.at-home .dock-slot, body.at-
 body.at-home .sidebar { transform: translateX(30px); }
 body.at-home .top-left { transform: translateX(-20px); }
 
-.home { position: fixed; inset: 44px 0 0; z-index: 28; pointer-events: none; opacity: 0; transition: opacity 0.5s var(--ease); overflow: hidden; }
+/* Hidden: invisible and out of the way of the mouse and Tab key (its rail sits over the view toolbar). */
+.home { position: fixed; inset: 44px 0 0; z-index: 28; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.5s var(--ease), visibility 0s linear 0.5s; overflow: hidden; }
 .home::before { content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
     linear-gradient(90deg, rgba(4, 5, 8, 0.94) 0%, rgba(4, 5, 8, 0.72) 26%, rgba(4, 5, 8, 0.0) 52%),
     linear-gradient(0deg, rgba(4, 5, 8, 0.9) 0%, rgba(4, 5, 8, 0.0) 34%); }
-body.at-home .home { opacity: 1; }
-.home > * { pointer-events: auto; }
+body.at-home .home { opacity: 1; visibility: visible; transition: opacity 0.5s var(--ease); }
+body.at-home .home > * { pointer-events: auto; }
 .home > .hm-wm { pointer-events: none; }
 
 .hm-wm { position: absolute; right: 2vw; top: 34%; transform: translateY(-50%); white-space: nowrap; font: 800 clamp(80px, 10.5vw, 200px)/0.85 var(--font-display); letter-spacing: -0.045em;
