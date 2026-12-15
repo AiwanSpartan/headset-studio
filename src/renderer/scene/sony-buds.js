@@ -392,6 +392,7 @@ function buildCase(v, M, reg) {
   const lidPivot = new THREE.Group();
   lidPivot.position.set(0, HB, -hd);
   lidPivot.add(lid);
+  lidPivot.rotation.x = -1.9; // starts open, as the live model does
   caseGroup.add(lidPivot);
   // Front details: XM5 single LED dot, XM4 LED slit, LinkBuds LED dot.
   const leds = [];

@@ -46,7 +46,7 @@ function materials() {
       bumpMap: GRAIN, bumpScale: 0.05, sheen: 0.08, sheenColor: new THREE.Color(0x50545c), sheenRoughness: 0.8,
     }),
     // The tray is smoked, glossy plastic.
-    inner: new THREE.MeshPhysicalMaterial({ color: 0x0b0c0f, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    inner: new THREE.MeshPhysicalMaterial({ color: 0x08090b, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: 0.45 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x030304, roughness: 1 }),
     gold: new THREE.MeshPhysicalMaterial({ color: 0xd9a95f, metalness: 1, roughness: 0.25 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x0d0e10, roughness: 0.08, clearcoat: 1, transparent: true, opacity: 0.85 }),

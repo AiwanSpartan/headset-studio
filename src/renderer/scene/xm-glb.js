@@ -3,6 +3,7 @@
 // API as the procedural headphones.js, so picking, gestures, hotspots, effects and explode all work.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from "three-mesh-bvh";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 
@@ -93,8 +94,11 @@ const classify = (name) => {
   return "other";
 };
 
-export async function createGlbHeadphones(buffer, { finish = "black", credit = MODEL_CREDIT, finishes = FINISHES } = {}) {
-  const gltf = await new GLTFLoader().parseAsync(buffer, "");
+export async function createGlbHeadphones(buffer, { finish = "black", credit = MODEL_CREDIT, finishes = FINISHES, dracoPath = null } = {}) {
+  const loader = new GLTFLoader();
+  // Compressed web copies of the models (the website) need the Draco decoder.
+  if (dracoPath) loader.setDRACOLoader(new DRACOLoader().setDecoderPath(dracoPath));
+  const gltf = await loader.parseAsync(buffer, "");
   const src = gltf.scene;
   src.updateMatrixWorld(true);
 

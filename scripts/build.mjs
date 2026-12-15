@@ -13,6 +13,8 @@ const options = {
   legalComments: "none",
   logLevel: "info",
   loader: { ".css": "css" },
+  // three's DRACOLoader resolves a default decoder path from import.meta.url at load time; give it a real URL.
+  define: { "import.meta.url": "document.baseURI" },
 };
 
 if (watch) {

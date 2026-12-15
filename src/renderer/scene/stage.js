@@ -22,7 +22,7 @@ export const VIEWS = {
   home: { az: 0.62, polar: 1.3, r: 8.0 },
 };
 
-export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0 }) {
+export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -44,6 +44,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
   controls.enablePan = false;
+  controls.enableZoom = zoom; // off when embedded in a scrolling web page
   controls.minDistance = 4.2;
   controls.maxDistance = 13;
   controls.minPolarAngle = 0.35;
