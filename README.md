@@ -5,7 +5,7 @@ with an interactive 3D model of each. Not affiliated with Sony or Anker. Use at 
 
 ## Install
 
-Download or build `Headset Studio Setup <version>.exe` and run it. It installs for your Windows account
+Download `Headset-Studio-Setup.exe` from the [website](https://aiwanspartan.github.io/headset-studio/) or [the latest release](https://github.com/AiwanSpartan/headset-studio/releases/latest) and run it. It installs for your Windows account
 only (no admin needed) and adds Start menu and desktop shortcuts. The installer is not code-signed, so
 Windows SmartScreen may ask you to confirm ("More info" → "Run anyway").
 
@@ -13,7 +13,7 @@ To build the installer yourself:
 
 ```sh
 npm install
-npm run dist       # → release/Headset Studio Setup <version>.exe
+npm run dist       # → release/Headset-Studio-Setup.exe
 ```
 
 ## Run from source
