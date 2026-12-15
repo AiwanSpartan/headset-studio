@@ -1,6 +1,7 @@
 // Page behaviour: latest download link, scroll reveals, hero tilt. (The 3D viewer is viewer.js.)
 (() => {
-  // Point the download buttons straight at the installer of the latest release.
+  // The buttons already link straight to the newest installer (a fixed file name in the latest release);
+  // this only adds the version number and size, and copes with older releases' versioned file names.
   fetch("https://api.github.com/repos/AiwanSpartan/headset-studio/releases/latest")
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((rel) => {
