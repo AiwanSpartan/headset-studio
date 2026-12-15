@@ -45,9 +45,21 @@ export const MODELS = {
     id: "liberty", name: "Liberty 4 NC", brand: "soundcore", kind: "earbuds", driver: "soundcore", scene: "earbuds",
     match: /Liberty 4 NC/i, status: "verified", preview: true,
   }),
-  // Any other Sony headset: same protocol family, settings it doesn't report stay hidden or inert.
+  // Same Sony protocol family (v2: XM5 generation and later). The driver reads each headset's EQ layout,
+  // auto-off options and setting slots, and both noise-control variants (0x15/0x17 and the XM6's 0x19).
+  // Experimental until someone confirms them on real hardware via "Report my device".
+  xm5: model({ id: "xm5", name: "WH-1000XM5", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear", match: /WH-1000XM5/i, status: "experimental" }),
+  xm4: model({ id: "xm4", name: "WH-1000XM4", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear", match: /WH-1000XM4/i, status: "experimental" }),
+  wfxm5: model({ id: "wfxm5", name: "WF-1000XM5", brand: "Sony", kind: "earbuds", driver: "sony", scene: "earbuds", match: /WF-1000XM5/i, status: "experimental" }),
+  wfxm4: model({ id: "wfxm4", name: "WF-1000XM4", brand: "Sony", kind: "earbuds", driver: "sony", scene: "earbuds", match: /WF-1000XM4/i, status: "experimental" }),
+  linkbudss: model({ id: "linkbudss", name: "LinkBuds S", brand: "Sony", kind: "earbuds", driver: "sony", scene: "earbuds", match: /LinkBuds S\b/i, status: "experimental" }),
+  // Any other Sony headset: settings it doesn't report stay hidden or inert.
   "sony-generic": model({
-    id: "sony-generic", name: "Sony headset", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear",
+    id: "sony-generic", name: "Sony headphones", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear",
+    match: null, status: "experimental", generic: true,
+  }),
+  "sony-generic-buds": model({
+    id: "sony-generic-buds", name: "Sony earbuds", brand: "Sony", kind: "earbuds", driver: "sony", scene: "earbuds",
     match: null, status: "experimental", generic: true,
   }),
 };
@@ -65,7 +77,7 @@ export function modelForName(name = "") {
   const exact = Object.values(MODELS).find((m) => m.match && m.match.test(name));
   if (exact) return exact.id;
   if (DRIVERS.soundcore.family.test(name)) return "liberty";
-  if (DRIVERS.sony.family.test(name)) return "sony-generic";
+  if (DRIVERS.sony.family.test(name)) return looksLikeEarbuds(name) ? "sony-generic-buds" : "sony-generic";
   return DEFAULT_MODEL;
 }
 /** 3 = a known product, 2 = a known family, 0 = something else. Used to sort the device list. */

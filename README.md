@@ -145,7 +145,10 @@ double-click the case to open or close the lid.
 | --- | --- | --- |
 | Sony WH-1000XM6 | Sony | Verified |
 | soundcore Liberty 4 NC | soundcore | Verified |
-| Other Sony headsets | Sony | Experimental: matched by name, settings the headset doesn't report stay hidden |
+| Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
+| Sony WH-1000XM4 and older | Sony | Experimental: these use Sony's older v1 protocol, so many settings may not respond |
+| Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
+| Apple AirPods | | Not yet. Battery and status are possible; settings need a kernel driver on Windows ([notes](docs/apple-airpods.md)) |
 
 Have another headset? Connect it, open **Device → Report my device** and post the report. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for adding a device in code.

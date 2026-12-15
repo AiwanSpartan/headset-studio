@@ -191,9 +191,14 @@ assert.equal(scHex(scEncode([0x01, 0x01], [])), "08 ee 00 00 00 01 01 0a 00 02")
   assert.equal(modelForName("WH-1000XM6"), "xm6");
   assert.equal(modelForName("soundcore Liberty 4 NC"), "liberty");
   assert.equal(modelForName("LE_WH-1000XM3"), "sony-generic");
-  assert.equal(modelForName("WF-C700N"), "sony-generic");
+  assert.equal(modelForName("WF-C700N"), "sony-generic-buds");
+  assert.equal(modelForName("WH-1000XM5"), "xm5");
+  assert.equal(modelForName("LE_WF-1000XM5"), "wfxm5");
+  assert.equal(modelForName("LinkBuds S"), "linkbudss");
+  assert.equal(modelForName("LinkBuds"), "sony-generic-buds");
   assert.equal(matchScore("WH-1000XM6"), 3);
-  assert.equal(matchScore("LinkBuds S"), 2);
+  assert.equal(matchScore("LinkBuds S"), 3);
+  assert.equal(matchScore("LinkBuds"), 2);
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
