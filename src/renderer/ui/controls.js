@@ -118,7 +118,7 @@ export function select({ options, get, set, disabled, visible }) {
     label.textContent = o ? o.label : "—";
     items.forEach((it, i) => {
       it.classList.toggle("on", options[i].value === v);
-      it.style.display = visible && !visible(options[i], s) && options[i].value !== v ? "none" : "";
+      it.style.display = visible && !visible(options[i], s, store) && options[i].value !== v ? "none" : "";
     });
     const dis = disabled ? disabled(s, store) : false;
     btn.disabled = !!dis;

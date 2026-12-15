@@ -3,7 +3,7 @@ import { h, icon } from "./dom.js";
 import { card, toggle, segmented, selectRow, slider, radioCards, stepper, note, bind } from "./controls.js";
 import { ambientDial } from "./dial.js";
 import { eqEditor } from "./eq-editor.js";
-import { eqPresetsFor, eqRangeOf, AUTO_OFF, NC_BUTTON_MODES, QUICK_ACCESS, VOICE_ASSISTANT, S2C_SENSITIVITY, S2C_TIMEOUT } from "../../protocol/commands.js";
+import { eqPresetsFor, eqRangeOf, XM6_EQ_PRESETS, XM6_AUTO_OFF, AUTO_OFF, NC_BUTTON_MODES, QUICK_ACCESS, VOICE_ASSISTANT, S2C_SENSITIVITY, S2C_TIMEOUT } from "../../protocol/commands.js";
 import { actions } from "../store.js";
 
 const NOISE_TEXT = {
@@ -36,7 +36,7 @@ export function soundPanel(ctx) {
   const myRow = h("div.chips.mine");
   function renderPresets() {
     presetRow.innerHTML = "";
-    for (const p of eqPresetsFor(ctx.store.state.eqPresetIds)) {
+    for (const p of eqPresetsFor(ctx.store.state.eqPresetIds || (ctx.store.conn.status === "connected" ? null : XM6_EQ_PRESETS))) {
       const b = h("button.chip", { type: "button", dataset: { code: p.code } }, p.name);
       b.addEventListener("click", () => actions.setEqPreset(p.code));
       presetRow.appendChild(b);
@@ -57,10 +57,11 @@ export function soundPanel(ctx) {
     myRow.style.display = myRow.children.length ? "" : "none";
   }
   renderPresets();
-  let presetKey = String(ctx.store.state.eqPresetIds);
-  bind((s) => {
+  let presetKey = "";
+  bind((s, store) => {
     // The headset reports its own preset list after connecting: rebuild the chips when it does.
-    if (String(s.eqPresetIds) !== presetKey) { presetKey = String(s.eqPresetIds); renderPresets(); }
+    const key = String(s.eqPresetIds) + store.conn.status;
+    if (key !== presetKey) { presetKey = key; renderPresets(); }
     presetRow.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", +c.dataset.code === s.eqPreset));
   });
 
@@ -253,7 +254,7 @@ export function devicePanel(ctx) {
     card("Wearing & power", "timer", { id: "card-power" },
       toggle({ label: "Pause when taken off", sub: "Wearing detection", iconName: "pause", get: (s) => s.pauseOff, set: (v) => actions.toggle("pauseOff", v) }),
       selectRow({ label: "Auto power off", iconName: "timer", options: AUTO_OFF.map((a) => ({ value: a.key, label: a.label, element: a.code[0] })), get: (s) => s.autoOff, set: (v) => actions.setAutoOff(v),
-        visible: (o, s) => !s.autoOffOptions || s.autoOffOptions.includes(o.element) }),
+        visible: (o, s, store) => (s.autoOffOptions || (store.conn.status === "connected" ? null : XM6_AUTO_OFF) || [o.element]).includes(o.element) }),
       toggle({ label: "Voice guidance", sub: "Spoken prompts for status changes", iconName: "guide", get: (s) => s.voiceGuide, set: (v) => actions.toggle("voiceGuide", v) }),
       h("div.row", {}, h("div.row-icon", {}, icon("guide", 17)), h("div.row-text", {}, h("span", {}, "Guidance volume")),
         stepper({ min: -2, max: 2, get: (s) => s.voiceGuideVolume, set: (v) => actions.setVoiceGuideVolume(v), format: (v) => (v > 0 ? "+" : "") + v })),

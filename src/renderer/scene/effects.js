@@ -182,13 +182,16 @@ export function createEffects(scene, hpArg) {
       for (const side of ["L", "R"]) {
         const c = cups[side];
         const sd = H().sides[side];
-        sd.group.getWorldPosition(tmp);
-        const cx = tmp.x + c.dir * 0.02, cy = tmp.y, cz = tmp.z;
+        // Models can supply a fitted frame for the field (centre, tilt and size of the real cup).
+        const anchor = sd.shieldAnchor || sd.group;
+        anchor.getWorldPosition(tmp);
+        const cx = tmp.x + (sd.shieldAnchor ? 0 : c.dir * 0.02), cy = tmp.y, cz = tmp.z;
         c.shield.position.set(cx, cy, cz);
-        const sc = H().shieldScale || DEFAULT_SHIELD;
+        const sc = sd.shieldSize || H().shieldScale || DEFAULT_SHIELD;
         c.shield.scale.set(sc[0], sc[1], sc[2]);
         const ringK = H().ringScale || 1;
-        c.shield.rotation.y = sd.mount.rotation.y;
+        if (sd.shieldAnchor) sd.shieldAnchor.getWorldQuaternion(c.shield.quaternion);
+        else c.shield.rotation.set(0, sd.mount.rotation.y, 0);
         const u = c.shield.material.uniforms;
         u.uTime.value = t;
         u.uDir.value = mode === "ambient" ? 1 : -1;

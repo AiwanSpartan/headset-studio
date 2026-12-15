@@ -162,6 +162,35 @@ export async function createGlbHeadphones(buffer, { finish = "black" } = {}) {
   for (const o of tops) if (classify(o.name) === "headband" || (o.parent === src && o.visible)) headband.attach(o);
   root.updateMatrixWorld(true);
 
+  /* ---- noise-field frame per cup: principal axes of the cup + pad, so the field hugs the tilted cup ---- */
+  let ringScale = 1;
+  for (const side of ["L", "R"]) {
+    const sd = sides[side];
+    const pts = [];
+    const v = new THREE.Vector3();
+    for (const o of sd.own) {
+      if (!["outer", "pad", "inner"].includes(classify(o.name))) continue;
+      o.traverse((m) => {
+        if (!m.isMesh) return;
+        const pos = m.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(pos.count / 4000));
+        for (let i = 0; i < pos.count; i += step) pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).clone());
+      });
+    }
+    if (pts.length < 10) continue;
+    const { center, axes, half } = principalFrame(pts);
+    // Field axes: x = through the cup (thinnest), y = the cup's long axis, z = the remaining width.
+    const anchor = new THREE.Object3D();
+    anchor.position.copy(center);
+    anchor.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(axes[0], axes[1], axes[2]));
+    root.add(anchor);
+    root.updateMatrixWorld(true);
+    sd.pivot.attach(anchor);
+    sd.shieldAnchor = anchor;
+    sd.shieldSize = [half[0] * 1.35 + 0.06, half[1] * 1.12 + 0.04, half[2] * 1.12 + 0.04];
+    ringScale = half[1] / 0.45;
+  }
+
   /* ---- materials: one clone per part (for hover glow), recoloured per finish ---- */
   const partMats = {};
   const allMats = [];
@@ -290,6 +319,7 @@ export async function createGlbHeadphones(buffer, { finish = "black" } = {}) {
     accent: new THREE.Color(0x5aa9ff),
     hover: null,
     baseY: 0.05,
+    ringScale,
     anchors,
     credit: MODEL_CREDIT,
     finish: "black",
@@ -355,6 +385,59 @@ export async function createGlbHeadphones(buffer, { finish = "black" } = {}) {
 
   setFinish(finish);
   return api;
+}
+
+/**
+ * Centre, principal axes (sorted thinnest, longest, middle) and half-extents of a point cloud.
+ * Jacobi eigen-decomposition of the 3x3 covariance.
+ */
+function principalFrame(pts) {
+  const c = new THREE.Vector3();
+  for (const p of pts) c.add(p);
+  c.multiplyScalar(1 / pts.length);
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const p of pts) {
+    const d = [p.x - c.x, p.y - c.y, p.z - c.z];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i][j] += d[i] * d[j];
+  }
+  const A = C.map((r) => r.map((x) => x / pts.length));
+  const V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sweep = 0; sweep < 24; sweep++) {
+    for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+      if (Math.abs(A[p][q]) < 1e-12) continue;
+      const th = 0.5 * Math.atan2(2 * A[p][q], A[q][q] - A[p][p]);
+      const cs = Math.cos(th), sn = Math.sin(th);
+      for (let k = 0; k < 3; k++) {
+        const akp = A[k][p], akq = A[k][q];
+        A[k][p] = cs * akp - sn * akq; A[k][q] = sn * akp + cs * akq;
+      }
+      for (let k = 0; k < 3; k++) {
+        const apk = A[p][k], aqk = A[q][k];
+        A[p][k] = cs * apk - sn * aqk; A[q][k] = sn * apk + cs * aqk;
+      }
+      for (let k = 0; k < 3; k++) {
+        const vkp = V[k][p], vkq = V[k][q];
+        V[k][p] = cs * vkp - sn * vkq; V[k][q] = sn * vkp + cs * vkq;
+      }
+    }
+  }
+  const eig = [0, 1, 2].map((i) => ({ val: A[i][i], vec: new THREE.Vector3(V[0][i], V[1][i], V[2][i]).normalize() }));
+  eig.sort((a, b) => a.val - b.val); // thinnest first
+  const thin = eig[0].vec;
+  const long = eig[2].vec;
+  if (long.y < 0) long.negate(); // keep "up" pointing up
+  const mid = new THREE.Vector3().crossVectors(thin, long).normalize();
+  const axes = [new THREE.Vector3().crossVectors(long, mid).normalize(), long, mid];
+  // Half-extents along each axis, centred on the middle of the range (not the mean).
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  const d = new THREE.Vector3();
+  for (const p of pts) {
+    d.subVectors(p, c);
+    axes.forEach((a, i) => { const t = d.dot(a); lo[i] = Math.min(lo[i], t); hi[i] = Math.max(hi[i], t); });
+  }
+  const center = c.clone();
+  axes.forEach((a, i) => center.addScaledVector(a, (lo[i] + hi[i]) / 2));
+  return { center, axes, half: axes.map((_, i) => (hi[i] - lo[i]) / 2) };
 }
 
 const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);

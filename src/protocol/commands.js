@@ -33,6 +33,9 @@ export const EQ_PRESETS = [
   { code: 0xa3, name: "Custom 3" },
 ];
 export const EQ_MANUAL = 0xa0;
+/** What a WH-1000XM6 reports; used for the preview before a headset is connected. */
+export const XM6_EQ_PRESETS = [0x00, 0x30, 0x31, 0x32, 0x33, 0x20, 0xa0, 0xa1, 0xa2];
+export const XM6_AUTO_OFF = [0x10, 0x11];
 /** Older sets have no preset list query; these are the ones they share. */
 export const LEGACY_EQ_PRESETS = [0x00, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0xa0, 0xa1, 0xa2, 0xa3];
 /** The presets to show: the headset's own list when it reported one. */
