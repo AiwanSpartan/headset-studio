@@ -28,4 +28,4 @@ Product names are trademarks of their owners.
 
 **Search terms:** headphones, earbuds, equalizer, noise cancelling, bluetooth, WH-1000XM6, soundcore
 
-**What's new (first release):** First Store release.
+**What's new (first release):** First Store release (0.2.0).
