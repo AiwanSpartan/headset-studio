@@ -141,7 +141,8 @@ app.whenReady().then(() => {
 // offers "Restart to update"; otherwise the update installs the next time the app quits.
 let updater = null;
 function setupAutoUpdate() {
-  if (!app.isPackaged || process.env.XM6_STEPS_FILE) return;
+  // The Microsoft Store version is updated by the Store itself.
+  if (!app.isPackaged || process.windowsStore || process.env.XM6_STEPS_FILE) return;
   try {
     ({ autoUpdater: updater } = require("electron-updater"));
   } catch (e) {
