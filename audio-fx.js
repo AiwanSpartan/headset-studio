@@ -141,7 +141,7 @@
   }
 
   /* ---------------------------------------------------------------- spotlight cards, magnetic buttons */
-  document.querySelectorAll(".card, .device, .cat, .feature-shot, .frame").forEach((el) => {
+  document.querySelectorAll(".card, .device, .cat, .frame").forEach((el) => {
     el.classList.add("spot");
     el.addEventListener("pointermove", (e) => {
       const r = el.getBoundingClientRect();
@@ -174,6 +174,21 @@
     return { el, bars: [...el.children], vis: false, level: new Float32Array(n) };
   });
 
+  /* ---------------------------------------------------------------- layered stacks: depth parallax */
+  const stacks = [...document.querySelectorAll(".stack")].map((el, i) => ({ el, i, vis: false, x: 0, y: 0 }));
+  function moveStack(st, dt) {
+    const r = st.el.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    // Toward the pointer when it's anywhere near; otherwise a slow drift so the layers never sit still.
+    const near = mouse.inside ? Math.max(0, 1 - Math.hypot(mouse.sx - cx, mouse.sy - cy) / (r.width * 1.1)) : 0;
+    const tx = near * Math.max(-1, Math.min(1, (mouse.sx - cx) / (r.width / 2))) + (1 - near) * 0.35 * Math.sin(t * 0.5 + st.i);
+    const ty = near * Math.max(-1, Math.min(1, (mouse.sy - cy) / (r.height / 2))) + (1 - near) * 0.35 * Math.cos(t * 0.4 + st.i * 1.7);
+    st.x += (tx - st.x) * Math.min(1, dt * 4);
+    st.y += (ty - st.y) * Math.min(1, dt * 4);
+    st.el.style.setProperty("--mx", st.x.toFixed(3));
+    st.el.style.setProperty("--my", st.y.toFixed(3));
+  }
+
   /* ---------------------------------------------------------------- hero sound waves */
   const hero = document.querySelector(".hero");
   const cv = document.createElement("canvas");
@@ -194,9 +209,12 @@
     if (e.target === hero) heroVis = e.isIntersecting;
     const s = spectra.find((x) => x.el === e.target);
     if (s) s.vis = e.isIntersecting;
+    const st = stacks.find((x) => x.el === e.target);
+    if (st) st.vis = e.isIntersecting;
   }));
   if (hero) watch.observe(hero);
   spectra.forEach((s) => watch.observe(s.el));
+  stacks.forEach((s) => watch.observe(s.el));
 
   let pulse = 0, last = performance.now(), t = 0;
   const LINES = 6;
@@ -265,6 +283,7 @@
     if (glow.isConnected) glow.style.transform = `translate(${mouse.sx}px, ${mouse.sy}px)`;
     if (hero && heroVis) drawWaves(dt);
     for (const s of spectra) if (s.vis) drawSpectrum(s, dt);
+    for (const st of stacks) if (st.vis) moveStack(st, dt);
   }
   if (reduce) {
     if (hero) drawWaves(0);
