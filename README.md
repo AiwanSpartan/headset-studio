@@ -114,7 +114,10 @@ app/                    Electron main (main.cjs), preload, index.html
 bridge/                 Native RFCOMM bridge (C#, precompiled to HeadsetBridge.exe)
 src/protocol/           Sony framing, commands, session, simulated XM6
 src/protocol/soundcore/ soundcore framing, commands, session, simulated Liberty 4 NC
-src/renderer/           store, transports, models.js (device registry), UI (ui/), 3D scene (scene/)
+src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
+  models.js             device catalogue: drivers (protocol families) and models (products)
+  ui/report.js          "Report my device" (capability report → GitHub issue)
+  ui/eq-profiles.js     "Sound for" EQ profiles
   scene/xm-glb.js       glTF over-ear model: recolouring, part grouping, explode, touch overlay
   scene/headphones.js   procedural XM6 (shown until the glTF model has loaded)
   scene/earbuds.js      procedural Liberty 4 NC (stem buds, ear tips, drivers, flip-lid case, case LEDs)
@@ -135,6 +138,17 @@ Liberty: tap, double-tap, triple-tap or long-press a stem to see what that gestu
 double-click the case to open or close the lid.
 
 `sony-headphones-web.html` is the earlier single-file web prototype, kept for reference.
+
+## Supported devices
+
+| Device | Driver | Status |
+| --- | --- | --- |
+| Sony WH-1000XM6 | Sony | Verified |
+| soundcore Liberty 4 NC | soundcore | Verified |
+| Other Sony headsets | Sony | Experimental: matched by name, settings the headset doesn't report stay hidden |
+
+Have another headset? Connect it, open **Device → Report my device** and post the report. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for adding a device in code.
 
 ## License and trademarks
 

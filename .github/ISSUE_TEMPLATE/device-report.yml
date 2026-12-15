@@ -1,0 +1,25 @@
+name: Device report
+description: Ask for a headset to be supported, or report one that doesn't fully work. Easiest from the app (Device tab → Report my device).
+title: "Device report: "
+labels: ["device"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! In the app, connect the headset, open the **Device** tab and press **Report my device**: it fills in the report below for you.
+        Without the app's report, tell us the exact model name and what you tried.
+  - type: input
+    id: model
+    attributes:
+      label: Headset
+      description: Brand and exact model, e.g. "Sony WH-1000XM5" or "soundcore Space One"
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Pasted from the app (Bluetooth addresses are removed automatically). Please also say what works and what doesn't.
+      render: markdown
+    validations:
+      required: true

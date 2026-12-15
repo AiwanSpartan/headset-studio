@@ -2,6 +2,7 @@
 import { hex } from "../protocol/framing.js";
 import { createDemoTransport } from "../protocol/fake-device.js";
 import { createLibertyDemoTransport } from "../protocol/soundcore/fake-device.js";
+import { driverOf } from "./models.js";
 
 const SONY_UUIDS = ["956c7b26-d49a-4ba8-b03f-b17d393cb6e2", "96cc203e-5068-46ad-b32d-e316f5e069ba"];
 const native = typeof window !== "undefined" ? window.native : undefined;
@@ -132,8 +133,9 @@ export async function openWebSerial(uuids = SONY_UUIDS) {
 
 /* ------------------------------------------------------------------ demo */
 
+const DRIVER_DEMO = { sony: createDemoTransport, soundcore: createLibertyDemoTransport };
 export function openDemo(model = "xm6") {
-  const t = model === "liberty" ? createLibertyDemoTransport() : createDemoTransport();
+  const t = DRIVER_DEMO[driverOf(model)]();
   t.onClose = () => {};
   return t;
 }

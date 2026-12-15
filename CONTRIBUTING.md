@@ -1,0 +1,51 @@
+# Contributing
+
+Thanks for helping! Device reports from people with real hardware are the most useful contribution:
+in the app, connect your headset and press **Device → Report my device**.
+
+## Setup
+
+```bash
+npm install
+npm start          # build and run
+npm test           # protocol, catalogue and EQ-profile checks (no hardware needed)
+npm run dist       # Windows installer in release/
+```
+
+`node scripts/probe.mjs <address>` talks to a Sony headset directly and prints what it replies; handy when
+working out a new model's commands.
+
+## How devices are organised
+
+`src/renderer/models.js` is the catalogue.
+
+- A **driver** is a protocol family (`sony`, `soundcore`): service UUIDs, the Bluetooth-name pattern of the
+  family, and the noise modes it offers. Its code lives in `src/protocol/<family>/` (framing, commands,
+  session, simulated device) and its settings panels in `src/renderer/ui/`.
+- A **model** is a product: its name, a name pattern, the driver it uses, the 3D scene (`overear` or
+  `earbuds`) and a status (`verified` once tested on real hardware, otherwise `experimental`).
+
+### Adding a headset that uses an existing protocol
+
+1. Add an entry to `MODELS` in `models.js` with `status: "experimental"`.
+2. Run `npm test` (it checks every entry has a driver, scene and status).
+3. Connect the real headset and check each setting. The Sony driver reads the EQ layout, auto power off
+   options and general-setting slots from the headset itself, so many models need no code changes.
+4. When everything works, change the status to `verified` and update the table in the README.
+
+### Adding a new protocol family
+
+1. `src/protocol/<family>/`: framing, commands with a `decode`, a session with the same surface as the Sony
+   `Session` (`on`, `state`, `known`, `send`, `sendRaw`, `start`, `close`), and a simulated device for the demo.
+2. Register it in `DRIVERS` (`models.js`), `DRIVER_SESSION` / `DRIVER_STATE` (`store.js`), `DRIVER_DEMO`
+   (`transports.js`) and `PANEL_BUILDERS` (`main.js`).
+3. Add tests to `scripts/test-protocol.mjs` against the simulated device, and byte-for-byte against known
+   captures where you have them.
+
+## Ground rules
+
+- Never send firmware-update commands, and keep anything that could misconfigure a headset behind a clear
+  confirmation.
+- Credit protocol sources in the README. Code from GPL/AGPL projects is fine (this project is GPL-3.0-or-later);
+  code under incompatible licenses is not.
+- No telemetry.

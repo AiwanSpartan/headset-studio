@@ -1,7 +1,7 @@
 // Home screen: the headsets this PC has connected to before, one click to connect, plus "add" and demos.
 import { h, icon } from "./dom.js";
 import { knownDevices, forgetDevice, ago } from "../devices.js";
-import { MODELS } from "../models.js";
+import { modelInfo, previewModels, sceneOf } from "../models.js";
 import { bridge } from "../transports.js";
 
 const ART = {
@@ -15,12 +15,12 @@ const ART = {
     <circle cx="40" cy="44" r="15" fill="url(#bg)"/><rect x="36" y="52" width="9" height="40" rx="4.5" fill="url(#bg)"/>
     <circle cx="80" cy="44" r="15" fill="url(#bg)"/><rect x="75" y="52" width="9" height="40" rx="4.5" fill="url(#bg)"/></svg>`,
 };
-const glyphFor = (model) => (MODELS[model] && MODELS[model].kind === "earbuds" ? ART.buds : ART.over);
-const THUMB_KEY = (model) => `studio.thumb.${model}`;
-/** Save a rendered picture of a model (from the 3D stage) for the cards. */
-export function saveThumb(model, url) { try { if (url) localStorage.setItem(THUMB_KEY(model), url); } catch {} }
+const glyphFor = (model) => (modelInfo(model).kind === "earbuds" ? ART.buds : ART.over);
+const THUMB_KEY = (scene) => `studio.thumb.${scene}`;
+/** Save a rendered picture of a 3D scene ("overear", "earbuds") for the cards. */
+export function saveThumb(scene, url) { try { if (url) localStorage.setItem(THUMB_KEY(scene), url); } catch {} }
 function artFor(model) {
-  const url = localStorage.getItem(THUMB_KEY(MODELS[model] ? model : "xm6"));
+  const url = localStorage.getItem(THUMB_KEY(sceneOf(model)));
   if (url) return h("div.home-art.photo", {}, h("img", { src: url, alt: "", draggable: "false" }));
   return h("div.home-art", { html: glyphFor(model) });
 }
@@ -35,7 +35,7 @@ function batteryText(b) {
  * onConnect(target): connect to a remembered headset. onAdd(): open the device picker.
  * onDemo(model): start a simulated headset. onPreview(): just open the studio.
  */
-export function homeScreen({ onConnect, onAdd, onDemo, onPreview }) {
+export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport }) {
   const grid = h("div.home-grid");
   const sub = h("p.home-sub");
   const el = h("section.home", {},
@@ -46,7 +46,8 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview }) {
       grid,
       h("footer.home-foot", {},
         "Headset Studio is free, open-source software (GPL-3.0) and is not affiliated with Sony, soundcore/Anker or Apple. ",
-        "Product names are trademarks of their owners.")));
+        "Product names are trademarks of their owners. ",
+        h("button.home-link", { type: "button", onclick: () => onReport && onReport() }, "Headset not listed or not working? Report it."))));
 
   let paired = null; // addresses Windows has paired, when the bridge can tell us
   async function loadPaired() {
@@ -60,7 +61,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview }) {
   }
 
   function deviceCardEl(d, i) {
-    const M = MODELS[d.model] || MODELS.xm6;
+    const M = modelInfo(d.model);
     const isPaired = paired ? paired.has(String(d.address || "").toLowerCase()) : null;
     const batt = batteryText(d.battery);
     const forget = h("button.home-forget", { type: "button", title: "Forget this device" }, icon("x", 14));
@@ -69,7 +70,8 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview }) {
       forget,
       artFor(d.model),
       h("div.home-name", {}, d.name || M.name),
-      h("div.home-brand", {}, `${M.brand} · ${M.kind === "earbuds" ? "Wireless earbuds" : "Over-ear headphones"}`),
+      h("div.home-brand", {}, `${M.brand} · ${M.kind === "earbuds" ? "Wireless earbuds" : "Over-ear headphones"}`,
+        M.status !== "verified" ? h("span.home-badge", { title: "Not yet tested on this model. Some settings may not work." }, "Experimental") : null),
       h("div.home-meta", {},
         h("span", {}, icon("timer", 13), ago(d.lastConnected)),
         batt ? h("span", {}, icon("battery", 13), batt) : null,
@@ -89,15 +91,14 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview }) {
     const add = h("button.home-card.add", { type: "button", style: { animationDelay: `${list.length * 60}ms` }, onclick: () => onAdd() },
       h("div.home-plus", {}, icon("plus", 26)),
       h("div.home-name", {}, "Add a device"),
-      h("div.home-brand", {}, "WH-1000XM6 or Liberty 4 NC paired in Windows"));
+      h("div.home-brand", {}, "A Sony or soundcore headset paired in Windows"));
     grid.appendChild(add);
     const demos = h("div.home-card.demo", { style: { animationDelay: `${(list.length + 1) * 60}ms` } },
       h("div.home-plus", {}, icon("play", 24)),
       h("div.home-name", {}, "Try without headphones"),
       h("div.home-brand", {}, "Simulated devices, every control works"),
       h("div.home-demos", {},
-        h("button.btn.sm", { type: "button", onclick: () => onDemo("xm6") }, icon("device", 15), "WH-1000XM6"),
-        h("button.btn.sm", { type: "button", onclick: () => onDemo("liberty") }, icon("earbuds", 15), "Liberty 4 NC")));
+        ...previewModels().map((m) => h("button.btn.sm", { type: "button", onclick: () => onDemo(m.id) }, icon(m.kind === "earbuds" ? "earbuds" : "device", 15), m.name))));
     grid.appendChild(demos);
   }
 

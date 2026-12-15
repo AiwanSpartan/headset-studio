@@ -6,15 +6,18 @@ import { MT } from "../protocol/framing.js";
 import { DEFAULT_STATE as SC_DEFAULT, SoundcoreSession } from "../protocol/soundcore/session.js";
 import { Set as ScCmd, Get as ScGet } from "../protocol/soundcore/commands.js";
 import { openNative, openWebSerial, openDemo, bridge } from "./transports.js";
-import { MODELS, modelForName, GENERIC_TO_SC } from "./models.js";
+import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, GENERIC_TO_SC } from "./models.js";
 import { rememberDevice, deviceId } from "./devices.js";
 
 const LAST_DEVICE = "xm6.lastDevice";
 const MY_PRESETS = "xm6.myPresets";
 const LAST_MODEL = "studio.model";
 
-const freshState = (model) => structuredClone(model === "liberty" ? { ...SC_DEFAULT } : { ...DEFAULT_STATE });
-const savedModel = (() => { try { return localStorage.getItem(LAST_MODEL) === "liberty" ? "liberty" : "xm6"; } catch { return "xm6"; } })();
+// Per-driver pieces: the session that speaks the protocol and the state it starts from.
+const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession };
+const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT };
+const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
+const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
 
 const listeners = new Set();
 const logListeners = new Set();
@@ -76,7 +79,7 @@ export const actions = {
   },
   /** Generic noise mode ("anc" | "ambient" | "off") for the dock and shortcuts, on either model. */
   setNoiseMode(mode) {
-    if (store.model === "liberty") actions.sc.soundModes({ ambient: GENERIC_TO_SC[mode] || "nc" });
+    if (isSoundcore(store.model)) actions.sc.soundModes({ ambient: GENERIC_TO_SC[mode] || "nc" });
     else actions.setNoise({ noiseMode: mode });
   },
   setNoise(p) {
@@ -120,15 +123,15 @@ export const actions = {
   powerOff() { send(Cmd.powerOff()); log("info", "Power off sent"); },
   refreshAll() {
     if (!connected()) return;
-    if (store.model === "liberty") { store.session.send(ScGet.state()); store.session.send(ScGet.ldac()); return; }
+    if (isSoundcore(store.model)) { store.session.send(ScGet.state()); store.session.send(ScGet.ldac()); return; }
     store.session.send(Get.init());
     store.session.state.ready = false;
     setTimeout(() => store.session && store.session._afterInit(), 600);
   },
-  refreshBattery() { if (connected()) store.session.send(store.model === "liberty" ? ScGet.state() : Get.battery()); },
+  refreshBattery() { if (connected()) store.session.send(isSoundcore(store.model) ? ScGet.state() : Get.battery()); },
   sendRaw(type, bytes) {
     if (!connected()) { log("err", "Not connected"); return; }
-    if (store.model === "liberty") store.session.sendRaw([bytes[0], bytes[1]], bytes.slice(2));
+    if (isSoundcore(store.model)) store.session.sendRaw([bytes[0], bytes[1]], bytes.slice(2));
     else store.session.sendRaw(type === 0x0e ? MT.CMD2 : MT.CMD1, bytes);
   },
 
@@ -188,7 +191,7 @@ export const actions = {
     await actions.disconnect(true);
     const model = target.model || modelForName(target.name);
     actions.setModel(model, true);
-    const M = MODELS[model];
+    const M = modelInfo(model);
     setConn({ status: "connecting", kind: target.kind, name: target.name || null, address: target.address || null, error: null, info: "Opening Bluetooth link…" });
     log("info", `Connecting via ${target.kind}${target.address ? " to " + target.address : ""}`);
     let t;
@@ -202,7 +205,7 @@ export const actions = {
       return false;
     }
     store.transport = t;
-    const s = model === "liberty" ? new SoundcoreSession(t) : new Session(t);
+    const s = new DRIVER_SESSION[M.driver](t);
     store.session = s;
     store.known = s.known;
     s.on("log", (l) => log(l.kind, l.text));
@@ -252,7 +255,7 @@ async function autoReconnect(target) {
 function friendlyError(e) {
   const m = String(e && e.message || e);
   if (/^BUSY/.test(m)) return "Another app on this PC already has the headphones' control channel open. Close it (or the other copy of this app) and try again.";
-  if (/failed to respond|timed out|10060/i.test(m)) return store.model === "liberty"
+  if (/failed to respond|timed out|10060/i.test(m)) return modelInfo(store.model).kind === "earbuds"
     ? "The earbuds didn't answer. Take them out of the case (or open the lid) and make sure the soundcore app on your phone isn't connected."
     : "The headphones didn't answer. Make sure they're on, nearby, and not busy with the Sony app on your phone.";
   if (/refused|10061/i.test(m)) return "The headphones refused the connection. Try turning Bluetooth off and on, or re-pair them.";

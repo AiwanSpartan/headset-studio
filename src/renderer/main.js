@@ -1,6 +1,6 @@
 import "./styles.css";
 import { h, icon } from "./ui/dom.js";
-import { runUpdaters, scoped } from "./ui/controls.js";
+import { runUpdaters, scoped, card } from "./ui/controls.js";
 import { store, subscribe, setUI, actions, log } from "./store.js";
 import { createStage } from "./scene/stage.js";
 import { createGlbHeadphones, MODEL_FILE } from "./scene/xm-glb.js";
@@ -8,9 +8,10 @@ import { titleBar, deviceCard, noiseDock, viewToolbar, hotspotLayer, connectDial
 import { soundPanel, controlsPanel, devicePanel, GESTURES } from "./ui/panels.js";
 import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./ui/liberty-panels.js";
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
-import { MODELS, noiseOf, batteryOf, sceneState } from "./models.js";
+import { MODELS, modelInfo, isSoundcore, sceneOf, noiseOf, batteryOf, sceneState } from "./models.js";
 import { bridge } from "./transports.js";
 import { homeScreen, saveThumb } from "./ui/home.js";
+import { openReportDialog } from "./ui/report.js";
 import { updateDevice } from "./devices.js";
 
 const ACCENTS = {
@@ -24,9 +25,10 @@ const TABS = [
   { id: "controls", label: "Controls", icon: "touch" },
   { id: "device", label: "Device", icon: "device" },
 ];
+// Settings panels per driver (protocol family).
 const PANEL_BUILDERS = {
-  xm6: { sound: soundPanel, controls: controlsPanel, device: devicePanel },
-  liberty: { sound: libertySoundPanel, controls: libertyControlsPanel, device: libertyDevicePanel },
+  sony: { sound: soundPanel, controls: controlsPanel, device: devicePanel },
+  soundcore: { sound: libertySoundPanel, controls: libertyControlsPanel, device: libertyDevicePanel },
 };
 const SIDEBAR_W = 452;
 
@@ -49,10 +51,10 @@ const ctx = {
     gestureChip(k, touchEnabled(), side);
   },
 };
-const touchEnabled = () => (store.model === "liberty" ? !store.state.touchLock : store.state.touchPanel);
+const touchEnabled = () => (isSoundcore(store.model) ? !store.state.touchLock : store.state.touchPanel);
 
 stage = createStage(stageEl, {
-  model: store.model,
+  model: sceneOf(store.model),
   getState: () => sceneState(store.model, store.state),
   sidebarWidth: () => (window.innerWidth > 980 ? SIDEBAR_W + 16 : 0),
   onHover: (part) => setUI({ hoverPart: part }),
@@ -67,10 +69,10 @@ let glbHeadset = null;
 ctx.setFinish = (name) => {
   localStorage.setItem(FINISH_KEY, name);
   setUI({ finish: name });
-  if (glbHeadset) { glbHeadset.setFinish(name); refreshThumbs(["xm6"]); }
+  if (glbHeadset) { glbHeadset.setFinish(name); refreshThumbs(["overear"]); }
 };
 // Pictures of each headset for the home screen, rendered from the 3D models themselves.
-function refreshThumbs(ids = ["xm6", "liberty"]) {
+function refreshThumbs(ids = ["overear", "earbuds"]) {
   for (const id of ids) {
     try { saveThumb(id, stage.snapshot(id)); } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
   }
@@ -98,7 +100,7 @@ if (window.native && window.native.readAsset) {
   splashStatus("Loading 3D headset…", 35);
   window.native.readAsset(MODEL_FILE)
     .then((bytes) => { splashStatus("Preparing materials…", 70); return createGlbHeadphones(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { finish: store.ui.finish }); })
-    .then((api) => { glbHeadset = api; stage.upgradeModel("xm6", api); setUI({ modelCredit: api.credit }); })
+    .then((api) => { glbHeadset = api; stage.upgradeModel("overear", api); setUI({ modelCredit: api.credit }); })
     .catch((e) => log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message))
     .finally(() => { splashStatus("Almost there…", 90); refreshThumbs(); requestAnimationFrame(() => requestAnimationFrame(hideSplash)); });
 } else {
@@ -125,9 +127,10 @@ async function connectTo(target) {
   if (ok === false && store.conn.error) toast(store.conn.error, "err", 5200);
 }
 const home = homeScreen({
+  onReport: () => openReportDialog(toast),
   onConnect: (t) => { home.hide(); connectTo(t); },
   onAdd: () => { home.hide(); connect.open(); },
-  onDemo: (model) => { home.hide(); connectTo({ kind: "demo", model, name: `${MODELS[model].name} (demo)` }); },
+  onDemo: (model) => { home.hide(); connectTo({ kind: "demo", model, name: `${modelInfo(model).name} (demo)` }); },
   onPreview: () => home.hide(),
 });
 const gesture = h("div.gesture-chip");
@@ -146,8 +149,9 @@ function buildForModel() {
     panelsWrap.innerHTML = "";
     panels = {};
     for (const t of TABS) {
-      panels[t.id] = PANEL_BUILDERS[model][t.id](ctx);
+      panels[t.id] = PANEL_BUILDERS[modelInfo(model).driver][t.id](ctx);
       panels[t.id].dataset.tab = t.id;
+      if (t.id === "device") panels[t.id].appendChild(reportCard());
       panelsWrap.appendChild(panels[t.id]);
     }
     dockSlot.innerHTML = "";
@@ -155,8 +159,10 @@ function buildForModel() {
   });
   hotspots = hotspotLayer(stage, selectHotspot, model);
   hotspotSlot.appendChild(hotspots);
-  stage.setModel(model);
+  stage.setModel(sceneOf(model));
   document.body.dataset.model = model;
+  document.body.dataset.driver = modelInfo(model).driver;
+  document.body.dataset.scene = sceneOf(model);
   lastMode = null;
   if (store.ui.tab) selectTab(store.ui.tab, { focus: false });
 }
@@ -174,6 +180,16 @@ app.append(
   home.el,
 );
 document.documentElement.style.setProperty("--sidebar-w", SIDEBAR_W + "px");
+
+// Shared by every driver: send what the app learned about this headset to the project.
+function reportCard() {
+  const M = modelInfo(store.model);
+  return card("Help improve support", "info", { id: "card-report" },
+    h("p.hint", {}, M.status === "verified"
+      ? "Something not working on your headset? Send a report with what the app sees, so it can be fixed."
+      : `Support for this headset is experimental. A report from you helps make it work fully.`),
+    h("button.btn.ghost.sm", { type: "button", onclick: () => openReportDialog(toast) }, icon("send", 14), "Report my device"));
+}
 
 /* ------------------------------------------------------------------ behaviour */
 
@@ -208,7 +224,7 @@ let chipTimer = 0;
 const TAP_GLYPH = { single: "•", double: "◉", triple: "⁂", long: "✋" };
 function gestureChip(kind, enabled, side = 1) {
   let g = GESTURES[kind];
-  if (store.model === "liberty") {
+  if (isSoundcore(store.model)) {
     const slot = BUTTONS.findIndex((b) => b.gesture === kind && b.side === side);
     if (slot < 0) return;
     const act = BUTTON_ACTIONS.find((a) => a.code === store.state.buttons[slot]);
@@ -216,7 +232,7 @@ function gestureChip(kind, enabled, side = 1) {
   }
   if (!g) return;
   gesture.innerHTML = "";
-  gesture.append(h("span.gc-glyph", {}, g.icon), h("div", {}, h("b", {}, g.label), h("small", {}, enabled ? g.action : store.model === "liberty" ? "Touch lock is on" : "Touch panel is turned off")));
+  gesture.append(h("span.gc-glyph", {}, g.icon), h("div", {}, h("b", {}, g.label), h("small", {}, enabled ? g.action : isSoundcore(store.model) ? "Touch lock is on" : "Touch panel is turned off")));
   gesture.classList.toggle("off", !enabled);
   gesture.classList.add("show");
   clearTimeout(chipTimer);
@@ -250,9 +266,9 @@ subscribe((st, keys, source) => {
   const c = st.conn;
   const bat = batteryOf(st.model, s);
   stage.setLive(c.status === "connected");
-  stage.hp.setMicGlow(st.model === "liberty" ? s.ambient === "transparency" : s.s2c || (s.noiseMode === "ambient" && s.focusVoice));
+  stage.hp.setMicGlow(isSoundcore(st.model) ? s.ambient === "transparency" : s.s2c || (s.noiseMode === "ambient" && s.focusVoice));
   if (c.status === "connecting") stage.hp.setLed("pairing", "#3a8cff");
-  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : st.model === "liberty" ? "#f4f6ff" : "#3a8cff");
+  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) ? "#f4f6ff" : "#3a8cff");
   else stage.hp.setLed("off");
 
   if (c.status === "connected" && c.deviceId) rememberLive(c.deviceId, st.model, s);
@@ -260,7 +276,7 @@ subscribe((st, keys, source) => {
   if (c.status !== lastStatus) {
     if (c.status === "connected") {
       stage.celebrate();
-      toast(c.kind === "demo" ? `Demo ${MODELS[st.model].name} connected` : `Connected to ${c.name}`);
+      toast(c.kind === "demo" ? `Demo ${modelInfo(st.model).name} connected` : `Connected to ${c.name}`);
     }
     if (lastStatus === "connected" && c.status === "idle" && c.error) toast(c.error, "warn", 4200);
     lastStatus = c.status;

@@ -20,7 +20,7 @@ export const VIEWS = {
   home: { az: 0.62, polar: 1.3, r: 8.0 },
 };
 
-export function createStage(container, { model = "xm6", getState, onPick, onHover, onGesture, sidebarWidth = () => 0 }) {
+export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0 }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -73,9 +73,10 @@ export function createStage(container, { model = "xm6", getState, onPick, onHove
   scene.add(shadow);
 
   // Headset + effects. Each model is built on first use and kept for quick switching.
-  const builders = { xm6: createHeadphones, liberty: createEarbuds };
+  // 3D scenes by kind; each catalogue model names the scene it uses.
+  const builders = { overear: createHeadphones, earbuds: createEarbuds };
   const built = {};
-  let modelId = builders[model] ? model : "xm6";
+  let modelId = builders[model] ? model : "overear";
   let hp = (built[modelId] = builders[modelId]());
   scene.add(hp.root);
   const fx = createEffects(scene, () => hp);

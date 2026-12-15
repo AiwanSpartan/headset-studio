@@ -8,6 +8,8 @@ import * as SC from "../src/protocol/soundcore/commands.js";
 import { encode as scEncode, Parser as ScParser, hex as scHex } from "../src/protocol/soundcore/framing.js";
 import { SoundcoreSession } from "../src/protocol/soundcore/session.js";
 import { createLibertyDemoTransport, SAMPLE_STATE } from "../src/protocol/soundcore/fake-device.js";
+import { MODELS, DRIVERS, modelForName, matchScore } from "../src/renderer/models.js";
+import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
 let passed = 0;
 const ok = (name) => { passed++; console.log("  ✓ " + name); };
@@ -182,6 +184,38 @@ assert.equal(scHex(scEncode([0x01, 0x01], [])), "08 ee 00 00 00 01 01 0a 00 02")
   assert.ok(!logs.some((l) => l.kind === "warn" || l.kind === "err"), logs.map((l) => l.text).join("\n"));
   t.close();
   ok(`simulated Liberty session (${logs.length} log lines)`);
+}
+
+// Device catalogue: names map to the right model and driver.
+{
+  assert.equal(modelForName("WH-1000XM6"), "xm6");
+  assert.equal(modelForName("soundcore Liberty 4 NC"), "liberty");
+  assert.equal(modelForName("LE_WH-1000XM3"), "sony-generic");
+  assert.equal(modelForName("WF-C700N"), "sony-generic");
+  assert.equal(matchScore("WH-1000XM6"), 3);
+  assert.equal(matchScore("LinkBuds S"), 2);
+  assert.equal(matchScore("Xbox Wireless Controller"), 0);
+  for (const m of Object.values(MODELS)) {
+    assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
+    assert.ok(["overear", "earbuds"].includes(m.scene), `${m.id} has a scene`);
+    assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
+    assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
+  }
+  ok(`device catalogue (${Object.keys(MODELS).length} models, ${Object.keys(DRIVERS).length} drivers)`);
+}
+
+// "Sound for" EQ profiles resample onto each headset's bands within its range.
+{
+  const xm6Hz = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+  const scHz = SC.BAND_HZ;
+  for (const g of PROFILE_GROUPS) for (const p of g.profiles) {
+    const a = profileBands(p, xm6Hz, { range: 6, step: 1 });
+    assert.deepEqual(a, p.db.map((v) => Math.max(-6, Math.min(6, Math.round(v))) + 0), `${p.id} on the XM6 grid`);
+    const b = profileBands(p, scHz, { range: 6, step: 0.1 });
+    assert.equal(b.length, 8);
+    assert.ok(b.every((v) => Math.abs(v) <= 6 && Math.abs(v * 10 - Math.round(v * 10)) < 1e-6), `${p.id} on the soundcore grid`);
+  }
+  ok(`EQ profiles (${PROFILE_GROUPS.reduce((n, g) => n + g.profiles.length, 0)} profiles on both band layouts)`);
 }
 
 console.log(`\n${passed} checks passed`);

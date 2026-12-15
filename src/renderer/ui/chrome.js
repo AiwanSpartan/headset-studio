@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { bind, segmented, tilt } from "./controls.js";
 import { actions, store, setUI } from "../store.js";
 import { bridge, webSerialAvailable } from "../transports.js";
-import { MODELS, noiseOf, batteryOf } from "../models.js";
+import { modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf } from "../models.js";
 
 /* ------------------------------------------------------------------ toasts */
 
@@ -45,15 +45,15 @@ export function deviceCard({ openConnect }) {
   const err = h("div.dc-err");
   btn.addEventListener("click", () => (store.conn.status === "connected" ? actions.disconnect() : store.conn.status === "idle" ? openConnect() : null));
   // Which headset to preview while nothing is connected.
-  const switcher = h("div.dc-models", {}, ...Object.values(MODELS).map((m) => {
+  const switcher = h("div.dc-models", {}, ...previewModels().map((m) => {
     const b = h("button.dc-model", { type: "button", dataset: { model: m.id } }, icon(m.kind === "earbuds" ? "earbuds" : "device", 14), m.name);
     b.addEventListener("click", () => actions.setModel(m.id));
     return b;
   }));
   bind((s, st) => {
     const c = st.conn;
-    const M = MODELS[st.model];
-    name.textContent = c.name || M.name;
+    const M = modelInfo(st.model);
+    name.textContent = (c.status !== "idle" && c.name) || M.name;
     dot.className = "dc-dot " + c.status;
     switcher.querySelectorAll(".dc-model").forEach((b) => b.classList.toggle("on", b.dataset.model === st.model));
     switcher.classList.toggle("hidden", c.status !== "idle");
@@ -61,9 +61,10 @@ export function deviceCard({ openConnect }) {
     const bits = [];
     if (c.status === "connected") {
       bits.push(c.kind === "demo" ? "Simulated" : "Connected");
-      if (st.model === "xm6" && s.codec) bits.push(s.codec);
-      if (st.model === "liberty" && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
-      if (st.model === "liberty" && s.ldac) bits.push("LDAC");
+      if (M.driver === "sony" && s.codec) bits.push(s.codec);
+      if (M.driver === "soundcore" && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
+      if (M.driver === "soundcore" && s.ldac) bits.push("LDAC");
+      if (M.status !== "verified") bits.push("Experimental");
     } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
     else bits.push("Not connected · changes preview only");
     meta.textContent = bits.join(" · ");
@@ -92,14 +93,14 @@ export function deviceCard({ openConnect }) {
 /* ------------------------------------------------------------------ noise dock */
 
 export function noiseDock(model) {
-  const M = MODELS[model];
+  const M = modelInfo(model);
   const level = h("span.dock-level");
   bind((s, st) => {
     const mode = noiseOf(st.model, s);
     const opt = M.noise.find((o) => o.value === mode);
-    if (st.model === "xm6" && mode === "ambient") level.textContent = `Level ${s.ambientLevel}${s.focusVoice ? " · Voice" : ""}${s.autoAmbient ? " · Auto" : ""}`;
-    else if (st.model === "liberty" && mode === "anc") level.textContent = ["Manual · strength " + Math.max(1, s.ncManual), "Adaptive", "Transport · " + ["plane", "train", "bus", "car"][s.transport]][s.ncMode] || "";
-    else if (st.model === "liberty" && mode === "ambient") level.textContent = s.transparency ? "Vocal mode" : "Fully transparent";
+    if (M.driver === "sony" && mode === "ambient") level.textContent = `Level ${s.ambientLevel}${s.focusVoice ? " · Voice" : ""}${s.autoAmbient ? " · Auto" : ""}`;
+    else if (M.driver === "soundcore" && mode === "anc") level.textContent = ["Manual · strength " + Math.max(1, s.ncManual), "Adaptive", "Transport · " + ["plane", "train", "bus", "car"][s.transport]][s.ncMode] || "";
+    else if (M.driver === "soundcore" && mode === "ambient") level.textContent = s.transparency ? "Vocal mode" : "Fully transparent";
     else level.textContent = mode === "wind" ? "Wind reduction" : opt ? opt.hint : "";
   });
   return h("div.dock.glass", {},
@@ -142,8 +143,9 @@ export function viewToolbar(stage, { onHome } = {}) {
 
 /* ------------------------------------------------------------------ hotspots */
 
-export const HOTSPOTS_BY_MODEL = {
-  xm6: {
+// Labels pinned to parts of each 3D scene.
+export const HOTSPOTS_BY_SCENE = {
+  overear: {
     touch: { label: "Touch sensor", sub: "Swipe & tap gestures", tab: "controls", card: "card-touch" },
     controls: { label: "Power · NC/AMB · LED", sub: "Buttons & status light", tab: "controls", card: "card-ncbutton" },
     mics: { label: "Microphones", sub: "Speak-to-Chat & calls", tab: "controls", card: "card-s2c" },
@@ -151,7 +153,7 @@ export const HOTSPOTS_BY_MODEL = {
     headband: { label: "Headband", sub: "Connection & info", tab: "device", card: "card-conn" },
     driver: { label: "30 mm driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
   },
-  liberty: {
+  earbuds: {
     touch: { label: "Touch stem", sub: "Tap & hold controls", tab: "controls", card: "card-touch" },
     mics: { label: "Microphones", sub: "Noise cancelling & transparency", tab: "sound", card: "card-noise" },
     tips: { label: "Ear tips", sub: "Seal & sound leak compensation", tab: "sound", card: "card-quality" },
@@ -159,7 +161,7 @@ export const HOTSPOTS_BY_MODEL = {
     driver: { label: "11 mm driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
   },
 };
-export const hotspotsFor = (model) => HOTSPOTS_BY_MODEL[model] || HOTSPOTS_BY_MODEL.xm6;
+export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {
   const HOTSPOTS = hotspotsFor(model);
@@ -204,8 +206,7 @@ export function connectDialog() {
       h("button.icon-btn", { type: "button", title: "Close", onclick: () => close() }, icon("x", 16))),
     h("div.cd-section", {}, h("div.cd-label", {}, "Paired devices", h("button.icon-btn.sm", { type: "button", title: "Refresh", onclick: () => load() }, icon("refresh", 14))), list, status),
     h("div.cd-section.alt", {},
-      h("button.cd-alt", { type: "button", onclick: () => go({ kind: "demo", model: "xm6", name: "WH-1000XM6 (demo)" }) }, icon("play", 18), h("div", {}, h("b", {}, "Demo WH-1000XM6"), h("small", {}, "Simulated headphones"))),
-      h("button.cd-alt", { type: "button", onclick: () => go({ kind: "demo", model: "liberty", name: "Liberty 4 NC (demo)" }) }, icon("play", 18), h("div", {}, h("b", {}, "Demo Liberty 4 NC"), h("small", {}, "Simulated earbuds"))),
+      ...previewModels().map((m) => h("button.cd-alt", { type: "button", onclick: () => go({ kind: "demo", model: m.id, name: `${m.name} (demo)` }) }, icon("play", 18), h("div", {}, h("b", {}, `Demo ${m.name}`), h("small", {}, m.kind === "earbuds" ? "Simulated earbuds" : "Simulated headphones")))),
       h("button.cd-alt", { type: "button", onclick: () => go({ kind: "webserial", model: store.model }), disabled: !webSerialAvailable() }, icon("chip", 18), h("div", {}, h("b", {}, "Web Serial"), h("small", {}, "Bluetooth serial picker (fallback)"))),
     ),
   );
@@ -220,13 +221,13 @@ export function connectDialog() {
     try {
       const devs = await actions.listDevices();
       list.innerHTML = "";
-      const score = (d) => (Object.values(MODELS).some((m) => m.match.test(d.name)) ? 3 : Object.values(MODELS).some((m) => m.family.test(d.name)) ? 2 : 0);
+      const score = (d) => matchScore(d.name);
       const sorted = devs.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
       const sony = sorted.filter((d) => score(d) > 0);
       const rest = sorted.filter((d) => score(d) === 0);
       const last = actions.lastDevice();
       const row = (d) => h("button.cd-dev" + (score(d) === 3 ? ".best" : ""), { type: "button", onclick: () => go({ kind: "native", address: d.address, name: d.name }) },
-        icon(MODELS.liberty.family.test(d.name) ? "earbuds" : score(d) ? "device" : "bt", 18),
+        icon(looksLikeEarbuds(d.name) ? "earbuds" : score(d) ? "device" : "bt", 18),
         h("div.cd-dev-text", {}, h("b", {}, d.name), h("small", {}, d.address.toUpperCase().match(/../g).join(":") + (last && last.address === d.address ? " · last used" : ""))),
         h("span.cd-go", {}, icon("link", 15)));
       sony.forEach((d) => list.appendChild(row(d)));
