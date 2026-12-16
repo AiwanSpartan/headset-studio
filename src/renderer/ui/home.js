@@ -51,7 +51,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     h("div.hm-bottom", {},
       h("div.hm-row", {}, rail, h("div.hm-nav", {}, counter, prev, next)),
       h("footer.hm-foot", {},
-        "Headset Studio is free, open-source software (GPL-3.0), not affiliated with Sony, soundcore/Anker or Apple. Product names are trademarks of their owners. ",
+        "Headset Studio is free, open-source software (GPL-3.0), not affiliated with Sony, soundcore/Anker, Samsung or Apple. Product names are trademarks of their owners. ",
         h("button.home-link", { type: "button", onclick: () => onReport && onReport() }, "Headset not listed or not working? Report it."))));
 
   let paired = null; // addresses Windows has paired, when the bridge can tell us
@@ -159,7 +159,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     if (known.length) rail.append(h("div.hm-group", {}, "Yours"), ...known.map(tileFor), h("span.hm-sep"));
     rail.append(h("div.hm-group", {}, "Demos"), ...demos.map(tileFor));
     rail.append(h("button.hm-tile.add", { type: "button", onclick: () => onAdd() },
-      h("div.hm-thumb", {}, icon("plus", 26)), h("div.hm-tile-name", {}, "Add a device"), h("div.hm-tile-sub", {}, "Sony or soundcore")));
+      h("div.hm-thumb", {}, icon("plus", 26)), h("div.hm-tile-name", {}, "Add a device"), h("div.hm-tile-sub", {}, "Sony, soundcore or Samsung")));
     if (!it) { info.innerHTML = ""; return; }
     const index = items.indexOf(it);
     const M = modelInfo(it.model);

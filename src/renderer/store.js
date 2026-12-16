@@ -5,8 +5,10 @@ import { Set as Cmd, Get, gsSlotFor } from "../protocol/commands.js";
 import { MT } from "../protocol/framing.js";
 import { DEFAULT_STATE as SC_DEFAULT, SoundcoreSession } from "../protocol/soundcore/session.js";
 import { Set as ScCmd, Get as ScGet } from "../protocol/soundcore/commands.js";
+import { SamsungSession, DEFAULT_STATE as SM_DEFAULT } from "../protocol/samsung/session.js";
+import { Set as SmCmd, specOf as samsungSpec } from "../protocol/samsung/commands.js";
 import { openNative, openWebSerial, openDemo, bridge } from "./transports.js";
-import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, GENERIC_TO_SC } from "./models.js";
+import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, GENERIC_TO_SC } from "./models.js";
 import { rememberDevice, deviceId } from "./devices.js";
 
 const LAST_DEVICE = "xm6.lastDevice";
@@ -14,8 +16,9 @@ const MY_PRESETS = "xm6.myPresets";
 const LAST_MODEL = "studio.model";
 
 // Per-driver pieces: the session that speaks the protocol and the state it starts from.
-const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession };
-const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT };
+// Each session is built with the transport and the model id (the Samsung one needs it to pick the message layout).
+const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession };
+const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT };
 const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
 const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
 
@@ -80,6 +83,7 @@ export const actions = {
   /** Generic noise mode ("anc" | "ambient" | "off") for the dock and shortcuts, on either model. */
   setNoiseMode(mode) {
     if (isSoundcore(store.model)) actions.sc.soundModes({ ambient: GENERIC_TO_SC[mode] || "nc" });
+    else if (isSamsung(store.model)) actions.sm.noise(mode);
     else actions.setNoise({ noiseMode: mode });
   },
   setNoise(p) {
@@ -122,16 +126,18 @@ export const actions = {
   setVoiceGuideVolume(v) { patchState({ voiceGuideVolume: v }); send(Cmd.voiceGuideVolume(v)); },
   powerOff() { send(Cmd.powerOff()); log("info", "Power off sent"); },
   refreshAll() {
-    if (!connected()) return;
+    if (!connected() || isSamsung(store.model)) return; // Galaxy Buds push their status themselves
+    
     if (isSoundcore(store.model)) { store.session.send(ScGet.state()); store.session.send(ScGet.ldac()); return; }
     store.session.send(Get.init());
     store.session.state.ready = false;
     setTimeout(() => store.session && store.session._afterInit(), 600);
   },
-  refreshBattery() { if (connected()) store.session.send(isSoundcore(store.model) ? ScGet.state() : Get.battery()); },
+  refreshBattery() { if (connected() && !isSamsung(store.model)) store.session.send(isSoundcore(store.model) ? ScGet.state() : Get.battery()); },
   sendRaw(type, bytes) {
     if (!connected()) { log("err", "Not connected"); return; }
-    if (isSoundcore(store.model)) store.session.sendRaw([bytes[0], bytes[1]], bytes.slice(2));
+    if (isSamsung(store.model)) store.session.sendRaw(bytes[0], bytes.slice(1));
+    else if (isSoundcore(store.model)) store.session.sendRaw([bytes[0], bytes[1]], bytes.slice(2));
     else store.session.sendRaw(type === 0x0e ? MT.CMD2 : MT.CMD1, bytes);
   },
 
@@ -163,6 +169,61 @@ export const actions = {
     autoOff(on, code) { patchState({ autoOff: on, autoOffCode: code }); send(ScCmd.autoOff(on, code)); },
     volumeLimit(on, db) { patchState({ volumeLimit: on, volumeLimitDb: db }); send(ScCmd.volumeLimit(on, db)); },
     volumeRefresh(code) { patchState({ volumeRefresh: code }); send(ScCmd.volumeRefresh(code)); },
+  },
+
+  /* ---------- Samsung Galaxy Buds ---------- */
+  sm: {
+    spec: () => samsungSpec(store.model),
+    /** "anc" | "ambient" | "off". A mode the model doesn't have falls back to the first one it does. */
+    noise(mode) {
+      const M = modelInfo(store.model);
+      if (!M.noise.some((n) => n.value === mode)) mode = M.noise[0].value;
+      patchState({ noise: mode, ambientOn: mode === "ambient", ancOn: mode === "anc" });
+      send(SmCmd.noise(actions.sm.spec(), mode));
+    },
+    ambientVolume(v) { patchState({ ambientVolume: v }); send(SmCmd.ambientVolume(v)); },
+    voiceFocus(v) { patchState({ voiceFocus: v }); send(SmCmd.voiceFocus(v)); },
+    extraLoud(v) {
+      patchState({ extraLoud: v });
+      send(SmCmd.extraLoud(v));
+      // The extra step only exists with this on: keep the level inside what the earbuds accept.
+      const max = actions.sm.spec().maxAmbient + (v ? 1 : 0);
+      if (store.state.ambientVolume > max) actions.sm.ambientVolume(max);
+    },
+    /** p: any of { ambientCustom, ambientL, ambientR, ambientTone } */
+    ambientCustom(p) { patchState(p); send(SmCmd.ambientCustom(store.state)); },
+    ancLevel(high) { patchState({ ancLevel: high ? 1 : 0 }); send(SmCmd.ancLevel(high)); },
+    ancOneBud(v) { patchState({ ancOneBud: v }); send(SmCmd.ancOneBud(v)); },
+    detectConv(v) { patchState({ detectConv: v }); send(SmCmd.detectConv(v)); },
+    detectSecs(i) { patchState({ detectSecs: i }); send(SmCmd.detectSecs(i)); },
+    /** on/off and one of the five presets (0-4) */
+    eq(on, preset = store.state.eqPreset) {
+      const p = preset > 4 ? 2 : preset;
+      patchState({ eqOn: on, eqPreset: on ? p : store.state.eqPreset });
+      send(SmCmd.eq(actions.sm.spec(), on, p));
+    },
+    /** Nine bands, -10..+10 (Buds3 generation) */
+    customEq(bands) {
+      patchState({ customEq: [...bands], eqOn: true, eqPreset: 5 });
+      send(SmCmd.customEq(bands));
+    },
+    /** p: any of { touchLock, gestureSingle, gestureDouble, gestureTriple, gestureHold, gestureDoubleCall, gestureHoldCall } */
+    touch(p) { patchState(p); send(SmCmd.touch(actions.sm.spec(), store.state)); },
+    touchAction(side, key) {
+      patchState({ [side === "L" ? "touchL" : "touchR"]: key });
+      send(SmCmd.touchAction(actions.sm.spec(), store.state.touchL, store.state.touchR));
+    },
+    cycle(side, id) {
+      const dual = actions.sm.spec().features.cycleDual !== undefined && (store.state.revision ?? 99) >= actions.sm.spec().features.cycleDual;
+      patchState({ [side === "L" ? "cycleL" : "cycleR"]: id, ...(dual ? {} : { cycleL: id }) });
+      send(SmCmd.cycle(actions.sm.spec(), store.state.cycleL, store.state.cycleR, dual));
+    },
+    /** seamless | gameMode | sidetone | doubleTapVolume | extraClearCall */
+    flag(key, v) {
+      patchState({ [key]: v });
+      send(SmCmd[key](v));
+    },
+    balance(v) { patchState({ balance: v }); send(SmCmd.balance(v)); },
   },
 
   /* ---------- custom EQ presets (stored on this PC) ---------- */
@@ -205,7 +266,7 @@ export const actions = {
       return false;
     }
     store.transport = t;
-    const s = new DRIVER_SESSION[M.driver](t);
+    const s = new DRIVER_SESSION[M.driver](t, model);
     store.session = s;
     store.known = s.known;
     s.on("log", (l) => log(l.kind, l.text));
@@ -256,7 +317,7 @@ function friendlyError(e) {
   const m = String(e && e.message || e);
   if (/^BUSY/.test(m)) return "Another app on this PC already has the headphones' control channel open. Close it (or the other copy of this app) and try again.";
   if (/failed to respond|timed out|10060/i.test(m)) return modelInfo(store.model).kind === "earbuds"
-    ? "The earbuds didn't answer. Take them out of the case (or open the lid) and make sure the soundcore app on your phone isn't connected."
+    ? `The earbuds didn't answer. Take them out of the case (or open the lid) and make sure the ${modelInfo(store.model).brand === "Samsung" ? "Galaxy Wearable" : "soundcore"} app on your phone isn't connected.`
     : "The headphones didn't answer. Make sure they're on, nearby, and not busy with the Sony app on your phone.";
   if (/refused|10061/i.test(m)) return "The headphones refused the connection. Try turning Bluetooth off and on, or re-pair them.";
   if (/No port selected|NotFoundError/i.test(m)) return "No Bluetooth serial port was chosen.";
