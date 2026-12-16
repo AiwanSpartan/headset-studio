@@ -153,6 +153,24 @@ nothing like my headphone" was the first correction on this project.
   angles: front, side, back, the case open and closed, and close-ups of seams, grilles, buttons and
   materials.
 - Note the real proportions, materials (glossy, matte, satin, leather) and colours before building.
+- **If no detailed model can be found online, Pinterest is the main source.** Gather enough photos to build
+  the highest-detail model you can from them: every angle, plus close-ups of each seam, grille, button, mic
+  hole, LED, hinge and material change. Keep them open beside your renders the whole time.
+
+### Over-ear headbands follow a smooth curve
+
+Modern over-ear headphones (XM5, XM6, and the XM4 too) have a headband that runs in **one smooth,
+continuous arc** from cup to cup, like an upside-down U. It has no flat top, no corners and no straight
+segments joined at angles. The XM4 shipped with an angular, segmented band, and the owner had to ask for it
+to "follow a curved shape like the xm5 and the xm6".
+
+- Build or reshape the band along a single smooth curve (a spline or arc). Keep its thickness and width
+  even along the curve, except where the real band tapers or the padding sits.
+- The sliders and arms continue that same curve down to the cups, with no kink where they meet.
+- Check it from the front view and in the devices-section render. A row of straight segments shows up as
+  visible corners there.
+- If a source model has a faceted band, smooth or rebuild it (in Blender, a curve-deformed band with
+  subdivision) instead of shipping it as is.
 
 ### Where the model comes from, best first
 
@@ -297,6 +315,9 @@ Each line is something the owner had to point out. Don't make them point it out 
 | "fix this screenshot" | The dock overlapped the toolbar, and images were squashed without `height: auto` | Check captures at several window sizes, and keep image aspect ratios |
 | "its lagging every time i switch between models" | Earbud meshes were generated on the page's main thread | Heavy work goes to a worker. Measure frame times |
 | "update app when ur all done" | — | Finish every batch by installing the new release on the owner's PC |
+| "ensure the xm4000 follows a curved shape like the xm5 and the xm6" | The XM4 headband was angular and segmented | Over-ear headbands are one smooth arc ([step 6](#over-ear-headbands-follow-a-smooth-curve)) |
+| "using pinterest for references to ensure highest detail … if none are found online" | — | With no model online, build from Pinterest photos at the highest detail you can |
+| "ensure smooth interaction with this part of the website" | The viewer stuck on "Building model…" and stuttered | Test the viewer by switching models quickly and rotating. Measure frame times |
 
 ## Checklist
 
@@ -320,7 +341,8 @@ Code
 
 3D model
 [ ] Pinterest references gathered (all angles, close-ups)
-[ ] Licensed model with CREDITS.md, or built from the references
+[ ] Licensed model with CREDITS.md, or built from the references at the highest detail
+[ ] Over-ear: headband is one smooth arc like the XM5/XM6 (no corners or flat segments)
 [ ] Reviewed from 6 angles, exploded view, noise effects, home showroom
 [ ] Noise bubble and other effects fit the model
 [ ] Home tile shows its render
