@@ -13,6 +13,7 @@ import { createSonyBuds } from "./sony-buds.js";
 import { createGalaxyBudsClassic } from "./galaxy-buds-classic.js";
 import { createGalaxyBudsPro } from "./galaxy-buds-pro.js";
 import { createGalaxyBuds3 } from "./galaxy-buds3.js";
+import { createGalaxyBudsLive } from "./galaxy-buds-live.js";
 import { createEffects } from "./effects.js";
 import { createShowroom } from "./showroom.js";
 import { shadowTexture, backdropTexture } from "./textures.js";
@@ -95,6 +96,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
     "sony-linkbuds": () => createSonyBuds("linkbuds"),
     "galaxy-buds": () => createGalaxyBudsClassic("buds"),
     "galaxy-budsplus": () => createGalaxyBudsClassic("budsplus"),
+    "galaxy-buds-live": createGalaxyBudsLive,
     "galaxy-buds-pro": () => createGalaxyBudsPro("pro"),
     "galaxy-buds2": () => createGalaxyBudsPro("buds2"),
     "galaxy-buds2-pro": () => createGalaxyBudsPro("buds2pro"),

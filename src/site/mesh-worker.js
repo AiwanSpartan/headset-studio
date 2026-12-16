@@ -8,6 +8,7 @@ import { createSonyBuds } from "../renderer/scene/sony-buds.js";
 import { createGalaxyBudsClassic } from "../renderer/scene/galaxy-buds-classic.js";
 import { createGalaxyBudsPro } from "../renderer/scene/galaxy-buds-pro.js";
 import { createGalaxyBuds3 } from "../renderer/scene/galaxy-buds3.js";
+import { createGalaxyBudsLive } from "../renderer/scene/galaxy-buds-live.js";
 import { cachedKeys, exportGeometry } from "../renderer/scene/geo-cache.js";
 
 const JOBS = {
@@ -17,6 +18,7 @@ const JOBS = {
   "sony-linkbuds": () => createSonyBuds("linkbuds"),
   "galaxy-buds": () => createGalaxyBudsClassic("buds"),
   "galaxy-budsplus": () => createGalaxyBudsClassic("budsplus"),
+  "galaxy-buds-live": createGalaxyBudsLive,
   "galaxy-buds-pro": () => createGalaxyBudsPro("pro"),
   "galaxy-buds2": () => createGalaxyBudsPro("buds2"),
   "galaxy-buds2-pro": () => createGalaxyBudsPro("buds2pro"),
