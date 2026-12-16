@@ -10,6 +10,9 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createHeadphones } from "./headphones.js";
 import { createEarbuds } from "./earbuds.js";
 import { createSonyBuds } from "./sony-buds.js";
+import { createGalaxyBudsClassic } from "./galaxy-buds-classic.js";
+import { createGalaxyBudsPro } from "./galaxy-buds-pro.js";
+import { createGalaxyBuds3 } from "./galaxy-buds3.js";
 import { createEffects } from "./effects.js";
 import { createShowroom } from "./showroom.js";
 import { shadowTexture, backdropTexture } from "./textures.js";
@@ -90,6 +93,14 @@ export function createStage(container, { model = "overear", getState, onPick, on
     "sony-wfxm5": () => createSonyBuds("wfxm5"),
     "sony-wfxm4": () => createSonyBuds("wfxm4"),
     "sony-linkbuds": () => createSonyBuds("linkbuds"),
+    "galaxy-buds": () => createGalaxyBudsClassic("buds"),
+    "galaxy-budsplus": () => createGalaxyBudsClassic("budsplus"),
+    "galaxy-buds-pro": () => createGalaxyBudsPro("pro"),
+    "galaxy-buds2": () => createGalaxyBudsPro("buds2"),
+    "galaxy-buds2-pro": () => createGalaxyBudsPro("buds2pro"),
+    "galaxy-buds-fe": () => createGalaxyBudsPro("fe"),
+    "galaxy-buds3": () => createGalaxyBuds3("buds3"),
+    "galaxy-buds3-pro": () => createGalaxyBuds3("buds3pro"),
   };
   const built = {};
   let modelId = builders[model] ? model : "overear";

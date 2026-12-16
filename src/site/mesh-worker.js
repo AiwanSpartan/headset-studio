@@ -5,6 +5,9 @@
 import "./worker-dom.js";
 import { createEarbuds } from "../renderer/scene/earbuds.js";
 import { createSonyBuds } from "../renderer/scene/sony-buds.js";
+import { createGalaxyBudsClassic } from "../renderer/scene/galaxy-buds-classic.js";
+import { createGalaxyBudsPro } from "../renderer/scene/galaxy-buds-pro.js";
+import { createGalaxyBuds3 } from "../renderer/scene/galaxy-buds3.js";
 import { cachedKeys, exportGeometry } from "../renderer/scene/geo-cache.js";
 
 const JOBS = {
@@ -12,6 +15,14 @@ const JOBS = {
   "sony-wfxm5": () => createSonyBuds("wfxm5"),
   "sony-wfxm4": () => createSonyBuds("wfxm4"),
   "sony-linkbuds": () => createSonyBuds("linkbuds"),
+  "galaxy-buds": () => createGalaxyBudsClassic("buds"),
+  "galaxy-budsplus": () => createGalaxyBudsClassic("budsplus"),
+  "galaxy-buds-pro": () => createGalaxyBudsPro("pro"),
+  "galaxy-buds2": () => createGalaxyBudsPro("buds2"),
+  "galaxy-buds2-pro": () => createGalaxyBudsPro("buds2pro"),
+  "galaxy-buds-fe": () => createGalaxyBudsPro("fe"),
+  "galaxy-buds3": () => createGalaxyBuds3("buds3"),
+  "galaxy-buds3-pro": () => createGalaxyBuds3("buds3pro"),
 };
 
 self.postMessage({ jobs: Object.keys(JOBS) });
