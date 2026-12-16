@@ -30,6 +30,8 @@ export const VIEWS = {
 // entry before its scene has a corresponding builder here.
 export const STAGE_SCENES = new Set([
   "overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds",
+  "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro",
+  "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro",
 ]);
 
 export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true, maxPixelRatio = 2, transition = false, precompile = false }) {
@@ -540,6 +542,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
 
   return {
     get hp() { return hp; },
+    has: (id) => !!builders[id],
     camera, controls,
     setModel,
     warm,

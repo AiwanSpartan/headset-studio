@@ -3,6 +3,7 @@ import { h, icon } from "./ui/dom.js";
 import { runUpdaters, scoped, card } from "./ui/controls.js";
 import { store, subscribe, setUI, actions, log } from "./store.js";
 import { createStage } from "./scene/stage.js";
+import { createMeshWorker } from "./scene/mesh-worker-client.js";
 import { createGlbHeadphones, MODEL_FILE, XM4_FILE, XM4_CREDIT, XM4_FINISHES } from "./scene/xm-glb.js";
 import { titleBar, deviceCard, noiseDock, viewToolbar, hotspotLayer, connectDialog, toast, toastBox, hotspotsFor } from "./ui/chrome.js";
 import { soundPanel, controlsPanel, devicePanel, GESTURES } from "./ui/panels.js";
@@ -12,7 +13,7 @@ import { specOf as samsungSpec, supports as samsungSupports } from "../protocol/
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
 import { MODELS, modelInfo, isSoundcore, isSamsung, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, SCENE_FALLBACK } from "./models.js";
 import { bridge } from "./transports.js";
-import { homeScreen, saveThumb } from "./ui/home.js";
+import { homeScreen, saveThumb, thumbsToRender } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
 import { updateDevice } from "./devices.js";
 
@@ -58,20 +59,16 @@ const ctx = {
 const touchEnabled = () => touchOn(store.model, store.state);
 
 // The scene to show for a model: its own, or SCENE_FALLBACK while that scene has no builder in the stage yet
-// (the Galaxy Buds 3D models are added separately). stage.snapshot() returns null for an id it can't build.
-const sceneChecks = new Map();
+// (the Galaxy Buds 3D models are added separately).
 function sceneFor(model) {
   const id = sceneOf(model);
-  if (!sceneChecks.has(id)) {
-    let ok = false;
-    try { ok = !!stage.snapshot(id, { width: 16, height: 16 }); } catch {}
-    sceneChecks.set(id, ok);
-  }
-  return sceneChecks.get(id) ? id : SCENE_FALLBACK;
+  return stage.has(id) ? id : SCENE_FALLBACK;
 }
 
 stage = createStage(stageEl, {
-  model: sceneOf(store.model),
+  // Always start with the lightweight over-ear fallback. A remembered earbud model is swapped in
+  // after its worker geometry arrives, rather than making startup depend on its SDF build.
+  model: "overear",
   getState: () => sceneState(store.model, store.state),
   // At home the headset stands to the right of the info column; in the studio, left of the sidebar.
   sidebarWidth: () => (atHome ? (window.innerWidth > 900 ? -Math.round(window.innerWidth * 0.3) : 0) : window.innerWidth > 980 ? SIDEBAR_W + 16 : 0),
@@ -79,6 +76,17 @@ stage = createStage(stageEl, {
   onPick: (part) => selectHotspot(part),
   onGesture: (g, enabled, side) => gestureChip(g, enabled, side),
 });
+// SDF earbud geometry is expensive to create.  Keep that work in the worker and only instantiate
+// a scene on this thread after its transferred geometries have landed in the cache.
+const meshes = createMeshWorker(allScenes(), new URL("../dist/mesh-worker.js", document.baseURI), { thumbnails: true });
+let requestedScene = stage.has(sceneOf(store.model)) ? sceneOf(store.model) : SCENE_FALLBACK;
+function showScene(model) {
+  const id = sceneFor(model);
+  requestedScene = id;
+  meshes.get(id).then(() => {
+    if (requestedScene === id) stage.setModel(id);
+  }).catch((e) => log("warn", `Couldn't prepare ${id}: ${e.message}`));
+}
 
 // The detailed over-ear headset (glTF) loads in the background; the built-in model shows until it's ready.
 const FINISH_KEY = "studio.finish";
@@ -95,11 +103,36 @@ ctx.setFinish = (name) => {
   if (glbHeadset) { glbHeadset.setFinish(name); refreshThumbs(["overear"]); }
 };
 // Pictures of each headset for the home screen, rendered from the 3D models themselves.
-function refreshThumbs(ids = allScenes()) {
+function idle() {
+  return new Promise((resolve) => {
+    if ("requestIdleCallback" in window) requestIdleCallback(resolve, { timeout: 1200 });
+    else setTimeout(resolve, 0);
+  });
+}
+let thumbsStarted = false;
+async function refreshThumbs(ids = allScenes()) {
+  // Thumbnail rendering is deliberately post-splash and serial: workers make the meshes, then
+  // the UI only pays for a small off-screen WebGL render in an idle slice.
   for (const id of ids) {
-    try { saveThumb(id, stage.snapshot(id)); } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
+    await meshes.get(id);
+    await idle();
+    try {
+      const bitmap = await meshes.thumbnail(id);
+      if (bitmap) {
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width; canvas.height = bitmap.height;
+        canvas.getContext("2d").drawImage(bitmap, 0, 0);
+        saveThumb(id, canvas.toDataURL("image/webp", 0.9));
+        bitmap.close?.();
+      } else saveThumb(id, stage.snapshot(id, { width: 280, height: 200 })); // worker fallback
+      home.refresh();
+    } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
   }
-  home.refresh();
+}
+function startThumbs() {
+  if (thumbsStarted) return;
+  thumbsStarted = true;
+  refreshThumbs(thumbsToRender(allScenes()));
 }
 // Loading screen (markup lives in index.html so it shows before this script runs).
 const splash = document.getElementById("splash");
@@ -115,7 +148,7 @@ function hideSplash() {
   splashGone = true;
   splashStatus("Ready", 100);
   const wait = Math.max(0, 900 - (performance.now() - splashStart));
-  setTimeout(() => { splash.classList.add("out"); setTimeout(() => splash.remove(), 700); }, wait);
+  setTimeout(() => { splash.classList.add("out"); setTimeout(() => { splash.remove(); startThumbs(); }, 700); }, wait);
 }
 setTimeout(hideSplash, 8000); // never keep the app hidden behind the splash
 
@@ -125,16 +158,21 @@ if (window.native && window.native.readAsset) {
     .then((bytes) => { splashStatus("Preparing materials…", 70); return createGlbHeadphones(assetBuffer(bytes), { finish: store.ui.finish }); })
     .then((api) => { glbHeadset = api; stage.upgradeModel("overear", api); glbCredits.overear = creditOf(api); showCredit(); })
     .catch((e) => log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message))
-    .finally(() => { splashStatus("Almost there…", 90); refreshThumbs(); requestAnimationFrame(() => requestAnimationFrame(hideSplash)); loadXm4(); });
+    .finally(() => {
+      splashStatus("Preparing detailed models…", 90);
+      // Parsing the optional XM4 glTF can still take a frame or two. Keep it behind the
+      // startup curtain; the thumbnail queue starts only after this curtain is gone.
+      loadXm4().finally(() => requestAnimationFrame(() => requestAnimationFrame(hideSplash)));
+    });
   // The WH-1000XM4 has its own model; it loads after the app is showing.
   function loadXm4() {
-    window.native.readAsset(XM4_FILE)
+    return window.native.readAsset(XM4_FILE)
       .then((bytes) => createGlbHeadphones(assetBuffer(bytes), { credit: XM4_CREDIT, finishes: XM4_FINISHES }))
-      .then((api) => { stage.upgradeModel("overear-xm4", api); glbCredits["overear-xm4"] = creditOf(api); showCredit(); refreshThumbs(["overear-xm4"]); })
+      .then((api) => { stage.upgradeModel("overear-xm4", api); glbCredits["overear-xm4"] = creditOf(api); showCredit(); if (thumbsStarted) refreshThumbs(["overear-xm4"]); })
       .catch((e) => log("warn", "WH-1000XM4 model not loaded, using the built-in one: " + e.message));
   }
 } else {
-  requestAnimationFrame(() => { refreshThumbs(); hideSplash(); });
+  requestAnimationFrame(hideSplash);
 }
 
 const tabBar = h("nav.tabs");
@@ -162,11 +200,11 @@ const home = homeScreen({
   onAdd: () => { home.hide(); connect.open(); },
   onDemo: (model) => { home.hide(); connectTo({ kind: "demo", model, name: `${modelInfo(model).name} (demo)` }); },
   onPreview: () => home.hide(),
-  onShowcase: (model) => stage.setModel(sceneFor(model)),
+  onShowcase: (model) => showScene(model),
   onVisible: (open) => {
     atHome = open;
     stage.setShowcase(open);
-    if (!open) stage.setModel(sceneFor(store.model)); // back to the headset the studio is set up for
+    if (!open) showScene(store.model); // back to the headset the studio is set up for
   },
 });
 const gesture = h("div.gesture-chip");
@@ -195,7 +233,7 @@ function buildForModel() {
   });
   hotspots = hotspotLayer(stage, selectHotspot, model);
   hotspotSlot.appendChild(hotspots);
-  stage.setModel(sceneFor(model));
+  showScene(model);
   document.body.dataset.model = model;
   document.body.dataset.driver = modelInfo(model).driver;
   document.body.dataset.scene = sceneOf(model);

@@ -7,9 +7,20 @@ import { modelInfo, previewModels, sceneOf } from "../models.js";
 import { bridge } from "../transports.js";
 
 const THUMB_KEY = (scene) => `studio.thumb.${scene}`;
+const THUMB_REV_KEY = "studio.thumb.rev";
+// Bump when a scene's visible geometry or its thumbnail presentation changes.
+export const THUMB_REV = 2;
 const SEL_KEY = "studio.homeSel";
 /** Save a rendered picture of a 3D scene ("overear", "earbuds", ...) for the carousel. */
 export function saveThumb(scene, url) { try { if (url) localStorage.setItem(THUMB_KEY(scene), url); } catch {} }
+/** Scenes that need a picture this launch. A revision change intentionally refreshes every scene. */
+export function thumbsToRender(scenes) {
+  try {
+    const stale = Number(localStorage.getItem(THUMB_REV_KEY)) !== THUMB_REV;
+    localStorage.setItem(THUMB_REV_KEY, String(THUMB_REV));
+    return stale ? scenes : scenes.filter((scene) => !localStorage.getItem(THUMB_KEY(scene)));
+  } catch { return scenes; }
+}
 const thumbOf = (model) => localStorage.getItem(THUMB_KEY(sceneOf(model)));
 const kindLabel = (M) => (M.kind === "earbuds" ? "Wireless earbuds" : "Over-ear headphones");
 const pad = (n) => String(n).padStart(2, "0");

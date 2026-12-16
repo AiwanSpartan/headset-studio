@@ -107,6 +107,22 @@ byte-for-byte against OpenSCQ30's test vector in `npm test`.
 | Touch lock, touch tone, wearing tone, auto play/pause, low battery prompt | `04 86`, `01 83`, `01 8C`, `01 81`, `10 82` |
 | Auto power off, volume limit | `01 86`, `20 82` / `20 81` |
 
+## Samsung protocol (Galaxy Buds)
+
+From [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0): message ids, encoders,
+the extended-status decoder and the per-model feature tables. `npm test` re-encodes real captures byte for
+byte and round-trips every setting on all nine simulated models.
+
+- RFCOMM service: `00001102-…-805f9b34fd` (Galaxy Buds 2019), Serial Port Profile `00001101-…` (Buds+, Live,
+  Pro) or `2e73a4ad-332d-41fc-90e2-16bef06523f2` (Buds2 and later).
+- Each model shows only the settings it has. These include noise control and ambient sound (with the levels
+  a model supports, voice detect and focus on voices), equalizer presets, balance, touch controls, the
+  noise-control switching cycle, calls and game mode, and connection options (such as seamless earbud
+  connection). Battery is shown for each bud and the case.
+- An unrecognised Galaxy model gets battery only.
+- Deliberately not sent: firmware update, factory reset, reboot / power off, "Find my earbuds" (a loud beep),
+  and debug or hidden-mode messages.
+
 ## Code map
 
 ```text
@@ -114,6 +130,7 @@ app/                    Electron main (main.cjs), preload, index.html
 bridge/                 Native RFCOMM bridge (C#, precompiled to HeadsetBridge.exe)
 src/protocol/           Sony framing, commands, session, simulated XM6
 src/protocol/soundcore/ soundcore framing, commands, session, simulated Liberty 4 NC
+src/protocol/samsung/   Galaxy Buds framing (CRC), commands, session, simulated Galaxy Buds (nine models)
 src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   models.js             device catalogue: drivers (protocol families) and models (products)
   ui/report.js          "Report my device" (capability report → GitHub issue)
@@ -121,6 +138,9 @@ src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   scene/xm-glb.js       glTF over-ear model: recolouring, part grouping, explode, touch overlay
   scene/headphones.js   procedural XM6 (shown until the glTF model has loaded)
   scene/earbuds.js      procedural Liberty 4 NC (stem buds, ear tips, drivers, flip-lid case, case LEDs)
+  scene/sony-buds.js    procedural Sony WF-1000XM5 / WF-1000XM4 / LinkBuds S
+  scene/galaxy-*.js     procedural Galaxy Buds, Buds+, Live, Pro, Buds2, Buds2 Pro, FE, Buds3, Buds3 Pro
+  scene/mesh-worker-client.js  builds earbud meshes (and home pictures) in a web worker
   scene/effects.js      noise field, incoming sound waves, EQ spectrum ring, sparkles, multipoint orbs
   scene/stage.js        renderer, bloom, camera moves, picking, touch gestures, model swap, .glb loader
 scripts/                build, protocol test, hardware probe
@@ -145,6 +165,8 @@ double-click the case to open or close the lid.
 | --- | --- | --- |
 | Sony WH-1000XM6 | Sony | Verified |
 | soundcore Liberty 4 NC | soundcore | Verified |
+| Samsung Galaxy Buds, Buds+, Buds Live, Buds Pro, Buds2, Buds2 Pro, Buds FE, Buds3, Buds3 Pro | Samsung | Experimental: built from GalaxyBudsClient and real captures, not yet confirmed on hardware |
+| Other Samsung Galaxy earbuds | Samsung | Experimental: battery only |
 | Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
@@ -157,10 +179,12 @@ Have another headset? Connect it, open **Device → Report my device** and post 
 
 Headset Studio is free software under the [GNU General Public License v3.0 or later](LICENSE). It builds on
 protocol research from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0) and
-[OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) (GPL-3.0); thanks to both projects.
+[OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) (GPL-3.0) and
+[GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0); thanks to all three projects.
 
 Headset Studio is an independent project. It is not affiliated with, endorsed by or sponsored by Sony
-Group Corporation, Anker Innovations (soundcore) or Apple Inc. Sony, WH-1000XM6, soundcore and Liberty are
+Group Corporation, Anker Innovations (soundcore), Samsung Electronics or Apple Inc. Sony, WH-1000XM6, soundcore,
+Liberty, Samsung and Galaxy Buds are
 trademarks of their owners and are used here only to say which devices the app works with.
 The app changes headset settings over Bluetooth using reverse-engineered protocols; it never touches
 firmware. Use it at your own risk.

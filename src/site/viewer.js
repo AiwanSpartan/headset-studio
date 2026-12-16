@@ -2,7 +2,7 @@
 // Built into site/viewer.js by scripts/build-site.mjs.
 import { createStage, STAGE_SCENES } from "../renderer/scene/stage.js";
 import { createGlbHeadphones, XM4_CREDIT, XM4_FINISHES } from "../renderer/scene/xm-glb.js";
-import { importGeometry } from "../renderer/scene/geo-cache.js";
+import { createMeshWorker } from "../renderer/scene/mesh-worker-client.js";
 import { MODELS, sceneState } from "../renderer/models.js";
 import { DEFAULT_STATE } from "../protocol/session.js";
 import { DEFAULT_STATE as SC_DEFAULT } from "../protocol/soundcore/session.js";
@@ -169,7 +169,7 @@ function init(root) {
   });
 
   /* ---------------- getting models ready ---------------- */
-  const meshes = meshWorker(all.map((id) => MODELS[id].scene));
+  const meshes = createMeshWorker(all.map((id) => MODELS[id].scene), new URL("mesh-worker.js", location.href));
   // A scene is "ready" once its geometry exists and its shaders and textures are on the GPU, so showing it
   // never stalls a frame. The scene the stage starts on is ready from the start.
   const initialScene = MODELS[model].scene;
@@ -280,59 +280,6 @@ function init(root) {
 
   if (DEBUG) window.__viewer = { stage, select, createGlbHeadphones, prepare, isReady, root };
   log("init done");
-}
-
-/**
- * The earbud models are generated from signed-distance shapes, which takes a second or two each: do it in
- * a worker, one model at a time, so the page stays smooth. A model asked for jumps the queue. If the
- * worker can't run, the stage builds the model itself on first use, as the app does.
- * The worker says which scenes it can build; any other scene counts as ready straight away.
- */
-function meshWorker(scenes) {
-  const wanted = [...new Set(scenes)];
-  const queue = [];
-  const done = new Set(), waiting = {};
-  let worker = null, busy = null, jobs = null; // jobs: the scenes the worker can build (unknown until it says)
-  const finish = (scene) => { done.add(scene); (waiting[scene] || []).forEach((r) => r()); delete waiting[scene]; };
-  const giveUp = () => {
-    worker = null;
-    jobs = new Set();
-    for (const s of [...queue, busy, ...Object.keys(waiting)]) if (s) finish(s);
-    queue.length = 0;
-    busy = null;
-  };
-  const next = () => {
-    busy = queue.shift() || null;
-    if (busy && worker) worker.postMessage(busy);
-  };
-  try {
-    if (typeof OffscreenCanvas === "undefined") throw new Error("no OffscreenCanvas");
-    worker = new Worker("mesh-worker.js");
-    worker.onmessage = ({ data }) => {
-      if (data.jobs) {
-        jobs = new Set(data.jobs);
-        for (const s of wanted) if (jobs.has(s)) queue.push(s); else finish(s);
-        if (!busy) next();
-        return;
-      }
-      if (data.error) console.warn("mesh worker:", data.scene, data.error);
-      else importGeometry(data.data);
-      finish(data.scene);
-      next(); // one scene failing doesn't stop the rest
-    };
-    worker.onerror = (e) => { console.warn("mesh worker failed", e.message); giveUp(); };
-  } catch (e) {
-    giveUp();
-  }
-  return {
-    ready: (scene) => done.has(scene) || (jobs !== null && !jobs.has(scene)),
-    get(scene) {
-      if (this.ready(scene)) return Promise.resolve();
-      const i = queue.indexOf(scene);
-      if (i > 0) { queue.splice(i, 1); queue.unshift(scene); }
-      return new Promise((r) => (waiting[scene] ||= []).push(r));
-    },
-  };
 }
 
 // Start when the viewer comes near the screen, so the page itself loads fast.

@@ -8,3 +8,6 @@ assets/models/**/textures/
 bridge/*.exe
 # Source files of converted models (the app ships the .glb)
 assets/models/**/*.fbx
+# Scratch Electron profiles and review renders from test runs
+.electron-ud*/
+.renders/

@@ -3,6 +3,8 @@
 // To make a new earbud model here, add its scene id (the `scene` of its MODELS entry) and builder to JOBS;
 // the page asks this worker which scenes it can build, so nothing else needs changing.
 import "./worker-dom.js";
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createEarbuds } from "../renderer/scene/earbuds.js";
 import { createSonyBuds } from "../renderer/scene/sony-buds.js";
 import { createGalaxyBudsClassic } from "../renderer/scene/galaxy-buds-classic.js";
@@ -27,14 +29,69 @@ const JOBS = {
   "galaxy-buds3-pro": () => createGalaxyBuds3("buds3pro"),
 };
 
+// Draw the home-screen picture here too, so the page never compiles these materials on its own thread.
+// Matches stage.snapshot(): same size, environment, exposure, lights and framing.
+let thumbR = null;
+function thumbnail(api) {
+  const width = 560, height = 400;
+  if (!thumbR) {
+    const canvas = new OffscreenCanvas(width, height);
+    const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    r.setPixelRatio(1);
+    r.setSize(width, height, false);
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.15;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.setClearColor(0x000000, 0);
+    const sc = new THREE.Scene();
+    sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+    sc.environmentIntensity = 0.6;
+    sc.add(new THREE.HemisphereLight(0xb9c8ff, 0x08080a, 0.5));
+    const k = new THREE.DirectionalLight(0xffffff, 2.0); k.position.set(3, 5, 4.5);
+    const f = new THREE.DirectionalLight(0xdfe6ff, 0.5); f.position.set(-4, 1, 3);
+    const rl = new THREE.SpotLight(0x5aa9ff, 60, 14, 0.6, 0.8, 1.6); rl.position.set(-4.2, 2.4, -3.6);
+    const rr = new THREE.SpotLight(0x9ad8ff, 50, 14, 0.6, 0.8, 1.6); rr.position.set(4.4, 3.0, -3.2);
+    sc.add(k, f, rl, rr, rl.target, rr.target);
+    thumbR = { canvas, r, sc };
+  }
+  const { canvas, r, sc } = thumbR;
+  const root = api.root;
+  sc.add(root);
+  root.visible = true;
+  root.position.set(0, 0, 0);
+  root.rotation.set(0, 0, 0);
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  root.traverseVisible((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+  });
+  const center = box.getCenter(new THREE.Vector3());
+  const radius = box.getSize(new THREE.Vector3()).length() / 2;
+  const v = api.views?.home || { az: 0.62, polar: 1.3 };
+  const cam = new THREE.PerspectiveCamera(26, width / height, 0.05, 100);
+  const fitV = radius / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2));
+  const fitH = fitV / Math.min(1, cam.aspect);
+  cam.position.copy(center).add(new THREE.Vector3().setFromSphericalCoords(Math.max(fitV, fitH) * 0.92, Math.min(v.polar, 1.25), v.az));
+  cam.lookAt(center);
+  r.render(sc, cam);
+  sc.remove(root);
+  return canvas.transferToImageBitmap();
+}
+
 self.postMessage({ jobs: Object.keys(JOBS) });
 
-self.onmessage = ({ data: scene }) => {
+self.onmessage = ({ data }) => {
+  const { scene, thumbnail: wantThumbnail } = typeof data === "string" ? { scene: data, thumbnail: false } : data;
   try {
     const before = new Set(cachedKeys());
-    JOBS[scene]();
+    const api = JOBS[scene]();
+    let image = null;
+    if (wantThumbnail) try { image = thumbnail(api); } catch (e) { console.warn("thumbnail worker:", e); }
     const { data, transfer } = exportGeometry(cachedKeys().filter((k) => !before.has(k)));
-    self.postMessage({ scene, data }, transfer);
+    if (image) transfer.push(image);
+    self.postMessage({ scene, data, image }, transfer);
   } catch (e) {
     self.postMessage({ scene, error: String(e) });
   }

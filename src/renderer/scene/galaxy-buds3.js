@@ -65,15 +65,15 @@ function twoTone(base, alt) {
 
 function materials(v) {
   const V = VARIANTS[v];
-  const silver = new THREE.MeshPhysicalMaterial({ color: 0xcdd1d8, metalness: 1, roughness: 0.22, clearcoat: 0.5, clearcoatRoughness: 0.12, envMapIntensity: 2.2 });
+  const silver = new THREE.MeshPhysicalMaterial({ color: 0xb4b9c1, metalness: 1, roughness: 0.3, clearcoat: 0.35, clearcoatRoughness: 0.18, envMapIntensity: 1.0 });
   return {
     // The bud shell: polished silver, with a glossy-black panel on the stem's front.
     bud: V.pro ? twoTone(silver, { color: 0x0b0c0f, roughness: 0.1, metalness: 0.2, clearcoat: 1 }) : silver,
     // The case: silver metal, blending per vertex into the black tray plastic inside.
-    case: twoTone(new THREE.MeshPhysicalMaterial({ color: 0xc4c8cf, metalness: 1, roughness: 0.28, clearcoat: 0.4, clearcoatRoughness: 0.2, envMapIntensity: 2.0 }), { color: 0x070708, roughness: 0.7, metalness: 0, clearcoat: 0.0 }),
-    metal: new THREE.MeshPhysicalMaterial({ color: 0xc4c8cf, metalness: 1, roughness: 0.28, clearcoat: 0.4, clearcoatRoughness: 0.2, envMapIntensity: 2.0 }),
+    case: twoTone(new THREE.MeshPhysicalMaterial({ color: 0xaeb3bb, metalness: 1, roughness: 0.34, clearcoat: 0.3, clearcoatRoughness: 0.24, envMapIntensity: 1.0 }), { color: 0x070708, roughness: 0.7, metalness: 0, clearcoat: 0.0 }),
+    metal: new THREE.MeshPhysicalMaterial({ color: 0xaeb3bb, metalness: 1, roughness: 0.34, clearcoat: 0.3, clearcoatRoughness: 0.24, envMapIntensity: 1.0 }),
     // The case's one-piece, injection-moulded inner carrier is a warm silver-grey rather than black.
-    insert: new THREE.MeshPhysicalMaterial({ color: 0xb7bdc5, metalness: 0.28, roughness: 0.42, clearcoat: 0.18, clearcoatRoughness: 0.32 }),
+    insert: new THREE.MeshPhysicalMaterial({ color: 0x8d939b, metalness: 0.28, roughness: 0.48, clearcoat: 0.18, clearcoatRoughness: 0.32 }),
     // The lid: clear plastic. Transmission shows the buds through it; low specular keeps it from blooming.
     glass: new THREE.MeshPhysicalMaterial({
       // Smoked transparent polycarbonate: enough transmission to read the tray and buds, but deliberately

@@ -3,7 +3,7 @@ import * as esbuild from "esbuild";
 
 const watch = process.argv.includes("--watch");
 const options = {
-  entryPoints: { renderer: "src/renderer/main.js" },
+  entryPoints: { renderer: "src/renderer/main.js", "mesh-worker": "src/site/mesh-worker.js" },
   bundle: true,
   outdir: "dist",
   format: "iife",

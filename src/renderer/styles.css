@@ -566,6 +566,7 @@ body.at-home .home > * { pointer-events: auto; }
 .hm-thumb { width: 100%; height: 74px; display: grid; place-items: center; color: var(--accent-2); }
 .hm-thumb img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55)); transition: transform 0.45s var(--spring); pointer-events: none; }
 .hm-tile:hover .hm-thumb img, .hm-tile.on .hm-thumb img { transform: scale(1.08); }
+.hm-tile-name, .hm-tile-sub { position: relative; z-index: 1; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.8); }
 .hm-tile-name { margin-top: 4px; font: 600 13px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .hm-tile-sub { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .hm-tile.add { border-style: dashed; background: rgba(255, 255, 255, 0.015); }
