@@ -80,6 +80,93 @@ for side in ("L", "R"):
         o.data.transform(T); o.data.update()
     print(f"cup {side}: tilted {math.degrees(ang):.1f} deg onto the arm line")
 
+# 3c. Bend the headband into one smooth arch. The source band is a circle on top with straight vertical slider
+# legs (tangent-continuous, but the curvature jumps where the legs meet the circle, which reads as a flat top
+# with corners). Remap every band vertex so the band's outer edge follows a single (super)ellipse that is a
+# little wider than the hinges at mid-height, like the real XM4's horseshoe, and carry each vertex along with its
+# offset from the outer edge so the band keeps its section, thickness and UVs. Hinges, cups and the foot of each
+# slider do not move: the remap fades in from the top of the hinge block.
+HB_PARTS = ("Slider_", "SliderLogo_", "Headband_")
+HB_Z_START = 2.45     # height where the bend starts: the top of the hinge block (below it nothing moves)
+HB_RISE = 0.35        # how much taller the arch gets (the real band is a taller horseshoe than this model's half circle)
+HB_BULGE = 1.0        # widest point of the arch relative to its width at HB_Z_START
+HB_POWER = 2.0        # superellipse exponent: 2 is a true ellipse, more is boxier (flatter top), less is pointier
+HB_BLEND_DEG = 24.0   # the ray angle (about the old circle's centre) by which the new shape is fully applied
+HB_CENTRE_Z = 2.8     # centre of the old circle; the polar frame for the remap
+
+def bend_headband_points(P, z_start=HB_Z_START, rise=HB_RISE, bulge=HB_BULGE, power=HB_POWER, blend_deg=HB_BLEND_DEG, zc=HB_CENTRE_Z):
+    """P: (N,3) world positions (x, y left-right, z up) of every band vertex of BOTH sides together (the old outer
+    edge is fitted from them). Returns the remapped (N,3) and the in-plane angle (rad) the surface turned by there,
+    for rotating normals."""
+    import numpy as np
+    sg = np.where(P[:, 1] < 0, -1.0, 1.0)
+    y = np.abs(P[:, 1]); z = P[:, 2]
+    th = np.clip(np.arctan2(z - zc, y), np.radians(-24), np.pi / 2); r = np.hypot(y, z - zc)
+    # Old outer edge as a smooth function of the ray angle: bin maxima, then a low-order fit.
+    edges = np.radians(np.arange(-25, 92, 2.0)); mids = (edges[:-1] + edges[1:]) / 2
+    idx = np.digitize(th, edges) - 1
+    rmax = np.array([r[idx == i].max() if np.any(idx == i) else np.nan for i in range(len(mids))])
+    ok = ~np.isnan(rmax)
+    r_old = np.polynomial.Polynomial.fit(mids[ok], rmax[ok], 5)
+    th0 = np.arctan2(z_start - zc, 2.0)
+    th0 = np.arctan2(z_start - zc, float(r_old(th0)) * np.cos(th0))                         # ray through the edge at z_start
+    a = float(r_old(th0)) * np.cos(th0)                                                      # edge half-width there
+    top = float(r_old(np.pi / 2)) + zc + rise                                                # new apex height
+    # New outer edge: a superellipse through (a, z_start) and the apex, widest (a * bulge) at its own centre height.
+    A = a * bulge
+    q = (1 - bulge ** -power) ** (1 / power)
+    zc2 = (z_start + q * top) / (1 + q); B = top - zc2
+    ph = np.linspace(-np.pi / 2, np.pi / 2, 8000)
+    ey = A * np.cos(ph) ** (2 / power); ez = zc2 + B * np.sign(ph) * np.abs(np.sin(ph)) ** (2 / power)
+    keep = ez >= z_start - 1e-6; ey, ez = ey[keep], ez[keep]
+    ray = np.arctan2(ez - zc, ey)
+    o = np.argsort(ray); ray, ey, ez = ray[o], ey[o], ez[o]
+    ty = np.gradient(ey); tz = np.gradient(ez); tl = np.hypot(ty, tz); ty, tz = ty / tl, tz / tl
+    ny_, nz_ = -tz, ty                                       # a normal; flip each to point towards the arch centre
+    flip = np.where(ny_ * (0 - ey) + nz_ * (zc2 - ez) < 0, -1.0, 1.0)
+    ny_, nz_ = ny_ * flip, nz_ * flip
+    Pn = lambda t: (np.interp(t, ray, ey), np.interp(t, ray, ez), np.interp(t, ray, ny_), np.interp(t, ray, nz_))
+    # Edge tangent angle old vs new, to turn the normals the same amount.
+    tt = np.linspace(-0.4, np.pi / 2, 600); oy = r_old(tt) * np.cos(tt); oz = zc + r_old(tt) * np.sin(tt)
+    old_ang = lambda t: np.interp(t, tt, np.arctan2(np.gradient(oz), np.gradient(oy)))
+    new_ang = lambda t: np.interp(t, ray, np.arctan2(tz, ty))
+    d = r_old(th) - r                                         # how far in from the old outer edge
+    ey_, ez_, ny0, nz0 = Pn(th)
+    y_new = ey_ + d * ny0; z_new = ez_ + d * nz0
+    w = np.clip((th - th0) / (np.radians(blend_deg) - th0), 0, 1)
+    w = w * w * (3 - 2 * w)
+    y2 = y + w * (y_new - y); z2 = z + w * (z_new - z)
+    dang = new_ang(th) - old_ang(th)
+    turn = w * ((dang + np.pi) % (2 * np.pi) - np.pi)
+    out = P.copy(); out[:, 1] = sg * y2; out[:, 2] = z2
+    return out, turn, sg
+
+def bend_headband():
+    import numpy as np
+    parts = [o for o in scene.objects if o.type == 'MESH' and o.name.startswith(HB_PARTS)]
+    for o in parts:
+        assert o.matrix_world == mathutils.Matrix.Identity(4), f"{o.name} has a transform"
+    cos = [np.empty(len(o.data.vertices) * 3) for o in parts]
+    for o, c in zip(parts, cos): o.data.vertices.foreach_get("co", c)
+    P = np.vstack([c.reshape(-1, 3) for c in cos])
+    N, turn, sg = bend_headband_points(P)
+    print(f"headband bend: moved up to {np.abs(N - P).max(axis=0).round(3)} (x, y, z), {len(parts)} parts, {len(P)} vertices")
+    at = 0
+    for o in parts:
+        n = len(o.data.vertices); sl = slice(at, at + n); at += n
+        o.data.vertices.foreach_set("co", N[sl].reshape(-1))
+        if o.data.has_custom_normals:
+            # Turn the stored normals by how much the band's surface turned in the front plane, so shading follows.
+            nrm = np.empty(len(o.data.loops) * 3); o.data.corner_normals.foreach_get("vector", nrm)
+            nrm = nrm.reshape(-1, 3)
+            vi = np.empty(len(o.data.loops), dtype=np.int32); o.data.loops.foreach_get("vertex_index", vi)
+            c, sn = np.cos(turn[sl][vi]), np.sin(turn[sl][vi]); ys = nrm[:, 1] * sg[sl][vi]
+            ny = ys * c - nrm[:, 2] * sn; nz = ys * sn + nrm[:, 2] * c
+            nrm[:, 1] = ny * sg[sl][vi]; nrm[:, 2] = nz
+            o.data.normals_split_custom_set(nrm.tolist())
+        o.data.update()
+bend_headband()
+
 # 4. Materials from the textures (downscaled to keep the file small).
 def img(name, colour, size=1024):
     im = bpy.data.images.load(os.path.join(TEXDIR, name))
@@ -132,8 +219,23 @@ bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=False
                           export_image_format='AUTO', export_jpeg_quality=85, export_yup=True)
 print("Exported", OUT, os.path.getsize(OUT))
 
-# 6. Preview render (Eevee, studio light).
-scene.render.engine = 'BLENDER_EEVEE'
+# 6. Preview render.  Use the discrete NVIDIA renderer so build previews match
+# the review renders; OPTIX is preferable, with CUDA retained for older drivers.
+prefs = bpy.context.preferences.addons['cycles'].preferences
+try:
+    prefs.compute_device_type = 'OPTIX'
+    prefs.get_devices()
+    devices = [d for d in prefs.devices if d.type == 'OPTIX']
+except Exception:
+    prefs.compute_device_type = 'CUDA'
+    prefs.get_devices()
+    devices = [d for d in prefs.devices if d.type == 'CUDA']
+for d in prefs.devices:
+    d.use = d in devices
+print("Cycles GPU devices:", [d.name for d in devices])
+scene.render.engine = 'CYCLES'
+scene.cycles.device = 'GPU'
+scene.cycles.samples = 64
 scene.render.resolution_x, scene.render.resolution_y = 1000, 900
 world = bpy.data.worlds.new("w"); scene.world = world; world.use_nodes = True
 world.node_tree.nodes["Background"].inputs[0].default_value = (0.55, 0.57, 0.6, 1)

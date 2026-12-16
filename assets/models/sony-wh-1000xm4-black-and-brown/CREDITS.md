@@ -8,4 +8,6 @@ Licensed under Creative Commons Attribution 4.0 (CC BY 4.0): https://creativecom
 Changes: converted from FBX to glTF with scripts/blender/build_xm4.py. Parts were split per side and renamed,
 the ear cups were swivelled from the folded pose into wearing position, materials were rebuilt from the
 supplied textures (downscaled to 1024 px), and the plastic uses a plain satin finish instead of its texture.
+The headband (sliders, logo collars and padded top) was also remapped into one smooth elliptical arch, a little taller
+than the original half circle with straight legs, to match the real headset's curved band (section, thickness and UVs kept).
 Headset Studio also regroups the parts for the exploded view and adds a touch-panel overlay.
