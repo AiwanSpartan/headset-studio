@@ -22,7 +22,13 @@ export const VIEWS = {
   home: { az: 0.62, polar: 1.3, r: 8.0 },
 };
 
-export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true, maxPixelRatio = 2 }) {
+// Keep this public so lightweight hosts (the website) can avoid offering a catalogue
+// entry before its scene has a corresponding builder here.
+export const STAGE_SCENES = new Set([
+  "overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds",
+]);
+
+export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true, maxPixelRatio = 2, transition = false, precompile = false }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -136,7 +142,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
     sph.setFromVector3(camera.position.clone().sub(controls.target));
     let daz = v.az - sph.theta;
     daz = Math.atan2(Math.sin(daz), Math.cos(daz));
-    tween = { from: { az: sph.theta, polar: sph.phi, r: sph.radius }, to: { az: sph.theta + daz, polar: v.polar, r: v.r }, t: 0, dur: 1.25 };
+    tween = { from: { az: sph.theta, polar: sph.phi, r: sph.radius }, to: { az: sph.theta + daz, polar: v.polar, r: v.r }, t: 0, dur: calm ? 0.01 : 1.25 };
   }
   let userBusy = false, lastInteract = performance.now() - 10000;
   controls.addEventListener("start", () => { tween = null; userBusy = true; lastInteract = performance.now(); });
@@ -277,6 +283,9 @@ export function createStage(container, { model = "overear", getState, onPick, on
   let autoRotate = true;
   let exploded = false;
   let live = false;
+  // Switching models: the new one eases in from slightly smaller (opt-in; the website uses it).
+  let swap = 1, swapBase = 1;
+  const calm = transition && typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -326,11 +335,14 @@ export function createStage(container, { model = "overear", getState, onPick, on
     hp.root.rotation.z = Math.sin(clock * 0.6) * 0.012;
     if (custom) custom.rotation.y = hp.root.rotation.y;
 
+    if (swap < 1) {
+      swap = Math.min(1, swap + dt / 0.38);
+      hp.root.scale.setScalar(swapBase * (0.9 + 0.1 * (1 - Math.pow(1 - swap, 3))));
+    }
     hp.update(dt, clock, s);
     fx.update(dt, clock, s, accent, live);
     composer.render(dt);
   }
-  requestAnimationFrame(frame);
 
   /** Swap a model's built-in geometry for a better one once it has loaded (e.g. the glTF headset). */
   function upgradeModel(id, api) {
@@ -409,8 +421,66 @@ export function createStage(container, { model = "overear", getState, onPick, on
     return url;
   }
 
+  /**
+   * Get a model ready to appear without a hitch: build it if needed, link its shaders in parallel, and push its
+   * geometry and textures to the GPU with a tiny off-screen render. Nothing visible changes. `api` is for a
+   * model that is loaded but not installed yet (see upgradeModel).
+   */
+  const warmed = new WeakSet();
+  let warmRT = null;
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  async function warm(id, api) {
+    const m = api || built[id] || (builders[id] ? (built[id] = builders[id]()) : null);
+    if (!m || warmed.has(m)) return;
+    warmed.add(m);
+    const shown = m.root.parent === scene; // already on screen: nothing left to upload
+    if (!warmRT) warmRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+    // Shaders: link them in parallel, a part at a time. Programs are keyed on what they render into, so
+    // compile against the same kind of target the composer uses.
+    for (const part of m.root.children.length ? [...m.root.children] : [m.root]) {
+      renderer.setRenderTarget(warmRT);
+      let ready;
+      try { ready = renderer.compileAsync(part, camera, scene); } finally { renderer.setRenderTarget(null); }
+      await ready;
+      await tick();
+    }
+    if (shown) return;
+    // Geometry and textures: draw the parts in small batches, so no single frame has to upload everything.
+    const leaves = [];
+    m.root.traverse((o) => {
+      if (!(o.isMesh || o.isPoints || o.isLine)) return;
+      const g = o.geometry;
+      const tris = g ? (g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0) / 3 : 0;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      leaves.push({ o, visible: o.visible, culled: o.frustumCulled, cost: tris / 1000 + (mats.some((x) => x && x.map) ? 5 : 0) });
+    });
+    const attached = m.root.parent === scene;
+    const wasVisible = m.root.visible;
+    for (const l of leaves) { l.o.visible = false; l.o.frustumCulled = false; }
+    if (!attached) scene.add(m.root);
+    m.root.visible = true;
+    try {
+      for (let i = 0; i < leaves.length;) {
+        let cost = 0;
+        const batch = [];
+        while (i < leaves.length && (batch.length === 0 || cost + leaves[i].cost <= 60)) { cost += leaves[i].cost; batch.push(leaves[i++]); }
+        for (const l of batch) l.o.visible = l.visible;
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(warmRT);
+        try { renderer.render(scene, camera); } finally { renderer.setRenderTarget(prev); }
+        for (const l of batch) l.o.visible = false;
+        if (i < leaves.length) await tick();
+      }
+    } finally {
+      for (const l of leaves) { l.o.visible = l.visible; l.o.frustumCulled = l.culled; }
+      if (!attached) scene.remove(m.root);
+      m.root.visible = wasVisible;
+    }
+  }
+
   function setModel(id) {
     if (!builders[id] || id === modelId) return;
+    if (swap < 1) { hp.root.scale.setScalar(swapBase); swap = 1; }
     scene.remove(hp.root);
     modelId = id;
     hp = built[id] || (built[id] = builders[id]());
@@ -418,7 +488,8 @@ export function createStage(container, { model = "overear", getState, onPick, on
     hp.hover = null;
     hp.setExplode(exploded);
     if (!custom) hp.root.visible = true; else hp.root.visible = false;
-    if (spinT >= 1) spinT = 0;
+    if (spinT >= 1 && !calm) spinT = 0;
+    if (transition && !calm) { swapBase = hp.root.scale.x; swap = 0; hp.root.scale.setScalar(swapBase * 0.9); }
     const v = views();
     controls.minDistance = v.minR || 4.2;
     controls.maxDistance = v.maxR || 13;
@@ -434,10 +505,32 @@ export function createStage(container, { model = "overear", getState, onPick, on
     focus(on ? "showcase" : "home");
   }
 
+  // Start drawing. With `precompile` the shaders are linked in parallel first (the first frame would otherwise
+  // freeze the page while they build), then the post-processing passes get one tiny frame.
+  if (precompile) {
+    (async () => {
+      try {
+        if (!warmRT) warmRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+        renderer.setRenderTarget(warmRT);
+        let ready;
+        try { ready = renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(null); }
+        await ready;
+        await tick();
+        composer.setSize(8, 8);
+        bloom.setSize(8, 8);
+        composer.render(0);
+        resize();
+      } catch (e) { console.warn("precompile", e); }
+      requestAnimationFrame(frame);
+    })();
+  } else requestAnimationFrame(frame);
+
   return {
     get hp() { return hp; },
     camera, controls,
     setModel,
+    warm,
+    renderer,
     setShowcase,
     get showcase() { return showcase; },
     upgradeModel,
