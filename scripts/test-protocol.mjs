@@ -8,10 +8,16 @@ import * as SC from "../src/protocol/soundcore/commands.js";
 import { encode as scEncode, Parser as ScParser, hex as scHex } from "../src/protocol/soundcore/framing.js";
 import { SoundcoreSession } from "../src/protocol/soundcore/session.js";
 import { createLibertyDemoTransport, SAMPLE_STATE } from "../src/protocol/soundcore/fake-device.js";
+import * as SM from "../src/protocol/samsung/commands.js";
+import * as SMF from "../src/protocol/samsung/framing.js";
+import * as SMD from "../src/protocol/samsung/fake-device.js";
+import { createSamsungDemoTransport } from "../src/protocol/samsung/fake-device.js";
+import { SamsungSession, DEFAULT_STATE as SM_DEFAULT } from "../src/protocol/samsung/session.js";
 import { MODELS, DRIVERS, modelForName, matchScore } from "../src/renderer/models.js";
 import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
 let passed = 0;
+const smHex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(" ");
 const ok = (name) => { passed++; console.log("  ✓ " + name); };
 
 // 1. Known-good frame from Gadgetbridge's init: 3e 0c 00 00 00 00 02 00 00 0e 3c
@@ -186,6 +192,242 @@ assert.equal(scHex(scEncode([0x01, 0x01], [])), "08 ee 00 00 00 01 01 0a 00 02")
   ok(`simulated Liberty session (${logs.length} log lines)`);
 }
 
+// ---------------------------------------------------------------- Samsung Galaxy Buds
+// Real extended-status captures from GalaxyBudsClient's test data (GPL-3.0), as full packets.
+const SM_VECTORS = {
+  galaxybuds: "fe0112610300465f0100000000020107002201a575ee",
+  galaxybudsplus: "fd1b10610d00575401001165000000030022010401040100000003001e55dd",
+  galaxybudslive: "fd1c106109010f610100116400000022010017011701000003001000000281dd",
+  galaxybudspro: "fd290c610a02595e010113640001002200002a012a0101000355000201000002001000010000220200009d24dd",
+  galaxybuds2: "fd2810610a0364640101113300033f2201003c013c0102000366000100100000000011020101000000bea3dd",
+  galaxybuds2pro: "fd3100610d046464010033580001bf220001460146010000033500030010010101013203010101000cae0100030001000101b637dd",
+  galaxybudsfe: "fd31106102063a590100110000008f3300004a014a01030004650001001000000101110300000000e80300009d0e1d005000c2cfdd",
+};
+const fromHex = (t) => Uint8Array.from(t.match(/../g).map((x) => parseInt(x, 16)));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 10. Samsung framing and CRC: the captures parse, and re-encoding them gives the same bytes.
+{
+  // The fe/ee legacy vector and the fd/dd ones all carry a CRC-16/XMODEM over id + payload, low byte first.
+  assert.equal(SMF.crc16([0x61, 0x0d]).toString(16).length <= 4, true);
+  for (const [id, text] of Object.entries(SM_VECTORS)) {
+    const spec = SM.specOf(id);
+    const [m] = new SMF.Parser({ legacy: spec.legacy }).push(fromHex(text));
+    assert.ok(!m.error, `${id}: ${m.error}`);
+    assert.equal(m.id, SM.MSG.EXTENDED_STATUS_UPDATED, id);
+    // The Buds Pro sets two unused header bits (0x0c00) that GalaxyBudsClient ignores; compare without them.
+    const want = fromHex(text);
+    if (!spec.legacy) want[2] &= 0x33;
+    assert.equal(smHex(SMF.encode(m.id, m.payload, { legacy: spec.legacy, response: m.response })), smHex(want), `${id} re-encodes to the capture`);
+  }
+  // Buds+ capture: payload ends 1e 55 = CRC 0x551e
+  assert.equal(SMF.crc16(Array.from(new SMF.Parser().push(fromHex(SM_VECTORS.galaxybudsplus))[0].raw.slice(3, -3))), 0x551e);
+  // Chunked and glued delivery, bad CRC and noise between frames.
+  const a = fromHex(SM_VECTORS.galaxybudsplus), b2 = fromHex(SM_VECTORS.galaxybudslive);
+  const glued = Uint8Array.from([...a, 0x00, ...b2]);
+  const p = new SMF.Parser();
+  const got = [...p.push(glued.slice(0, 7)), ...p.push(glued.slice(7, 30)), ...p.push(glued.slice(30))].filter((m) => !m.error);
+  assert.equal(got.length, 2);
+  const bad = Uint8Array.from(a); bad[10] ^= 0xff;
+  assert.ok(new SMF.Parser().push(bad).some((m) => m.error), "a corrupted frame is rejected");
+  ok(`Samsung framing + CRC (${Object.keys(SM_VECTORS).length} real captures re-encode byte for byte)`);
+}
+
+// 11. Samsung status decoding against GalaxyBudsClient's expected values.
+{
+  const dec = (id) => {
+    const spec = SM.specOf(id);
+    const [m] = new SMF.Parser({ legacy: spec.legacy }).push(fromHex(SM_VECTORS[id]));
+    return SM.decode(spec, m.id, m.payload).patch;
+  };
+  let s = dec("galaxybuds");
+  assert.equal(s.revision, 3); assert.equal(s.batteryL, 70); assert.equal(s.batteryR, 95);
+  assert.equal(s.ambientVolume, 2); assert.equal(s.eqOn, true); assert.equal(s.eqPreset, 2);
+  assert.equal(s.touchL, "volume"); assert.equal(s.touchR, "volume"); assert.equal(s.seamless, false); assert.equal(s.touchLock, false);
+
+  s = dec("galaxybudsplus");
+  assert.equal(s.batteryL, 87); assert.equal(s.batteryR, 84); assert.equal(s.batteryCase, 101);
+  assert.equal(s.touchL, "ambient"); assert.equal(s.doubleTapVolume, true); assert.equal(s.seamless, true); assert.equal(s.noise, "off");
+  assert.equal(s.wearL, "wearing");
+
+  s = dec("galaxybudslive");
+  assert.equal(s.batteryL, 15); assert.equal(s.batteryR, 97); assert.equal(s.batteryCase, 100);
+  assert.equal(s.ancOn, true); assert.equal(s.noise, "anc"); assert.equal(s.touchL, "anc");
+
+  s = dec("galaxybudspro");
+  assert.equal(s.batteryL, 89); assert.equal(s.batteryR, 94); assert.equal(s.mainSide, "L");
+  assert.equal(s.wearR, "case"); assert.equal(s.ambientVolume, 2); assert.equal(s.ancLevel, 1); assert.equal(s.detectSecs, 2);
+  assert.equal(s.cycleL, "ancOff"); assert.equal(s.doubleTapVolume, true); assert.equal(s.noise, "off");
+
+  s = dec("galaxybuds2");
+  assert.equal(s.revision, 10); assert.equal(s.batteryCase, 51); assert.equal(s.noise, "anc"); assert.equal(s.touchLock, true);
+  assert.equal(s.cycleR, "ancAmb"); assert.equal(s.sidetone, true); assert.equal(s.doubleTapVolume, true); assert.equal(s.mainSide, "L");
+
+  s = dec("galaxybuds2pro");
+  assert.equal(s.revision, 13); assert.equal(s.batteryCase, 88); assert.equal(s.wearL, "case");
+  assert.equal(s.detectConv, true); assert.equal(s.ancOneBud, true); assert.equal(s.ambientCustom, true);
+  assert.equal(s.ambientL, 3); assert.equal(s.ambientR, 2); assert.equal(s.ambientTone, 3);
+  assert.equal(s.extraLoud, true); assert.equal(s.extraClearCall, true); assert.equal(s.sidetone, true);
+  assert.equal(s.cycleL, "ambOff"); assert.equal(s.cycleR, "ancOff"); assert.equal(s.eqPreset, 0);
+
+  s = dec("galaxybudsfe");
+  assert.equal(s.batteryL, 58); assert.equal(s.batteryR, 89); assert.equal(s.touchL, "volume"); assert.equal(s.ancOneBud, true);
+  assert.equal(s.ambientTone, 3); assert.equal(s.eqOn, false);
+
+  // Buds3 Pro: GalaxyBudsClient only has a synthetic 57-byte unit-test payload, no real capture.
+  const p3 = new Array(57).fill(0);
+  Object.assign(p3, { 0: 2, 2: 100, 3: 100, 4: 1, 6: 0x11, 7: 80, 26: 1, 41: 1, 43: 1, 44: 1, 45: 1, 46: 1, 47: 7, 48: 3, 49: 1, 50: 5, 51: 6, 52: 1, 53: 1, 54: 1, 55: 2, 56: 3 });
+  s = SM.decode(SM.specOf("galaxybuds3pro"), SM.MSG.EXTENDED_STATUS_UPDATED, p3).patch;
+  assert.equal(s.batteryL, 100); assert.equal(s.batteryCase, 80); assert.equal(s.wearL, "wearing"); assert.equal(s.detectConv, true);
+  assert.throws(() => SM.decode(SM.specOf("galaxybuds3pro"), SM.MSG.EXTENDED_STATUS_UPDATED, [1, 2, 3]));
+  ok("Samsung status decode: Buds, Buds+, Live, Pro, Buds2, Buds2 Pro, FE captures + Buds3 Pro layout");
+}
+
+// 12. The simulator's status encoder is the inverse of the decoder, for every model.
+{
+  for (const id of Object.keys(SM.SPECS).filter((k) => k !== "samsung-generic")) {
+    const spec = SM.specOf(id);
+    const st = SMD.initialState(spec);
+    st.touchLock = false; st.balance = 20; st.seamless = false;
+    const back = SM.decodeExtended(spec, SMD.encodeExtended(spec, st));
+    for (const [k, v] of Object.entries(back)) {
+      if (k in st && !(k === "batteryCase" && v == null)) assert.deepEqual(v, st[k], `${id}.${k}`);
+    }
+  }
+  ok("Samsung status encode/decode round trip (all nine models)");
+}
+
+// 13. Settings never include firmware, reset, reboot, power off or find-my-earbuds.
+{
+  const t = createSamsungDemoTransport("galaxybuds2pro");
+  const s = new SamsungSession(t, "galaxybuds2pro");
+  const sent = [];
+  s.on("frame", (f) => f.dir === "tx" && sent.push(f.bytes[3]));
+  for (const id of [80, 82, 83, 160, 161, 166, 176, 180, 190]) s.sendRaw(id, []);
+  await sleep(600);
+  assert.deepEqual(sent.filter((id) => id !== SM.MSG.MANAGER_INFO), [], "blocked message ids are not written");
+  s.close(); t.close();
+  const used = new globalThis.Set();
+  const specs = Object.values(SM.SPECS);
+  for (const spec of specs) {
+    const st = { ...SM_DEFAULT, revision: 99 };
+    for (const r of [SM.Set.noise(spec, "anc"), SM.Set.noise(spec, "ambient"), SM.Set.eq(spec, true, 1), SM.Set.touch(spec, st), SM.Set.touchAction(spec, "voice", "voice"),
+      SM.Set.cycle(spec, "ancOff", "ancAmb", true), SM.Set.ambientCustom(st), ...SM.Set.customEq([0, 0, 0, 0, 0, 0, 0, 0, 0])]) used.add(r.id);
+  }
+  for (const id of used) assert.ok(!(id === 80 || id === 82 || id === 83 || (id >= 160 && id <= 166) || (id >= 176 && id <= 190)), `command ${id} is safe`);
+  ok("Samsung: firmware / reset / reboot / find-my-earbuds ids are refused");
+}
+
+// 14. Full session against the simulator, every setting round-tripped, for every model.
+{
+  const settle = async (s) => { while (s.queue.length || s.timer) await sleep(40); await sleep(260); };
+  async function exercise(id) {
+    const spec = SM.specOf(id);
+    const t = createSamsungDemoTransport(id);
+    const s = new SamsungSession(t, id);
+    const logs = [];
+    s.on("log", (l) => logs.push(l));
+    s.start();
+    for (let i = 0; i < 100 && !s.state.ready; i++) await sleep(30);
+    assert.equal(s.state.ready, true, `${id} ready`);
+    assert.ok(s.state.batteryL > 0 && s.state.batteryR > 0, `${id} reports batteries`);
+    const has = (f) => SM.supports(spec, f, s.state.revision);
+    const done = [];
+    const check = async (label, reqs, expected) => {
+      s.send(reqs);
+      await settle(s);
+      for (const [k, v] of Object.entries(expected)) assert.deepEqual(s.state[k], v, `${id}: ${label} -> ${k}`);
+      done.push(label);
+    };
+
+    // noise control: every mode the model has
+    const modes = MODELS[id].noise.map((n) => n.value);
+    for (const m of modes) await check(`noise ${m}`, SM.Set.noise(spec, m), { noise: m });
+    if (has("ambientVolume")) await check("ambient level", SM.Set.ambientVolume(2), { ambientVolume: 2 });
+    if (has("voiceFocus")) await check("voice focus", SM.Set.voiceFocus(true), { voiceFocus: true });
+    if (has("extraLoud")) await check("extra loud", SM.Set.extraLoud(true), { extraLoud: true });
+    if (has("ambientCustom")) await check("custom ambient", SM.Set.ambientCustom({ ...s.state, ambientCustom: true, ambientL: 2, ambientR: 1, ambientTone: 4 }), { ambientCustom: true, ambientL: 2, ambientR: 1, ambientTone: 4 });
+    if (has("ancLevels")) await check("anc level", SM.Set.ancLevel(false), { ancLevel: 0 });
+    if (has("ancLevels")) await check("anc level high", SM.Set.ancLevel(true), { ancLevel: 1 });
+    if (has("ancOneBud")) await check("one earbud", SM.Set.ancOneBud(!s.state.ancOneBud), { ancOneBud: !s.state.ancOneBud });
+    if (has("detectConv")) {
+      await check("voice detect", SM.Set.detectConv(true), { detectConv: true });
+      await check("voice detect time", SM.Set.detectSecs(2), { detectSecs: 2 });
+    }
+    if (has("eq")) {
+      await check("eq preset", SM.Set.eq(spec, true, 3), { eqOn: true, eqPreset: 3 });
+      await check("eq off", SM.Set.eq(spec, false, 3), { eqOn: false });
+    }
+    if (has("customEq")) await check("custom eq", SM.Set.customEq([-10, -5, 0, 3, 5, 7, 0, -2, 10]), { eqOn: true, eqPreset: SM.EQ_CUSTOM });
+    if (has("touchLock")) {
+      if (has("advTouch")) {
+        await check("gestures", SM.Set.touch(spec, { ...s.state, touchLock: false, gestureSingle: false, gestureDouble: true, gestureTriple: false, gestureHold: true, gestureDoubleCall: false, gestureHoldCall: true }),
+          { touchLock: false, gestureSingle: false, gestureDouble: true, gestureTriple: false, gestureHold: true, ...(has("advTouchCalls") ? { gestureDoubleCall: false, gestureHoldCall: true } : {}) });
+      }
+      await check("touch lock", SM.Set.touch(spec, { ...s.state, touchLock: true }), { touchLock: true });
+      await check("touch unlock", SM.Set.touch(spec, { ...s.state, touchLock: false }), { touchLock: false });
+      const [a0, a1, a2] = spec.touchActions.map((a) => a.key);
+      await check("touch and hold", SM.Set.touchAction(spec, a1, a2 || a0), { touchL: a1, touchR: a2 || a0 });
+    }
+    if (has("cycle")) {
+      const dual = has("cycleDual");
+      await check("noise cycle", SM.Set.cycle(spec, "ambOff", "ancAmb", dual), { cycleR: "ancAmb", cycleL: dual ? "ambOff" : "ancAmb" });
+    }
+    if (has("seamless")) {
+      await check("seamless off", SM.Set.seamless(false), { seamless: false });
+      await check("seamless on", SM.Set.seamless(true), { seamless: true });
+    }
+    for (const f of ["gameMode", "sidetone", "doubleTapVolume", "extraClearCall"]) {
+      if (has(f)) await check(f, SM.Set[f](true), { [f]: true });
+    }
+    if (has("stereoBalance")) await check("balance", SM.Set.balance(24), { balance: 24 });
+
+    assert.ok(!logs.some((l) => l.kind === "warn" || l.kind === "err"), `${id}: ${logs.filter((l) => l.kind === "warn" || l.kind === "err").map((l) => l.text).join("; ")}`);
+    s.close(); t.close();
+    return done.length;
+  }
+  const ids = Object.keys(SM.SPECS).filter((k) => k !== "samsung-generic");
+  const counts = await Promise.all(ids.map(exercise));
+  ok(`simulated Galaxy Buds sessions: ${ids.length} models, ${counts.reduce((a, b) => a + b, 0)} settings round-tripped`);
+
+  // An unknown Galaxy model only reads batteries and wearing state and changes nothing.
+  const t = createSamsungDemoTransport("galaxybuds2pro");
+  const s = new SamsungSession(t, "samsung-generic");
+  s.start();
+  await sleep(900);
+  assert.equal(s.state.ready, true);
+  assert.ok(s.state.batteryL > 0 && s.state.batteryCase > 0);
+  assert.equal(s.state.noise, SM_DEFAULT.noise);
+  s.close(); t.close();
+  ok("unknown Galaxy model: battery only, nothing else decoded");
+}
+
+// 15. Samsung catalogue: names, scenes, wording.
+{
+  const expect = {
+    "Galaxy Buds (1A2B)": "galaxybuds", "Galaxy Buds+ (C3D4)": "galaxybudsplus", "Galaxy Buds Live (AAAA)": "galaxybudslive", "Galaxy Buds Pro": "galaxybudspro",
+    "Galaxy Buds2 (11FF)": "galaxybuds2", "Galaxy Buds2 Pro (11FF)": "galaxybuds2pro", "Galaxy Buds FE (BEEF)": "galaxybudsfe",
+    "Galaxy Buds3 (0001)": "galaxybuds3", "Galaxy Buds3 Pro (0001)": "galaxybuds3pro",
+    "Galaxy Buds3 FE": "samsung-generic", "Galaxy Buds Core": "samsung-generic",
+  };
+  for (const [name, id] of Object.entries(expect)) assert.equal(modelForName(name), id, name);
+  const scenes = { galaxybuds: "galaxy-buds", galaxybudsplus: "galaxy-budsplus", galaxybudslive: "galaxy-buds-live", galaxybudspro: "galaxy-buds-pro", galaxybuds2: "galaxy-buds2",
+    galaxybuds2pro: "galaxy-buds2-pro", galaxybudsfe: "galaxy-buds-fe", galaxybuds3: "galaxy-buds3", galaxybuds3pro: "galaxy-buds3-pro" };
+  for (const [id, scene] of Object.entries(scenes)) {
+    const m = MODELS[id];
+    assert.equal(m.scene, scene); assert.equal(m.driver, "samsung"); assert.equal(m.status, "experimental"); assert.equal(m.preview, true);
+    assert.equal(m.kind, "earbuds"); assert.equal(m.brand, "Samsung");
+    assert.equal(m.noise.find((n) => n.value === "anc")?.label ?? "Active noise canceling", "Active noise canceling");
+  }
+  assert.equal(MODELS["samsung-generic"].scene, "galaxy-buds2");
+  assert.ok(matchScore("Galaxy Buds2 Pro") >= 2);
+  assert.deepEqual(MODELS.galaxybudslive.noise.map((n) => n.value), ["anc", "off"]);
+  assert.deepEqual(MODELS.galaxybuds.noise.map((n) => n.value), ["ambient", "off"]);
+  assert.deepEqual(MODELS.galaxybuds2pro.uuids[0], SM.UUID.modern);
+  assert.deepEqual(MODELS.galaxybuds.uuids[0], SM.UUID.legacy);
+  ok("Samsung catalogue (9 models + generic, scenes, noise wording, RFCOMM services)");
+}
+
 // Device catalogue: names map to the right model and driver.
 {
   assert.equal(modelForName("WH-1000XM6"), "xm6");
@@ -202,7 +444,7 @@ assert.equal(scHex(scEncode([0x01, 0x01], [])), "08 ee 00 00 00 01 01 0a 00 02")
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds"].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }

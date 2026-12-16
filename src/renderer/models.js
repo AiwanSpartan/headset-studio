@@ -9,6 +9,8 @@
 // here plus its session (src/protocol/...), demo device and panels (see the DRIVER_* maps in store.js,
 // transports.js and main.js).
 
+import { SPECS, UUID as SAMSUNG_UUID } from "../protocol/samsung/commands.js";
+
 export const DRIVERS = {
   sony: {
     id: "sony",
@@ -32,9 +34,29 @@ export const DRIVERS = {
       { value: "off", label: "Normal", icon: "off", hint: "No processing" },
     ],
   },
+  // Samsung Galaxy Buds. The original Buds, Buds+/Live/Pro and Buds2 or later use three different RFCOMM services,
+  // so each model below lists its own (in the order to try); this list is the fallback for an unrecognised Galaxy Buds.
+  samsung: {
+    id: "samsung",
+    label: "Samsung",
+    uuids: [SAMSUNG_UUID.modern, SAMSUNG_UUID.standard, SAMSUNG_UUID.legacy],
+    family: /Galaxy Buds/i,
+    noise: [
+      { value: "anc", label: "Active noise canceling", icon: "anc", hint: "Blocking outside sound" },
+      { value: "ambient", label: "Ambient sound", icon: "ambient", hint: "Hearing your surroundings" },
+      { value: "off", label: "Off", icon: "off", hint: "No processing" },
+    ],
+  },
 };
 
 const model = (m) => ({ ...DRIVERS[m.driver], ...m, driverLabel: DRIVERS[m.driver].label });
+
+const SAMSUNG_NOISE = DRIVERS.samsung.noise;
+// One Galaxy Buds model: its protocol spec supplies the RFCOMM services; models without ANC or ambient sound list fewer modes.
+const samsung = (id, scene, match, noise = SAMSUNG_NOISE) => model({
+  id, name: SPECS[id].name, brand: "Samsung", kind: "earbuds", driver: "samsung", scene, match, status: "experimental", preview: true,
+  uuids: SPECS[id].uuids, noise,
+});
 
 export const MODELS = {
   xm6: model({
@@ -62,12 +84,32 @@ export const MODELS = {
     id: "sony-generic-buds", name: "Sony earbuds", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm5",
     match: null, status: "experimental", generic: true,
   }),
+  // Samsung Galaxy Buds, every generation. Experimental until someone with the earbuds confirms them.
+  // The name patterns exclude the longer names so "Galaxy Buds2 Pro" never lands on Buds2, and so on. The
+  // scenes are the 3D models (src/renderer/scene); while one has no builder the app shows SCENE_FALLBACK (sceneFor in main.js).
+  galaxybuds3pro: samsung("galaxybuds3pro", "galaxy-buds3-pro", /Galaxy Buds3\s*Pro/i),
+  galaxybuds3: samsung("galaxybuds3", "galaxy-buds3", /Galaxy Buds3(?!\s*(?:Pro|FE))/i),
+  galaxybuds2pro: samsung("galaxybuds2pro", "galaxy-buds2-pro", /Galaxy Buds2\s*Pro/i),
+  galaxybuds2: samsung("galaxybuds2", "galaxy-buds2", /Galaxy Buds2(?!\s*Pro)/i),
+  galaxybudsfe: samsung("galaxybudsfe", "galaxy-buds-fe", /Galaxy Buds\s*FE/i),
+  galaxybudspro: samsung("galaxybudspro", "galaxy-buds-pro", /Galaxy Buds\s*Pro/i),
+  galaxybudslive: samsung("galaxybudslive", "galaxy-buds-live", /Galaxy Buds\s*Live/i, SAMSUNG_NOISE.filter((n) => n.value !== "ambient")),
+  galaxybudsplus: samsung("galaxybudsplus", "galaxy-budsplus", /Galaxy Buds\s*\+/i, SAMSUNG_NOISE.filter((n) => n.value !== "anc")),
+  galaxybuds: samsung("galaxybuds", "galaxy-buds", /Galaxy Buds(?!\s*[+\d]|\s+(?:Live|Pro|FE|Core))/i, SAMSUNG_NOISE.filter((n) => n.value !== "anc")),
+  // Any other Galaxy Buds (Buds3 FE, Buds Core, a renamed pair): shows the battery, changes nothing.
+  "samsung-generic": model({
+    id: "samsung-generic", name: "Samsung earbuds", brand: "Samsung", kind: "earbuds", driver: "samsung", scene: "galaxy-buds2",
+    match: null, status: "experimental", generic: true, uuids: SPECS["samsung-generic"].uuids,
+  }),
 };
 
 export const DEFAULT_MODEL = "xm6";
 export const modelInfo = (id) => MODELS[id] || MODELS[DEFAULT_MODEL];
 export const driverOf = (id) => modelInfo(id).driver;
 export const isSoundcore = (id) => driverOf(id) === "soundcore";
+export const isSamsung = (id) => driverOf(id) === "samsung";
+/** Used when a model's 3D scene has no builder yet (the stage can't show it): an existing earbud scene instead of nothing. */
+export const SCENE_FALLBACK = "sony-wfxm5";
 export const sceneOf = (id) => modelInfo(id).scene;
 /** Every 3D scene some model uses. */
 export const allScenes = () => [...new Set(Object.values(MODELS).map((m) => m.scene))];
@@ -79,6 +121,8 @@ export function modelForName(name = "") {
   const exact = Object.values(MODELS).find((m) => m.match && m.match.test(name));
   if (exact) return exact.id;
   if (DRIVERS.soundcore.family.test(name)) return "liberty";
+  if (DRIVERS.samsung.family.test(name)) return "samsung-generic";
+  if (DRIVERS.samsung.family.test(name)) return "samsung-generic";
   if (DRIVERS.sony.family.test(name)) return looksLikeEarbuds(name) ? "sony-generic-buds" : "sony-generic";
   return DEFAULT_MODEL;
 }
@@ -95,11 +139,21 @@ export const GENERIC_TO_SC = { anc: "nc", ambient: "transparency", off: "normal"
 
 /** "anc" | "ambient" | "off" (| "wind" on Sony) for any model. */
 export function noiseOf(id, s) {
+  if (isSamsung(id)) return s.noise === "adaptive" ? "anc" : s.noise || "off";
   return isSoundcore(id) ? SC_TO_GENERIC[s.ambient] || "anc" : s.noiseMode;
 }
 
+/** Is touch control on? (soundcore and Samsung have a lock; Sony has a touch panel switch.) */
+export const touchOn = (id, s) => (isSoundcore(id) || isSamsung(id) ? !s.touchLock : !!s.touchPanel);
+
 /** { pct, charging, parts } where parts lists per-bud levels for earbuds. */
 export function batteryOf(id, s) {
+  if (isSamsung(id)) {
+    const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
+    const L = pct(s.batteryL), R = pct(s.batteryR), C = pct(s.batteryCase);
+    const buds = [L, R].filter((v) => v != null);
+    return { pct: buds.length ? Math.min(...buds) : null, charging: !!(s.chargingL || s.chargingR), parts: { L, R, C } };
+  }
   if (isSoundcore(id)) {
     const lv = (v) => (v == null ? null : Math.max(0, Math.min(5, v)) * 20);
     const L = lv(s.batteryL), R = lv(s.batteryR), C = lv(s.caseBattery);
@@ -111,6 +165,21 @@ export function batteryOf(id, s) {
 
 /** State in the shape the 3D effects understand (they were written for the Sony fields). */
 export function sceneState(id, s) {
+  if (isSamsung(id)) {
+    const custom = s.eqOn && s.eqPreset === 5;
+    return {
+      ...s,
+      noiseMode: noiseOf(id, s),
+      ambientLevel: 14,
+      focusVoice: !!s.voiceFocus,
+      eqBands: custom ? [...s.customEq] : new Array(9).fill(0),
+      eqBass: null,
+      dsee: false,
+      multipoint: false,
+      touchPanel: !s.touchLock,
+      s2c: false,
+    };
+  }
   if (!isSoundcore(id)) return s;
   return {
     ...s,

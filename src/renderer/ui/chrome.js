@@ -5,6 +5,7 @@ import { bind, segmented, tilt } from "./controls.js";
 import { actions, store, setUI } from "../store.js";
 import { bridge, webSerialAvailable } from "../transports.js";
 import { modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf } from "../models.js";
+import { specOf as samsungSpec, supports as samsungSupports } from "../../protocol/samsung/commands.js";
 
 /* ------------------------------------------------------------------ toasts */
 
@@ -62,7 +63,7 @@ export function deviceCard({ openConnect }) {
     if (c.status === "connected") {
       bits.push(c.kind === "demo" ? "Simulated" : "Connected");
       if (M.driver === "sony" && s.codec) bits.push(s.codec);
-      if (M.driver === "soundcore" && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
+      if ((M.driver === "soundcore" || M.driver === "samsung") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
       if (M.driver === "soundcore" && s.ldac) bits.push("LDAC");
       if (M.status !== "verified") bits.push("Experimental");
     } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
@@ -101,6 +102,7 @@ export function noiseDock(model) {
     if (M.driver === "sony" && mode === "ambient") level.textContent = `Level ${s.ambientLevel}${s.focusVoice ? " · Voice" : ""}${s.autoAmbient ? " · Auto" : ""}`;
     else if (M.driver === "soundcore" && mode === "anc") level.textContent = ["Manual · strength " + Math.max(1, s.ncManual), "Adaptive", "Transport · " + ["plane", "train", "bus", "car"][s.transport]][s.ncMode] || "";
     else if (M.driver === "soundcore" && mode === "ambient") level.textContent = s.transparency ? "Vocal mode" : "Fully transparent";
+    else if (M.driver === "samsung" && mode === "ambient" && samsungSupports(samsungSpec(st.model), "ambientVolume")) level.textContent = `Level ${s.ambientVolume}${s.voiceFocus ? " · Voice focus" : ""}`;
     else level.textContent = mode === "wind" ? "Wind reduction" : opt ? opt.hint : "";
   });
   return h("div.dock.glass", {},
@@ -170,6 +172,16 @@ const SONY_BUDS_HOTSPOTS = {
   driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
 };
 for (const id of ["sony-wfxm5", "sony-wfxm4", "sony-linkbuds"]) HOTSPOTS_BY_SCENE[id] = SONY_BUDS_HOTSPOTS;
+// Samsung Galaxy Buds: one map for all nine scenes, pointing at the cards in ui/samsung-panels.js. Every Galaxy Buds model has
+// these four cards (the mics and ear tips both lead to the sound tab, where noise control and the equalizer live).
+const SAMSUNG_HOTSPOTS = {
+  touch: { label: "Touch pad", sub: "Taps, touch and hold", tab: "controls", card: "card-touch" },
+  mics: { label: "Microphones", sub: "Noise control & ambient sound", tab: "sound", card: "card-noise" },
+  tips: { label: "Ear tips", sub: "Sound & fit", tab: "sound", card: "card-eq" },
+  case: { label: "Charging case", sub: "Battery levels", tab: "device", card: "card-battery" },
+  driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+for (const id of ["galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro"]) HOTSPOTS_BY_SCENE[id] = SAMSUNG_HOTSPOTS;
 export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {
@@ -211,7 +223,7 @@ export function connectDialog() {
   const list = h("div.cd-list");
   const status = h("div.cd-status");
   const box = h("div.cd.glass", {},
-    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your WH-1000XM6 or Liberty 4 NC. It must already be paired in Windows Bluetooth settings.")),
+    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your Sony or soundcore headset or Samsung Galaxy Buds. It must already be paired in Windows Bluetooth settings.")),
       h("button.icon-btn", { type: "button", title: "Close", onclick: () => close() }, icon("x", 16))),
     h("div.cd-section", {}, h("div.cd-label", {}, "Paired devices", h("button.icon-btn.sm", { type: "button", title: "Refresh", onclick: () => load() }, icon("refresh", 14))), list, status),
     h("div.cd-section.alt", {},

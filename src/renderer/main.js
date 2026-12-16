@@ -7,8 +7,10 @@ import { createGlbHeadphones, MODEL_FILE, XM4_FILE, XM4_CREDIT, XM4_FINISHES } f
 import { titleBar, deviceCard, noiseDock, viewToolbar, hotspotLayer, connectDialog, toast, toastBox, hotspotsFor } from "./ui/chrome.js";
 import { soundPanel, controlsPanel, devicePanel, GESTURES } from "./ui/panels.js";
 import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./ui/liberty-panels.js";
+import { samsungSoundPanel, samsungControlsPanel, samsungDevicePanel } from "./ui/samsung-panels.js";
+import { specOf as samsungSpec, supports as samsungSupports } from "../protocol/samsung/commands.js";
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
-import { MODELS, modelInfo, isSoundcore, sceneOf, allScenes, noiseOf, batteryOf, sceneState } from "./models.js";
+import { MODELS, modelInfo, isSoundcore, isSamsung, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, SCENE_FALLBACK } from "./models.js";
 import { bridge } from "./transports.js";
 import { homeScreen, saveThumb } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
@@ -29,6 +31,7 @@ const TABS = [
 const PANEL_BUILDERS = {
   sony: { sound: soundPanel, controls: controlsPanel, device: devicePanel },
   soundcore: { sound: libertySoundPanel, controls: libertyControlsPanel, device: libertyDevicePanel },
+  samsung: { sound: samsungSoundPanel, controls: samsungControlsPanel, device: samsungDevicePanel },
 };
 const SIDEBAR_W = 452;
 
@@ -52,7 +55,20 @@ const ctx = {
     gestureChip(k, touchEnabled(), side);
   },
 };
-const touchEnabled = () => (isSoundcore(store.model) ? !store.state.touchLock : store.state.touchPanel);
+const touchEnabled = () => touchOn(store.model, store.state);
+
+// The scene to show for a model: its own, or SCENE_FALLBACK while that scene has no builder in the stage yet
+// (the Galaxy Buds 3D models are added separately). stage.snapshot() returns null for an id it can't build.
+const sceneChecks = new Map();
+function sceneFor(model) {
+  const id = sceneOf(model);
+  if (!sceneChecks.has(id)) {
+    let ok = false;
+    try { ok = !!stage.snapshot(id, { width: 16, height: 16 }); } catch {}
+    sceneChecks.set(id, ok);
+  }
+  return sceneChecks.get(id) ? id : SCENE_FALLBACK;
+}
 
 stage = createStage(stageEl, {
   model: sceneOf(store.model),
@@ -146,11 +162,11 @@ const home = homeScreen({
   onAdd: () => { home.hide(); connect.open(); },
   onDemo: (model) => { home.hide(); connectTo({ kind: "demo", model, name: `${modelInfo(model).name} (demo)` }); },
   onPreview: () => home.hide(),
-  onShowcase: (model) => stage.setModel(sceneOf(model)),
+  onShowcase: (model) => stage.setModel(sceneFor(model)),
   onVisible: (open) => {
     atHome = open;
     stage.setShowcase(open);
-    if (!open) stage.setModel(sceneOf(store.model)); // back to the headset the studio is set up for
+    if (!open) stage.setModel(sceneFor(store.model)); // back to the headset the studio is set up for
   },
 });
 const gesture = h("div.gesture-chip");
@@ -179,7 +195,7 @@ function buildForModel() {
   });
   hotspots = hotspotLayer(stage, selectHotspot, model);
   hotspotSlot.appendChild(hotspots);
-  stage.setModel(sceneOf(model));
+  stage.setModel(sceneFor(model));
   document.body.dataset.model = model;
   document.body.dataset.driver = modelInfo(model).driver;
   document.body.dataset.scene = sceneOf(model);
@@ -266,9 +282,19 @@ function gestureChip(kind, enabled, side = 1) {
     const act = BUTTON_ACTIONS.find((a) => a.code === store.state.buttons[slot]);
     g = { icon: TAP_GLYPH[kind], label: `${side ? "Right" : "Left"} · ${GESTURE_LABEL[kind]}`, action: act ? act.label : "Nothing" };
   }
+  let offText = isSoundcore(store.model) ? "Touch lock is on" : "Touch panel is turned off";
+  if (isSamsung(store.model)) {
+    // Samsung's fixed gestures (tap = play/pause, double = next, triple = previous) and the configurable touch-and-hold.
+    const st = store.state, spec = samsungSpec(store.model);
+    const held = spec.touchActions.find((a) => a.key === (side ? st.touchR : st.touchL));
+    const fixed = { single: ["Play / pause", "gestureSingle"], double: ["Next track", "gestureDouble"], triple: ["Previous track", "gestureTriple"], long: [held ? held.label : "Not set", "gestureHold"] }[kind];
+    if (!fixed) return;
+    g = { icon: TAP_GLYPH[kind], label: `${side ? "Right" : "Left"} · ${{ single: "Single tap", double: "Double tap", triple: "Triple tap", long: "Touch and hold" }[kind]}`, action: fixed[0] };
+    if (samsungSupports(spec, "advTouch") && st[fixed[1]] === false) { enabled = false; offText = "This gesture is turned off"; } else offText = "Touch lock is on";
+  }
   if (!g) return;
   gesture.innerHTML = "";
-  gesture.append(h("span.gc-glyph", {}, g.icon), h("div", {}, h("b", {}, g.label), h("small", {}, enabled ? g.action : isSoundcore(store.model) ? "Touch lock is on" : "Touch panel is turned off")));
+  gesture.append(h("span.gc-glyph", {}, g.icon), h("div", {}, h("b", {}, g.label), h("small", {}, enabled ? g.action : offText)));
   gesture.classList.toggle("off", !enabled);
   gesture.classList.add("show");
   clearTimeout(chipTimer);
@@ -302,9 +328,9 @@ subscribe((st, keys, source) => {
   const c = st.conn;
   const bat = batteryOf(st.model, s);
   stage.setLive(c.status === "connected");
-  stage.hp.setMicGlow(isSoundcore(st.model) ? s.ambient === "transparency" : s.s2c || (s.noiseMode === "ambient" && s.focusVoice));
+  stage.hp.setMicGlow(isSamsung(st.model) ? s.noise === "ambient" : isSoundcore(st.model) ? s.ambient === "transparency" : s.s2c || (s.noiseMode === "ambient" && s.focusVoice));
   if (c.status === "connecting") stage.hp.setLed("pairing", "#3a8cff");
-  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) ? "#f4f6ff" : "#3a8cff");
+  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) || isSamsung(st.model) ? "#f4f6ff" : "#3a8cff");
   else stage.hp.setLed("off");
 
   if (c.status === "connected" && c.deviceId) rememberLive(c.deviceId, st.model, s);
