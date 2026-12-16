@@ -26,8 +26,8 @@ export const XM4_CREDIT = {
   url: "https://sketchfab.com/3d-models/sony-wh-1000xm4-black-and-brown-18e9aa472d884f95897a3e70ee38026b",
   license: "CC Attribution 4.0",
 };
-/** The XM4 keeps its own black plastic and brown leather whatever finish the studio is set to. */
-export const XM4_FINISHES = { original: { label: "Black & Brown" } };
+/** The XM4 is all black, like the XM5 and XM6: the source model's brown leather is darkened, keeping its grain. */
+export const XM4_FINISHES = { black: { label: "Black", leather: 0x161618 } };
 
 /** Colours per finish. null = keep the model's own texture colour. */
 export const FINISHES = {

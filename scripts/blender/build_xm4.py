@@ -1,7 +1,7 @@
 # Convert "Sony WH-1000XM4 - Black and brown" (La_Grekula, CC BY 4.0) from FBX to a GLB the app can rig:
 # split per side, swivel the cups from flat-folded to wearing position, name the parts for the loader,
 # build PBR materials from the supplied textures (downscaled), export, and render a preview.
-import bpy, bmesh, sys, os, math, mathutils
+import bpy, os, bmesh, sys, math, mathutils
 argv = sys.argv[sys.argv.index("--") + 1:]
 SRC, TEXDIR, OUT, PREVIEW = argv
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -87,11 +87,11 @@ for side in ("L", "R"):
 # offset from the outer edge so the band keeps its section, thickness and UVs. Hinges, cups and the foot of each
 # slider do not move: the remap fades in from the top of the hinge block.
 HB_PARTS = ("Slider_", "SliderLogo_", "Headband_")
-HB_Z_START = 2.45     # height where the bend starts: the top of the hinge block (below it nothing moves)
-HB_RISE = 0.35        # how much taller the arch gets (the real band is a taller horseshoe than this model's half circle)
-HB_BULGE = 1.0        # widest point of the arch relative to its width at HB_Z_START
-HB_POWER = 2.0        # superellipse exponent: 2 is a true ellipse, more is boxier (flatter top), less is pointier
-HB_BLEND_DEG = 24.0   # the ray angle (about the old circle's centre) by which the new shape is fully applied
+HB_Z_START = float(os.environ.get("HB_Z_START", 2.45))     # height where the bend starts: the top of the hinge block (below it nothing moves)
+HB_RISE = float(os.environ.get("HB_RISE", -0.2))        # apex height change: slightly lower gives one round arc from hinge to hinge, like the XM5 and XM6
+HB_BULGE = float(os.environ.get("HB_BULGE", 1.0))        # widest point of the arch relative to its width at HB_Z_START
+HB_POWER = float(os.environ.get("HB_POWER", 2.0))        # superellipse exponent: 2 is a true ellipse, more is boxier (flatter top), less is pointier
+HB_BLEND_DEG = float(os.environ.get("HB_BLEND_DEG", -5.0))   # ray angle (about the old circle centre) by which the arc is fully applied: just above the hinge, so no straight legs remain
 HB_CENTRE_Z = 2.8     # centre of the old circle; the polar frame for the remap
 
 def bend_headband_points(P, z_start=HB_Z_START, rise=HB_RISE, bulge=HB_BULGE, power=HB_POWER, blend_deg=HB_BLEND_DEG, zc=HB_CENTRE_Z):

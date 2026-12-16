@@ -9,7 +9,7 @@ import { bridge } from "../transports.js";
 const THUMB_KEY = (scene) => `studio.thumb.${scene}`;
 const THUMB_REV_KEY = "studio.thumb.rev";
 // Bump when a scene's visible geometry or its thumbnail presentation changes.
-export const THUMB_REV = 2;
+export const THUMB_REV = 3;
 const SEL_KEY = "studio.homeSel";
 /** Save a rendered picture of a 3D scene ("overear", "earbuds", ...) for the carousel. */
 export function saveThumb(scene, url) { try { if (url) localStorage.setItem(THUMB_KEY(scene), url); } catch {} }
