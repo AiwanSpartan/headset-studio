@@ -17,13 +17,16 @@ working out a new model's commands.
 
 ## How devices are organised
 
+The full step-by-step procedure, including the checks that caught past mistakes, is in
+[docs/ADDING-DEVICES.md](docs/ADDING-DEVICES.md).
+
 `src/renderer/models.js` is the catalogue.
 
 - A **driver** is a protocol family (`sony`, `soundcore`): service UUIDs, the Bluetooth-name pattern of the
   family, and the noise modes it offers. Its code lives in `src/protocol/<family>/` (framing, commands,
   session, simulated device) and its settings panels in `src/renderer/ui/`.
-- A **model** is a product: its name, a name pattern, the driver it uses, the 3D scene (`overear` or
-  `earbuds`) and a status (`verified` once tested on real hardware, otherwise `experimental`).
+- A **model** is a product: its name, a name pattern, the driver it uses, the 3D scene (a key of
+  `builders` in `src/renderer/scene/stage.js`) and a status (`verified` once tested on real hardware, otherwise `experimental`).
 
 ### Adding a headset that uses an existing protocol
 
