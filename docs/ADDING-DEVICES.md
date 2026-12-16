@@ -167,6 +167,11 @@ to "follow a curved shape like the xm5 and the xm6".
 - Build or reshape the band along a single smooth curve (a spline or arc). Keep its thickness and width
   even along the curve, except where the real band tapers or the padding sits.
 - The sliders and arms continue that same curve down to the cups, with no kink where they meet.
+- **The arc curves inward into the cups.** The band is widest a little above the hinges and narrows again
+  below that, so the cups tuck in towards the head (a horseshoe, not a ∩ with vertical legs). A first XM4
+  fix had a round top but straight-down legs, and the owner pointed out it still wasn't "curving inwards
+  like the xm6". In `scripts/blender/build_xm4.py` this is `HB_BULGE` (1.06, about 26° of inward tilt).
+  The hinge and cup assembly swings in by the arc's angle at its foot, so the curve flows into the cups.
 - Check it from the front view and in the devices-section render. A row of straight segments shows up as
   visible corners there.
 - If a source model has a faceted band, smooth or rebuild it (in Blender, a curve-deformed band with
@@ -342,7 +347,8 @@ Code
 3D model
 [ ] Pinterest references gathered (all angles, close-ups)
 [ ] Licensed model with CREDITS.md, or built from the references at the highest detail
-[ ] Over-ear: headband is one smooth arc like the XM5/XM6 (no corners or flat segments)
+[ ] Over-ear: headband is one smooth arc like the XM5/XM6 (no corners or flat segments), curving inward so the cups tuck in
+[ ] New scene id added to STAGE_SCENES, the stage builders, the mesh-worker JOBS and the site DEVICES list
 [ ] Reviewed from 6 angles, exploded view, noise effects, home showroom
 [ ] Noise bubble and other effects fit the model
 [ ] Home tile shows its render
