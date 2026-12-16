@@ -4,6 +4,10 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 
+// Laptops with two GPUs otherwise render on the low-power integrated chip; ask for the
+// discrete one (e.g. NVIDIA) so the 3D scenes stay smooth.
+app.commandLine.appendSwitch("force_high_performance_gpu");
+
 const SONY_UUIDS = ["956c7b26-d49a-4ba8-b03f-b17d393cb6e2", "96cc203e-5068-46ad-b32d-e316f5e069ba"];
 
 let win = null;
