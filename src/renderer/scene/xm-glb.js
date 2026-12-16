@@ -94,10 +94,31 @@ const classify = (name) => {
   return "other";
 };
 
+// One Draco decoder (its workers and wasm) serves every compressed model on the page.
+let draco = null;
+const dracoLoader = (path) => draco || (draco = new DRACOLoader().setDecoderPath(path));
+
+// Hit-testing trees for the pickable parts are built a little at a time while the page is idle: until a mesh's
+// tree exists, picking it falls back to plain (slower) ray tests, which is fine for a moment.
+const bvhQueue = [];
+let bvhBusy = false;
+function buildBvhLater(geometry) {
+  bvhQueue.push(geometry);
+  if (bvhBusy) return;
+  bvhBusy = true;
+  const idle = typeof requestIdleCallback === "function" ? (fn) => requestIdleCallback(fn, { timeout: 2000 }) : (fn) => setTimeout(fn, 30);
+  const step = () => {
+    const g = bvhQueue.shift();
+    if (g && !g.boundsTree) g.computeBoundsTree();
+    if (bvhQueue.length) idle(step); else bvhBusy = false;
+  };
+  idle(step);
+}
+
 export async function createGlbHeadphones(buffer, { finish = "black", credit = MODEL_CREDIT, finishes = FINISHES, dracoPath = null } = {}) {
   const loader = new GLTFLoader();
   // Compressed web copies of the models (the website) need the Draco decoder.
-  if (dracoPath) loader.setDRACOLoader(new DRACOLoader().setDecoderPath(dracoPath));
+  if (dracoPath) loader.setDRACOLoader(dracoLoader(dracoPath));
   const gltf = await loader.parseAsync(buffer, "");
   const src = gltf.scene;
   src.updateMatrixWorld(true);
@@ -215,6 +236,9 @@ export async function createGlbHeadphones(buffer, { finish = "black", credit = M
   const ledMats = [];
   const micMats = [];
   const pickables = [];
+  // The right cup's shell is ray-tested right away (to fit the touch panel to it); the rest can wait.
+  const eager = new Set();
+  for (const o of sides.R.outer.length ? sides.R.outer : sides.R.own) o.traverse((m) => m.isMesh && eager.add(m));
   const matCache = new Map();
   const partOf = (o, side) => {
     const k = classify(o.name);
@@ -247,7 +271,7 @@ export async function createGlbHeadphones(buffer, { finish = "black", credit = M
       }
       m.material = mat;
       m.userData.part = part;
-      m.geometry.computeBoundsTree();
+      if (eager.has(m)) m.geometry.computeBoundsTree(); else buildBvhLater(m.geometry);
       m.raycast = acceleratedRaycast;
       if (part) pickables.push(m);
     });

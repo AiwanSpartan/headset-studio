@@ -90,7 +90,10 @@
         <p class="sub">Drag to turn. Click a part to see what you can control. Tap or swipe the touch panel. Pick your headset.</p>
       </div>
       <div id="viewer" class="viewer reveal">
-        <div class="viewer-tabs" role="tablist" aria-label="Headset"></div>
+        <div class="viewer-picker">
+          <div class="viewer-brands" role="tablist" aria-label="Brand"></div>
+          <div class="viewer-tabs" role="tablist" aria-label="Device"></div>
+        </div>
         <div class="viewer-canvas"></div>
         <div class="viewer-chip" aria-live="polite"></div>
         <div class="viewer-info" aria-live="polite"></div>
@@ -101,7 +104,7 @@
             <button type="button" data-noise="off">Off</button>
           </div>
           <div class="seg">
-            <button type="button" data-explode>Exploded view</button>
+            <button type="button" data-explode aria-pressed="false">Exploded view</button>
             <button type="button" data-reset>Reset view</button>
           </div>
         </div>
