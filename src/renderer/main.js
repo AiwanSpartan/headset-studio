@@ -78,7 +78,12 @@ stage = createStage(stageEl, {
 });
 // SDF earbud geometry is expensive to create.  Keep that work in the worker and only instantiate
 // a scene on this thread after its transferred geometries have landed in the cache.
-const meshes = createMeshWorker(allScenes(), new URL("../dist/mesh-worker.js", document.baseURI), { thumbnails: true });
+// Workers draw only the home-screen pictures that aren't saved yet.
+const missingThumbs = new Set(thumbsToRender(allScenes()));
+const meshes = createMeshWorker(allScenes(), new URL("../dist/mesh-worker.js", document.baseURI), {
+  thumbnails: (scene) => missingThumbs.has(scene),
+  cache: typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : null, // meshes kept between launches of this build
+});
 let requestedScene = stage.has(sceneOf(store.model)) ? sceneOf(store.model) : SCENE_FALLBACK;
 function showScene(model) {
   const id = sceneFor(model);
@@ -109,82 +114,98 @@ function idle() {
     else setTimeout(resolve, 0);
   });
 }
-let thumbsStarted = false;
+function bitmapToWebp(bitmap) {
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width; canvas.height = bitmap.height;
+  canvas.getContext("2d").drawImage(bitmap, 0, 0);
+  bitmap.close?.();
+  return canvas.toDataURL("image/webp", 0.9);
+}
+// The detailed glTF headsets can't go to the worker: their pictures are drawn on this thread.
+const MAIN_THREAD_THUMBS = ["overear", "overear-xm4"];
+async function drawThumb(id) {
+  try {
+    const bitmap = MAIN_THREAD_THUMBS.includes(id) ? null : await meshes.thumbnail(id);
+    saveThumb(id, bitmap ? bitmapToWebp(bitmap) : stage.snapshot(id, MAIN_THREAD_THUMBS.includes(id) ? undefined : { width: 280, height: 200 }));
+  } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
+}
+// Redraw pictures later (a new finish): wait for an idle slice so the UI never stutters.
 async function refreshThumbs(ids = allScenes()) {
-  // Thumbnail rendering is deliberately post-splash and serial: workers make the meshes, then
-  // the UI only pays for a small off-screen WebGL render in an idle slice.
   for (const id of ids) {
     await meshes.get(id);
     await idle();
-    try {
-      const bitmap = await meshes.thumbnail(id);
-      if (bitmap) {
-        const canvas = document.createElement("canvas");
-        canvas.width = bitmap.width; canvas.height = bitmap.height;
-        canvas.getContext("2d").drawImage(bitmap, 0, 0);
-        saveThumb(id, canvas.toDataURL("image/webp", 0.9));
-        bitmap.close?.();
-      } else saveThumb(id, stage.snapshot(id, { width: 280, height: 200 })); // worker fallback
-      home.refresh();
-    } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
+    await drawThumb(id);
+    home.refresh();
   }
 }
-// Pictures still to draw this launch (none on most launches: they're kept between runs).
-const pendingThumbs = thumbsToRender(allScenes());
-// The detailed glTF headsets can't go to the worker, and their first picture compiles every material
-// (over a second). Draw those behind the splash, so the app never freezes right after it appears.
-const MAIN_THREAD_THUMBS = ["overear", "overear-xm4"];
-function drawMainThreadThumbs() {
-  for (const id of MAIN_THREAD_THUMBS) {
-    if (!pendingThumbs.includes(id)) continue;
-    try { saveThumb(id, stage.snapshot(id)); } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
-  }
-}
-function startThumbs() {
-  if (thumbsStarted) return;
-  thumbsStarted = true;
-  refreshThumbs(pendingThumbs.filter((id) => !MAIN_THREAD_THUMBS.includes(id)));
-}
-// Loading screen (markup lives in index.html so it shows before this script runs).
+
+// Loading screen (markup in index.html, animation in splash.js, so it is alive before this script runs).
+// Everything is prepared behind it: the detailed glTF headsets, every earbud mesh (built by the worker
+// pool), each model's shaders and GPU uploads, and any device pictures still missing.
 const splash = document.getElementById("splash");
+const splashUI = window.splashUI || { progress() {}, devices() {}, item() {}, onSkip() {}, done() {}, stop() {} };
 const splashStart = performance.now();
-function splashStatus(text, pct) {
-  if (!splash) return;
-  splash.querySelector(".sp-status").textContent = text;
-  if (pct != null) splash.style.setProperty("--sp-progress", pct + "%");
-}
+function splashStatus(text, pct) { splashUI.progress(pct, text); }
 let splashGone = false;
 function hideSplash() {
   if (!splash || splashGone) return;
   splashGone = true;
+  splashUI.done();
   splashStatus("Ready", 100);
-  const wait = Math.max(0, 900 - (performance.now() - splashStart));
-  setTimeout(() => { splash.classList.add("out"); setTimeout(() => { splash.remove(); startThumbs(); }, 700); }, wait);
+  const wait = Math.max(0, 1100 - (performance.now() - splashStart));
+  setTimeout(() => { splash.classList.add("out"); setTimeout(() => { splashUI.stop(); splash.remove(); }, 750); }, wait);
 }
-setTimeout(hideSplash, 8000); // never keep the app hidden behind the splash
+splashUI.onSkip(hideSplash);
+setTimeout(hideSplash, 45000); // never keep the app hidden behind the splash
 
-if (window.native && window.native.readAsset) {
-  splashStatus("Loading 3D headset…", 35);
-  window.native.readAsset(MODEL_FILE)
-    .then((bytes) => { splashStatus("Preparing materials…", 70); return createGlbHeadphones(assetBuffer(bytes), { finish: store.ui.finish }); })
-    .then((api) => { glbHeadset = api; stage.upgradeModel("overear", api); glbCredits.overear = creditOf(api); showCredit(); })
-    .catch((e) => log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message))
-    .finally(() => {
-      splashStatus("Preparing detailed models…", 90);
-      // Parsing the optional XM4 glTF can still take a frame or two. Keep it behind the
-      // startup curtain; the thumbnail queue starts only after this curtain is gone.
-      loadXm4().finally(() => { drawMainThreadThumbs(); home.refresh(); requestAnimationFrame(() => requestAnimationFrame(hideSplash)); });
-    });
-  // The WH-1000XM4 has its own model; it loads after the app is showing.
-  function loadXm4() {
-    return window.native.readAsset(XM4_FILE)
-      .then((bytes) => createGlbHeadphones(assetBuffer(bytes), { credit: XM4_CREDIT, finishes: XM4_FINISHES }))
-      .then((api) => { stage.upgradeModel("overear-xm4", api); glbCredits["overear-xm4"] = creditOf(api); showCredit(); if (thumbsStarted) refreshThumbs(["overear-xm4"]); })
-      .catch((e) => log("warn", "WH-1000XM4 model not loaded, using the built-in one: " + e.message));
-  }
-} else {
-  requestAnimationFrame(hideSplash);
+const GLB_SCENES = ["overear", "overear-xm4"];
+const preloadScenes = [...new Set(allScenes())].filter((id) => stage.has(id));
+function sceneLabel(id) {
+  const all = Object.values(MODELS).filter((m) => m.scene === id);
+  return (all.find((m) => !/generic/.test(m.id)) || all[0] || { name: id }).name;
 }
+splashUI.devices(preloadScenes.map((id) => ({ id, label: sceneLabel(id) })));
+meshes.onReady((id) => splashUI.item(id, "built"));
+
+const loadGlbs = !(window.native && window.native.readAsset) ? Promise.resolve() : (async () => {
+  splashStatus("Loading the detailed headsets…");
+  try {
+    const bytes = await window.native.readAsset(MODEL_FILE);
+    const api = await createGlbHeadphones(assetBuffer(bytes), { finish: store.ui.finish });
+    glbHeadset = api; stage.upgradeModel("overear", api); glbCredits.overear = creditOf(api); showCredit();
+  } catch (e) { log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message); }
+  splashUI.item("overear", "built");
+  try {
+    const bytes = await window.native.readAsset(XM4_FILE);
+    const api = await createGlbHeadphones(assetBuffer(bytes), { credit: XM4_CREDIT, finishes: XM4_FINISHES });
+    stage.upgradeModel("overear-xm4", api); glbCredits["overear-xm4"] = creditOf(api); showCredit();
+  } catch (e) { log("warn", "WH-1000XM4 model not loaded, using the built-in one: " + e.message); }
+  splashUI.item("overear-xm4", "built");
+})();
+
+(async function preloadEverything() {
+  const pending = missingThumbs;
+  // Steps: one per model, one per missing picture, plus the two glTF files.
+  const total = preloadScenes.length + [...pending].filter((id) => preloadScenes.includes(id)).length + 2;
+  let doneSteps = 0;
+  const step = (text) => { doneSteps++; splashStatus(text, 4 + (doneSteps / total) * 94); };
+  loadGlbs.then(() => { doneSteps += 2; splashStatus(null, 4 + (doneSteps / total) * 94); });
+  // The model on screen first, then the earbuds as the workers finish them, the glTF headsets last.
+  const first = sceneFor(store.model);
+  const order = [first, ...preloadScenes.filter((id) => id !== first && !GLB_SCENES.includes(id)), ...GLB_SCENES.filter((id) => id !== first && preloadScenes.includes(id))];
+  for (const id of order) {
+    try {
+      splashStatus(`Preparing ${sceneLabel(id)}…`);
+      if (GLB_SCENES.includes(id)) await loadGlbs; else await meshes.get(id);
+      await stage.warm(id);
+      step(`${sceneLabel(id)} ready`);
+      if (pending.has(id)) { await drawThumb(id); step(`Drew the ${sceneLabel(id)} picture`); }
+      splashUI.item(id, "ready");
+    } catch (e) { log("warn", `Couldn't prepare ${id}: ${e.message}`); }
+  }
+  home.refresh();
+  requestAnimationFrame(() => requestAnimationFrame(hideSplash));
+})();
 
 const tabBar = h("nav.tabs");
 const tabInk = h("span.tab-ink");

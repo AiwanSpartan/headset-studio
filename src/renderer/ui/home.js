@@ -9,7 +9,7 @@ import { bridge } from "../transports.js";
 const THUMB_KEY = (scene) => `studio.thumb.${scene}`;
 const THUMB_REV_KEY = "studio.thumb.rev";
 // Bump when a scene's visible geometry or its thumbnail presentation changes.
-export const THUMB_REV = 3;
+export const THUMB_REV = 4;
 const SEL_KEY = "studio.homeSel";
 /** Save a rendered picture of a 3D scene ("overear", "earbuds", ...) for the carousel. */
 export function saveThumb(scene, url) { try { if (url) localStorage.setItem(THUMB_KEY(scene), url); } catch {} }
@@ -54,6 +54,47 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
   const prev = h("button.hm-arrow", { type: "button", title: "Previous (←)", onclick: () => step(-1) }, icon("chevL", 18));
   const next = h("button.hm-arrow", { type: "button", title: "Next (→)", onclick: () => step(1) }, icon("chevR", 18));
   const rail = h("div.hm-rail");
+  // The rail scrolls with the mouse: the wheel (either direction) glides it sideways, and it can be dragged.
+  let glideTo = null, glideRaf = 0;
+  const glide = () => {
+    const max = rail.scrollWidth - rail.clientWidth;
+    glideTo = Math.max(0, Math.min(max, glideTo));
+    const d = glideTo - rail.scrollLeft;
+    if (Math.abs(d) < 0.5) { rail.scrollLeft = glideTo; glideTo = null; glideRaf = 0; return; }
+    rail.scrollLeft += d * 0.2;
+    glideRaf = requestAnimationFrame(glide);
+  };
+  rail.addEventListener("wheel", (e) => {
+    if (rail.scrollWidth <= rail.clientWidth) return;
+    const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? rail.clientWidth : 1);
+    if (!delta) return;
+    e.preventDefault();
+    glideTo = (glideTo ?? rail.scrollLeft) + delta * 1.2;
+    if (!glideRaf) glideRaf = requestAnimationFrame(glide);
+  }, { passive: false });
+  let drag = null;
+  rail.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    drag = { x: e.clientX, left: rail.scrollLeft, moved: false, id: e.pointerId };
+  });
+  rail.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    if (!drag.moved) { drag.moved = true; rail.setPointerCapture(e.pointerId); rail.classList.add("dragging"); cancelAnimationFrame(glideRaf); glideRaf = 0; glideTo = null; }
+    rail.scrollLeft = drag.left - dx;
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) {
+      rail.classList.remove("dragging");
+      setTimeout(() => { drag = null; }, 0); // the click that follows still sees the drag
+    } else drag = null;
+  };
+  // Swallow the click that ends a drag so it doesn't select a tile.
+  rail.addEventListener("click", (ev) => { if (drag?.moved) { ev.stopPropagation(); ev.preventDefault(); } }, { capture: true });
+  rail.addEventListener("pointerup", endDrag);
+  rail.addEventListener("pointercancel", endDrag);
   const el = h("section.home", {},
     wm,
     info,

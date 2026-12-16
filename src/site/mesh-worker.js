@@ -82,14 +82,49 @@ function thumbnail(api) {
 
 self.postMessage({ jobs: Object.keys(JOBS) });
 
-self.onmessage = ({ data }) => {
-  const { scene, thumbnail: wantThumbnail } = typeof data === "string" ? { scene: data, thumbnail: false } : data;
+// Built meshes are kept in IndexedDB between launches, keyed by the app build, so later launches skip the
+// expensive signed-distance meshing. Entries from other builds are dropped.
+const DB_NAME = "headset-meshes", STORE = "scenes";
+let dbPromise = null, pruned = false;
+function db() {
+  return (dbPromise ||= new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  }));
+}
+const request = (req) => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+async function readCached(build, scene) {
+  const d = await db();
+  if (!pruned) {
+    pruned = true;
+    const tx = d.transaction(STORE, "readwrite"), st = tx.objectStore(STORE);
+    for (const key of await request(st.getAllKeys())) if (!String(key).startsWith(build + "|")) st.delete(key);
+  }
+  return request(d.transaction(STORE).objectStore(STORE).get(`${build}|${scene}`));
+}
+async function writeCached(build, scene, data) {
+  const d = await db();
+  const tx = d.transaction(STORE, "readwrite");
+  tx.objectStore(STORE).put(data, `${build}|${scene}`); // cloned now, before the buffers are transferred
+  return tx;
+}
+const buffersOf = (data) => Object.values(data).flatMap((g) => [...Object.values(g.attrs).map((a) => a.array.buffer), ...(g.index ? [g.index.buffer] : [])]);
+
+self.onmessage = async ({ data }) => {
+  const { scene, thumbnail: wantThumbnail, cache } = typeof data === "string" ? { scene: data, thumbnail: false } : data;
   try {
+    if (cache && !wantThumbnail && "indexedDB" in self) {
+      const hit = await readCached(cache, scene).catch(() => null);
+      if (hit && Object.keys(hit).length) { self.postMessage({ scene, data: hit, image: null }, buffersOf(hit)); return; }
+    }
     const before = new Set(cachedKeys());
     const api = JOBS[scene]();
     let image = null;
     if (wantThumbnail) try { image = thumbnail(api); } catch (e) { console.warn("thumbnail worker:", e); }
     const { data, transfer } = exportGeometry(cachedKeys().filter((k) => !before.has(k)));
+    if (cache && "indexedDB" in self) await writeCached(cache, scene, data).catch((e) => console.warn("mesh cache:", e));
     if (image) transfer.push(image);
     self.postMessage({ scene, data, image }, transfer);
   } catch (e) {

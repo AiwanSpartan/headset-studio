@@ -7,38 +7,106 @@
 <title>Headset Studio</title>
 <link rel="stylesheet" href="../dist/renderer.css">
 <style>
-#splash { position: fixed; inset: 0; z-index: 999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-  background: radial-gradient(ellipse at 50% 42%, #101a2c 0%, #070a10 55%, #040507 100%); color: #eef0f5;
-  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; transition: opacity .6s ease, transform .6s ease; -webkit-app-region: drag; }
-#splash.out { opacity: 0; transform: scale(1.03); pointer-events: none; }
-#splash .sp-mark { width: 92px; height: 92px; filter: drop-shadow(0 12px 40px rgba(90,169,255,.35)); animation: sp-in .9s cubic-bezier(.34,1.4,.64,1) both, sp-float 3.2s ease-in-out .9s infinite; }
-#splash .sp-name { font-size: 22px; font-weight: 600; letter-spacing: .01em; animation: sp-rise .7s .15s ease both; }
-#splash .sp-bar { width: 220px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; position: relative; animation: sp-rise .7s .25s ease both; }
-#splash .sp-bar i { position: absolute; inset: 0 auto 0 0; width: var(--sp-progress, 12%); border-radius: 4px; background: linear-gradient(90deg, #5aa9ff, #9ad8ff); box-shadow: 0 0 14px rgba(90,169,255,.7); transition: width .5s cubic-bezier(.2,.8,.2,1); }
-#splash .sp-bar i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: sp-shine 1.2s linear infinite; }
-#splash .sp-status { font-size: 12px; color: #8d93a3; min-height: 16px; animation: sp-rise .7s .35s ease both; }
+#splash { position: fixed; inset: 0; z-index: 999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 42%, #0e1830 0%, #070a12 55%, #030406 100%); color: #eef0f5; perspective: 900px; user-select: none;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; transition: opacity .7s ease, transform .7s ease, filter .7s ease; cursor: crosshair; }
+#splash.out { opacity: 0; transform: scale(1.06); filter: blur(6px); pointer-events: none; }
+#splash .sp-drag { position: absolute; inset: 0 0 auto 0; height: 34px; -webkit-app-region: drag; z-index: 3; }
+#splash .sp-field { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+#splash .sp-aurora { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+#splash .sp-aurora i { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; filter: blur(70px); opacity: .32; will-change: transform; }
+#splash .sp-aurora i:nth-child(1) { background: #2a6bff; left: -12vmax; top: -16vmax; animation: sp-drift1 16s ease-in-out infinite alternate; }
+#splash .sp-aurora i:nth-child(2) { background: #00c2ff; right: -14vmax; bottom: -18vmax; opacity: .22; animation: sp-drift2 19s ease-in-out infinite alternate; }
+#splash .sp-aurora i:nth-child(3) { background: #7a4dff; left: 30%; top: 55%; width: 30vmax; height: 30vmax; opacity: .16; animation: sp-drift3 13s ease-in-out infinite alternate; }
+#splash > :not(.sp-field):not(.sp-aurora):not(.sp-drag):not(.sp-skip) { position: relative; z-index: 2; }
+
+#splash .sp-stage { width: 300px; height: 300px; position: relative; transform-style: preserve-3d; animation: sp-in 1s cubic-bezier(.34,1.4,.64,1) both; pointer-events: none; }
+#splash .sp-stage > * { position: absolute; left: 50%; top: 50%; }
+#splash .sp-mark { width: 96px; height: 96px; margin: -48px 0 0 -48px; transform: translateZ(50px); filter: drop-shadow(0 14px 40px rgba(90,169,255,.45)); }
+#splash .sp-mark .sp-cup { animation: sp-beat 1.1s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+#splash .sp-mark .sp-cup + .sp-cup { animation-delay: .55s; }
+#splash .sp-ring { width: 168px; height: 168px; margin: -84px 0 0 -84px; transform: translateZ(25px) rotate(-90deg); overflow: visible; }
+#splash .sp-ring circle { fill: none; stroke-width: 3.5; }
+#splash .sp-ring-bg { stroke: rgba(255,255,255,.07); }
+#splash .sp-ring-fg { stroke: url(#spRingInk); stroke-linecap: round; filter: drop-shadow(0 0 6px rgba(90,169,255,.9)); }
+#splash .sp-rings i { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 1.5px solid rgba(110,180,255,.55); animation: sp-ripple 3s cubic-bezier(.2,.6,.3,1) infinite; opacity: 0; }
+#splash .sp-rings i:nth-child(2) { animation-delay: 1s; }
+#splash .sp-rings i:nth-child(3) { animation-delay: 2s; }
+#splash .sp-eq { width: 0; height: 0; transform: translateZ(0); }
+#splash .sp-eq span { position: absolute; left: 0; top: 0; width: 0; height: 0; transform: rotate(var(--a)); }
+#splash .sp-eq i { position: absolute; left: -1.5px; bottom: 98px; width: 3px; height: 34px; border-radius: 3px; transform-origin: 50% 100%;
+  background: linear-gradient(to top, hsla(var(--hue),95%,62%,.25), hsl(var(--hue),95%,72%)); box-shadow: 0 0 6px hsla(var(--hue),95%,65%,.6);
+  animation: sp-eq var(--t) ease-in-out var(--d) infinite alternate; will-change: transform; }
+#splash.boost .sp-eq { animation: sp-boost .7s cubic-bezier(.2,.8,.2,1); }
+#splash.boost .sp-mark { animation: sp-pop .5s cubic-bezier(.34,1.6,.64,1); }
+
+#splash .sp-name { font-size: 24px; font-weight: 600; letter-spacing: .01em; margin-top: 4px; animation: sp-rise .7s .15s ease both;
+  background: linear-gradient(90deg, #eef0f5 0%, #9ad8ff 50%, #eef0f5 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sp-rise .7s .15s ease both, sp-sheen 4s linear 1s infinite; }
+#splash .sp-pct { font-size: 13px; color: #9ad8ff; font-variant-numeric: tabular-nums; letter-spacing: .04em; animation: sp-rise .7s .25s ease both; }
+#splash .sp-pct b { font-weight: 600; font-size: 15px; }
+#splash .sp-status { font-size: 12px; color: #8d93a3; min-height: 16px; animation: sp-rise .7s .3s ease both; }
+#splash .sp-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 620px; margin-top: 10px; padding: 0 20px; }
+#splash .sp-chip { font-size: 11px; padding: 4px 10px; border-radius: 999px; color: #6d7384; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07);
+  transition: color .4s, background .4s, border-color .4s, box-shadow .4s; animation: sp-rise .5s calc(.35s + var(--i) * 40ms) ease both; }
+#splash .sp-chip.built { color: #a9b6cc; border-color: rgba(110,180,255,.25); }
+#splash .sp-chip.ready { color: #dff1ff; background: rgba(90,169,255,.16); border-color: rgba(110,180,255,.6); box-shadow: 0 0 14px rgba(90,169,255,.35); animation: sp-chip .45s cubic-bezier(.34,1.6,.64,1); }
+#splash .sp-chip.ready::before { content: "✓ "; color: #7fd0ff; }
+#splash .sp-tip { font-size: 12px; color: #6d7384; margin-top: 16px; min-height: 16px; transition: opacity .3s, transform .3s; }
+#splash .sp-tip.swap { opacity: 0; transform: translateY(4px); }
+#splash .sp-skip { position: absolute; z-index: 3; right: 22px; bottom: 20px; font: inherit; font-size: 12px; color: #8d93a3; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .4s, color .2s, background .2s; }
+#splash .sp-skip.show { opacity: 1; pointer-events: auto; }
+#splash .sp-skip:hover { color: #eef0f5; background: rgba(255,255,255,.08); }
+#splash.done .sp-ring-fg { filter: drop-shadow(0 0 12px rgba(120,200,255,1)); }
+#splash.done .sp-status { color: #9ad8ff; }
+
 @keyframes sp-in { from { opacity: 0; transform: scale(.7); } }
 @keyframes sp-rise { from { opacity: 0; transform: translateY(8px); } }
-@keyframes sp-float { 50% { transform: translateY(-5px); } }
-@keyframes sp-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes sp-eq { from { transform: scaleY(.12); } to { transform: scaleY(var(--h)); } }
+@keyframes sp-ripple { 0% { transform: scale(.75); opacity: .7; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes sp-beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes sp-boost { 30% { transform: translateZ(0) scale(1.18); } }
+@keyframes sp-pop { 40% { transform: translateZ(50px) scale(1.12); } }
+@keyframes sp-chip { 40% { transform: scale(1.14); } }
+@keyframes sp-sheen { to { background-position: -200% 0; } }
+@keyframes sp-drift1 { to { transform: translate(14vmax, 10vmax) scale(1.15); } }
+@keyframes sp-drift2 { to { transform: translate(-12vmax, -8vmax) scale(.9); } }
+@keyframes sp-drift3 { to { transform: translate(-18vmax, -14vmax) scale(1.3); } }
+@media (prefers-reduced-motion: reduce) { #splash *, #splash *::before { animation-duration: 0s !important; animation-iteration-count: 1 !important; } }
 </style>
 </head>
 <body>
 <div id="splash">
-  <svg class="sp-mark" viewBox="0 0 128 128" aria-hidden="true">
-    <defs>
-      <linearGradient id="spTile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#172238"/><stop offset="1" stop-color="#080b12"/></linearGradient>
-      <linearGradient id="spInk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bfe6ff"/><stop offset="1" stop-color="#4f9dff"/></linearGradient>
-    </defs>
-    <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#spTile)" stroke="rgba(255,255,255,.08)" stroke-width="1.5"/>
-    <path d="M34 74V64a30 30 0 0 1 60 0v10" fill="none" stroke="url(#spInk)" stroke-width="8" stroke-linecap="round"/>
-    <rect x="26" y="68" width="18" height="30" rx="9" fill="url(#spInk)"/>
-    <rect x="84" y="68" width="18" height="30" rx="9" fill="url(#spInk)"/>
-  </svg>
+  <div class="sp-aurora"><i></i><i></i><i></i></div>
+  <canvas class="sp-field" aria-hidden="true"></canvas>
+  <div class="sp-drag"></div>
+  <div class="sp-stage">
+    <div class="sp-rings"><i></i><i></i><i></i></div>
+    <div class="sp-eq"></div>
+    <svg class="sp-ring" viewBox="0 0 160 160" aria-hidden="true">
+      <defs><linearGradient id="spRingInk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bfe6ff"/><stop offset="1" stop-color="#4f9dff"/></linearGradient></defs>
+      <circle class="sp-ring-bg" cx="80" cy="80" r="70"/>
+      <circle class="sp-ring-fg" cx="80" cy="80" r="70" stroke-dasharray="440" stroke-dashoffset="440"/>
+    </svg>
+    <svg class="sp-mark" viewBox="0 0 128 128" aria-hidden="true">
+      <defs>
+        <linearGradient id="spTile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#172238"/><stop offset="1" stop-color="#080b12"/></linearGradient>
+        <linearGradient id="spInk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bfe6ff"/><stop offset="1" stop-color="#4f9dff"/></linearGradient>
+      </defs>
+      <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#spTile)" stroke="rgba(255,255,255,.08)" stroke-width="1.5"/>
+      <path d="M34 74V64a30 30 0 0 1 60 0v10" fill="none" stroke="url(#spInk)" stroke-width="8" stroke-linecap="round"/>
+      <rect class="sp-cup" x="26" y="68" width="18" height="30" rx="9" fill="url(#spInk)"/>
+      <rect class="sp-cup" x="84" y="68" width="18" height="30" rx="9" fill="url(#spInk)"/>
+    </svg>
+  </div>
   <div class="sp-name">Headset Studio</div>
-  <div class="sp-bar"><i></i></div>
+  <div class="sp-pct"><b>0</b>%</div>
   <div class="sp-status">Starting…</div>
+  <div class="sp-chips"></div>
+  <div class="sp-tip"></div>
+  <button class="sp-skip" type="button">Skip</button>
 </div>
+<script src="splash.js"></script>
 <div id="app"></div>
 <script src="../dist/renderer.js"></script>
 </body>

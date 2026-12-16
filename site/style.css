@@ -321,24 +321,19 @@ h3 { font-size: clamp(24px, 2.4vw, 34px); font-weight: 680; }
 @media (prefers-reduced-motion: reduce) { .sound-toggle.on .wave1, .sound-toggle.on .wave2, .btn-primary:hover .eq i { animation: none; } }
 
 /* ================================================================ layered image stacks */
-/* A back screen, the main screen and floating cut-outs of the app's own UI. Each layer moves by its depth
+/* The main screen and floating cut-outs of the app's own UI. Each layer moves by its depth
    (--d) as the pointer moves over the stack (--mx/--my, set by audio-fx.js), and flies in on reveal. */
 .stack { position: relative; aspect-ratio: 16 / 11.6; --mx: 0; --my: 0; }
 .stack .layer { position: absolute; display: block; margin: 0;
   transform: translate3d(calc(var(--mx) * var(--d, -10) * 1px), calc(var(--my) * var(--d, -10) * 1px), 0); 
   transition: scale 0.5s cubic-bezier(0.2, 0.8, 0.3, 1), translate 1s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i, 0) * 110ms),
     opacity 0.9s ease calc(var(--i, 0) * 110ms), filter 0.4s; will-change: transform; }
-.l-back { width: 72%; left: 0; top: 0; rotate: -4deg; border-radius: 14px; opacity: 0.5; filter: brightness(0.55) saturate(0.8);
-  border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9); }
-.l-main { width: 88%; right: 0; top: 9%; }
+.l-main { width: 92%; left: 4%; top: 7%; }
 .l-main img { width: 100%; }
 .l-ui, .l-model { width: var(--w); left: var(--x); top: var(--y); z-index: 2; }
 .l-ui { border-radius: 12px; box-shadow: 0 30px 60px -18px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(154, 216, 255, 0.2), 0 0 50px -12px rgba(90, 169, 255, 0.45); }
 .l-model { filter: drop-shadow(0 28px 30px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 40px rgba(90, 169, 255, 0.25)); }
-.stack.flip .l-back { left: auto; right: 0; rotate: 4deg; }
-.stack.flip .l-main { right: auto; left: 0; }
 .stack:hover .l-ui, .stack:hover .l-model { scale: 1.05; }
-.stack:hover .l-back { opacity: 0.68; }
 /* fly in, back to front */
 .reveal:not(.in) .stack .layer { opacity: 0; translate: 0 70px; }
 .reveal:not(.in) .stack .l-ui, .reveal:not(.in) .stack .l-model { translate: 0 120px; }

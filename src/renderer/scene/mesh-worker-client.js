@@ -1,13 +1,16 @@
 // Queue signed-distance mesh jobs outside the renderer thread.  Callers can use
 // this in both Electron and the website; each host supplies its worker URL.
+// A small pool of workers builds several models at once, so everything is ready sooner.
 import { importGeometry } from "./geo-cache.js";
 
-export function createMeshWorker(scenes, workerUrl, { thumbnails = false } = {}) {
+export function createMeshWorker(scenes, workerUrl, { thumbnails = false, pool = 0, cache = null } = {}) {
   const wanted = [...new Set(scenes)];
   const queue = [];
   const done = new Set(), waiting = {};
   const images = new Map(), imageWaiting = {};
-  let worker = null, busy = null, jobs = null;
+  const listeners = new Set();
+  const workers = []; // { worker, busy }
+  let jobs = null;
   const finish = (scene) => {
     if (!scene || done.has(scene)) return;
     done.add(scene);
@@ -17,46 +20,66 @@ export function createMeshWorker(scenes, workerUrl, { thumbnails = false } = {})
       (imageWaiting[scene] || []).forEach((resolve) => resolve(null));
       delete imageWaiting[scene];
     }
+    listeners.forEach((fn) => { try { fn(scene); } catch { /* listener errors stay local */ } });
   };
   const giveUp = () => {
-    worker = null;
+    for (const w of workers) w.worker.terminate();
+    const busy = workers.map((w) => w.busy);
+    workers.length = 0;
     jobs = new Set();
-    for (const scene of [...queue, busy, ...Object.keys(waiting)]) finish(scene);
+    for (const scene of [...queue, ...busy, ...Object.keys(waiting)]) finish(scene);
     queue.length = 0;
-    busy = null;
   };
-  const next = () => {
-    busy = queue.shift() || null;
-    if (busy && worker) worker.postMessage({ scene: busy, thumbnail: thumbnails });
+  const dispatch = () => {
+    for (const w of workers) {
+      if (w.busy || !queue.length) continue;
+      w.busy = queue.shift();
+      w.worker.postMessage({ scene: w.busy, thumbnail: typeof thumbnails === "function" ? !!thumbnails(w.busy) : thumbnails, cache });
+    }
   };
 
   try {
     if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") throw new Error("workers unavailable");
-    worker = new Worker(workerUrl);
-    worker.onmessage = ({ data }) => {
-      if (data.jobs) {
-        jobs = new Set(data.jobs);
-        for (const scene of wanted) {
-          if (jobs.has(scene)) queue.push(scene);
-          else finish(scene);
+    const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
+    const size = Math.max(1, pool || Math.min(4, cores - 2));
+    for (let i = 0; i < size; i++) {
+      const w = { worker: new Worker(workerUrl), busy: null, ready: false };
+      workers.push(w);
+      w.worker.onmessage = ({ data }) => {
+        if (data.jobs) {
+          w.ready = true;
+          if (!jobs) {
+            jobs = new Set(data.jobs);
+            for (const scene of wanted) {
+              if (jobs.has(scene)) queue.push(scene);
+              else finish(scene);
+            }
+          }
+          dispatch();
+          return;
         }
-        if (!busy) next();
-        return;
-      }
-      if (data.error) console.warn("mesh worker:", data.scene, data.error);
-      else importGeometry(data.data);
-      if (data.image) {
-        images.set(data.scene, data.image);
-        (imageWaiting[data.scene] || []).forEach((resolve) => resolve(data.image));
-        delete imageWaiting[data.scene];
-      }
-      finish(data.scene);
-      next();
-    };
-    worker.onerror = (event) => {
-      console.warn("mesh worker failed", event.message);
-      giveUp();
-    };
+        if (data.error) console.warn("mesh worker:", data.scene, data.error);
+        else importGeometry(data.data);
+        if (data.image) {
+          images.set(data.scene, data.image);
+          (imageWaiting[data.scene] || []).forEach((resolve) => resolve(data.image));
+          delete imageWaiting[data.scene];
+        }
+        w.busy = null;
+        finish(data.scene);
+        dispatch();
+      };
+      w.worker.onerror = (event) => {
+        console.warn("mesh worker failed", event.message);
+        // One worker failing hands its job back to the others; with none left, build on this thread.
+        const lost = w.busy;
+        w.worker.terminate();
+        workers.splice(workers.indexOf(w), 1);
+        if (!workers.length) { if (lost) queue.unshift(lost); giveUp(); return; }
+        if (lost) queue.unshift(lost);
+        dispatch();
+      };
+    }
   } catch (error) {
     console.warn("mesh worker unavailable", error);
     giveUp();
@@ -76,6 +99,8 @@ export function createMeshWorker(scenes, workerUrl, { thumbnails = false } = {})
       if (done.has(scene)) return Promise.resolve(null);
       return this.get(scene).then(() => images.get(scene) || new Promise((resolve) => (imageWaiting[scene] ||= []).push(resolve)));
     },
-    terminate() { worker?.terminate(); },
+    /** Called with each scene id as its meshes land. */
+    onReady(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    terminate() { for (const w of workers) w.worker.terminate(); workers.length = 0; },
   };
 }

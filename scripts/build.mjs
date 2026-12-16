@@ -14,7 +14,7 @@ const options = {
   logLevel: "info",
   loader: { ".css": "css" },
   // three's DRACOLoader resolves a default decoder path from import.meta.url at load time; give it a real URL.
-  define: { "import.meta.url": "document.baseURI" },
+  define: { "import.meta.url": "document.baseURI", __BUILD_ID__: JSON.stringify(String(Date.now())) },
 };
 
 if (watch) {

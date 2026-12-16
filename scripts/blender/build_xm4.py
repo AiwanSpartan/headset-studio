@@ -89,12 +89,11 @@ for side in ("L", "R"):
 HB_PARTS = ("Slider_", "SliderLogo_", "Headband_")
 HB_Z_START = float(os.environ.get("HB_Z_START", 2.45))     # height where the bend starts: the top of the hinge block (below it nothing moves)
 HB_RISE = float(os.environ.get("HB_RISE", -0.2))        # apex height change: slightly lower gives one round arc from hinge to hinge, like the XM5 and XM6
-HB_BULGE = float(os.environ.get("HB_BULGE", 1.0))        # widest point of the arch relative to its width at HB_Z_START
+HB_BULGE = float(os.environ.get("HB_BULGE", 1.06))       # widest point of the arch relative to its width at HB_Z_START: above 1 the arch narrows again into the hinges and the cups tuck in, like the XM5/XM6
 HB_POWER = float(os.environ.get("HB_POWER", 2.0))        # superellipse exponent: 2 is a true ellipse, more is boxier (flatter top), less is pointier
-HB_BLEND_DEG = float(os.environ.get("HB_BLEND_DEG", -5.0))   # ray angle (about the old circle centre) by which the arc is fully applied: just above the hinge, so no straight legs remain
 HB_CENTRE_Z = 2.8     # centre of the old circle; the polar frame for the remap
 
-def bend_headband_points(P, z_start=HB_Z_START, rise=HB_RISE, bulge=HB_BULGE, power=HB_POWER, blend_deg=HB_BLEND_DEG, zc=HB_CENTRE_Z):
+def bend_headband_points(P, z_start=HB_Z_START, rise=HB_RISE, bulge=HB_BULGE, power=HB_POWER, zc=HB_CENTRE_Z):
     """P: (N,3) world positions (x, y left-right, z up) of every band vertex of BOTH sides together (the old outer
     edge is fitted from them). Returns the remapped (N,3) and the in-plane angle (rad) the surface turned by there,
     for rotating normals."""
@@ -133,13 +132,23 @@ def bend_headband_points(P, z_start=HB_Z_START, rise=HB_RISE, bulge=HB_BULGE, po
     d = r_old(th) - r                                         # how far in from the old outer edge
     ey_, ez_, ny0, nz0 = Pn(th)
     y_new = ey_ + d * ny0; z_new = ez_ + d * nz0
-    w = np.clip((th - th0) / (np.radians(blend_deg) - th0), 0, 1)
-    w = w * w * (3 - 2 * w)
-    y2 = y + w * (y_new - y); z2 = z + w * (z_new - z)
+    # Inward tilt: where the arch meets the hinge (its lowest point) it is already heading in towards the head.
+    # Everything below that point (slider foot, hinge, cup) swings in by the same angle about it, so the
+    # curve carries on into the cups like the XM5/XM6 instead of turning a corner into straight legs.
+    k = min(40, len(ey) - 1)
+    vy, vz = ey[0] - ey[k], ez[0] - ez[k]                     # downward tangent at the bottom of the arch
+    tilt = float(np.arctan2(-vy, -vz))                        # > 0: heading inwards
+    pivot = (float(ey[0]), float(ez[0]))
+    above = th > th0
+    # Below the pivot: rigid rotation by -tilt in the |y|-z plane (see bend_headband for the sign).
+    c, s = np.cos(-tilt), np.sin(-tilt)
+    dy, dz = y - pivot[0], z - pivot[1]
+    y_low = pivot[0] + dy * c - dz * s; z_low = pivot[1] + dy * s + dz * c
+    y2 = np.where(above, y_new, y_low); z2 = np.where(above, z_new, z_low)
     dang = new_ang(th) - old_ang(th)
-    turn = w * ((dang + np.pi) % (2 * np.pi) - np.pi)
+    turn = np.where(above, (dang + np.pi) % (2 * np.pi) - np.pi, -tilt)
     out = P.copy(); out[:, 1] = sg * y2; out[:, 2] = z2
-    return out, turn, sg
+    return out, turn, sg, tilt, pivot
 
 def bend_headband():
     import numpy as np
@@ -149,8 +158,15 @@ def bend_headband():
     cos = [np.empty(len(o.data.vertices) * 3) for o in parts]
     for o, c in zip(parts, cos): o.data.vertices.foreach_get("co", c)
     P = np.vstack([c.reshape(-1, 3) for c in cos])
-    N, turn, sg = bend_headband_points(P)
-    print(f"headband bend: moved up to {np.abs(N - P).max(axis=0).round(3)} (x, y, z), {len(parts)} parts, {len(P)} vertices")
+    N, turn, sg, tilt, pivot = bend_headband_points(P)
+    print(f"headband bend: moved up to {np.abs(N - P).max(axis=0).round(3)} (x, y, z), {len(parts)} parts, {len(P)} vertices; cups tilt in {math.degrees(tilt):.1f} deg")
+    # Swing every other part (hinges, cups, pads) of each side in about the pivot, matching the band's foot.
+    for o in scene.objects:
+        if o.type != 'MESH' or o.name.startswith(HB_PARTS): continue
+        side = 1.0 if bbox_centre([o]).y > 0 else -1.0
+        T = (mathutils.Matrix.Translation((0, side * pivot[0], pivot[1])) @ mathutils.Matrix.Rotation(-tilt * side, 4, 'X')
+             @ mathutils.Matrix.Translation((0, -side * pivot[0], -pivot[1])))
+        o.data.transform(o.matrix_world.inverted() @ T @ o.matrix_world); o.data.update()
     at = 0
     for o in parts:
         n = len(o.data.vertices); sl = slice(at, at + n); at += n

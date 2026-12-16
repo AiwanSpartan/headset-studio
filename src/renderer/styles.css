@@ -553,6 +553,8 @@ body.at-home .home > * { pointer-events: auto; }
 .hm-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 clamp(32px, 6vw, 104px) 14px; }
 .hm-rail { display: flex; align-items: flex-end; gap: 12px; overflow-x: auto; padding: 14px 2px 12px; scrollbar-width: none; }
 .hm-rail::-webkit-scrollbar { display: none; }
+.hm-rail.dragging { cursor: grabbing; }
+.hm-rail.dragging .hm-tile { pointer-events: none; }
 .hm-group { align-self: stretch; display: flex; align-items: center; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--faint); }
 .hm-sep { align-self: stretch; width: 1px; margin: 10px 6px; background: linear-gradient(180deg, transparent, var(--line), transparent); }
 .hm-tile { position: relative; flex: none; width: 164px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 8px 12px 12px; border-radius: 18px;
