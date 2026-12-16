@@ -129,10 +129,21 @@ async function refreshThumbs(ids = allScenes()) {
     } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
   }
 }
+// Pictures still to draw this launch (none on most launches: they're kept between runs).
+const pendingThumbs = thumbsToRender(allScenes());
+// The detailed glTF headsets can't go to the worker, and their first picture compiles every material
+// (over a second). Draw those behind the splash, so the app never freezes right after it appears.
+const MAIN_THREAD_THUMBS = ["overear", "overear-xm4"];
+function drawMainThreadThumbs() {
+  for (const id of MAIN_THREAD_THUMBS) {
+    if (!pendingThumbs.includes(id)) continue;
+    try { saveThumb(id, stage.snapshot(id)); } catch (e) { log("warn", `Couldn't render the ${id} picture: ${e.message}`); }
+  }
+}
 function startThumbs() {
   if (thumbsStarted) return;
   thumbsStarted = true;
-  refreshThumbs(thumbsToRender(allScenes()));
+  refreshThumbs(pendingThumbs.filter((id) => !MAIN_THREAD_THUMBS.includes(id)));
 }
 // Loading screen (markup lives in index.html so it shows before this script runs).
 const splash = document.getElementById("splash");
@@ -162,7 +173,7 @@ if (window.native && window.native.readAsset) {
       splashStatus("Preparing detailed models…", 90);
       // Parsing the optional XM4 glTF can still take a frame or two. Keep it behind the
       // startup curtain; the thumbnail queue starts only after this curtain is gone.
-      loadXm4().finally(() => requestAnimationFrame(() => requestAnimationFrame(hideSplash)));
+      loadXm4().finally(() => { drawMainThreadThumbs(); home.refresh(); requestAnimationFrame(() => requestAnimationFrame(hideSplash)); });
     });
   // The WH-1000XM4 has its own model; it loads after the app is showing.
   function loadXm4() {
