@@ -21,7 +21,7 @@
 
   // Devices: one brand at a time behind a row of brand pills, instead of one long wall of cards.
   // Without this script every card simply shows.
-  const grid = document.querySelector(".devices");
+  const grid = document.querySelector(".devices:not(.device-results)");
   const bar = document.querySelector(".device-brands");
   if (grid && bar) {
     const cards = [...grid.querySelectorAll(".device:not(.device-more)")];
@@ -66,6 +66,73 @@
     bar.hidden = brands.length < 2;
     grid.classList.add("by-brand");
     show(brands[0]);
+  }
+
+  // Device search: looks through the whole catalogue (catalogue.json, written by scripts/build-site.mjs),
+  // so a model that shares a 3D model with a sibling (Tune 770NC, Galaxy Buds2 Pro...) is still found.
+  const q = document.getElementById("device-q");
+  const results = document.querySelector(".device-results");
+  const count = document.querySelector(".device-count");
+  if (q && results && grid) {
+    let catalogue = null;
+    const load = () => catalogue || (catalogue = fetch("catalogue.json").then((r) => r.json()).catch(() => []));
+    const norm = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
+    const KIND_WORDS = { headphones: "headphones headset overear onear cans", earbuds: "earbuds buds inear earphones tws" };
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const card = (m) => {
+      const f = el("figure", "device in");
+      const p = el("div", "plinth");
+      const img = el("img"); img.src = `img/model-${m.s}.webp`; img.alt = ""; img.loading = "lazy";
+      p.appendChild(img);
+      const cap = el("figcaption");
+      cap.append(el("b", null, m.n), el("span", null, `${m.b} · ${m.k === "earbuds" ? "Earbuds" : "Headphones"}`));
+      const badge = el("em", m.v ? "ok" : m.d ? "demo" : null, m.v ? "Verified" : m.d ? "Demo only" : "Experimental");
+      cap.appendChild(badge);
+      f.append(p, cap);
+      return f;
+    };
+    const more = grid.querySelector(".device-more");
+    let token = 0;
+    const search = async () => {
+      const raw = q.value.trim();
+      const my = ++token;
+      if (!raw) {
+        results.hidden = true; count.hidden = true;
+        grid.hidden = false; if (bar) bar.hidden = bar.children.length < 2;
+        return;
+      }
+      const list = await load();
+      if (my !== token) return;
+      const words = raw.split(/\s+/).map(norm).filter(Boolean);
+      const hits = list.filter((m) => {
+        const hay = norm(`${m.b} ${m.n} ${m.id}`) + " " + KIND_WORDS[m.k];
+        return words.every((w) => hay.includes(w));
+      });
+      // Best first: names that start with what was typed, then verified, then alphabetical.
+      const first = norm(raw);
+      hits.sort((a, b) => (norm(b.n).startsWith(first) - norm(a.n).startsWith(first)) || (b.v - a.v) || a.n.localeCompare(b.n));
+      grid.hidden = true; if (bar) bar.hidden = true;
+      results.replaceChildren(...hits.slice(0, 24).map(card));
+      if (more) {
+        const m = more.cloneNode(true);
+        m.classList.add("in");
+        if (!hits.length) m.querySelector("b").textContent = `No match for "${raw}"`;
+        results.appendChild(m);
+      }
+      results.hidden = false;
+      count.hidden = false;
+      count.textContent = hits.length ? `${hits.length} supported model${hits.length === 1 ? "" : "s"}${hits.length > 24 ? " (showing 24)" : ""}` : "Not supported yet. Ask for it below: many models share a protocol and are quick to add.";
+    };
+    q.addEventListener("input", search);
+    q.addEventListener("focus", load, { once: true });
+    q.addEventListener("keydown", (e) => { if (e.key === "Escape") { q.value = ""; search(); } });
+    addEventListener("keydown", (e) => {
+      if (e.key === "/" && !/^(input|textarea|select)$/i.test(document.activeElement?.tagName || "") && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        q.focus({ preventScroll: true });
+        document.getElementById("devices")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
   }
 
   // Nav gets a backdrop once the page scrolls.
