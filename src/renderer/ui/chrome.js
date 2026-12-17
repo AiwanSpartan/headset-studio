@@ -63,7 +63,7 @@ export function deviceCard({ openConnect }) {
     if (c.status === "connected") {
       bits.push(c.kind === "demo" ? "Simulated" : "Connected");
       if (M.driver === "sony" && s.codec) bits.push(s.codec);
-      if ((M.driver === "soundcore" || M.driver === "samsung") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
+      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
       if (M.driver === "soundcore" && s.ldac) bits.push("LDAC");
       if (M.status !== "verified") bits.push("Experimental");
     } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
@@ -103,6 +103,7 @@ export function noiseDock(model) {
     else if (M.driver === "soundcore" && mode === "anc") level.textContent = ["Manual · strength " + Math.max(1, s.ncManual), "Adaptive", "Transport · " + ["plane", "train", "bus", "car"][s.transport]][s.ncMode] || "";
     else if (M.driver === "soundcore" && mode === "ambient") level.textContent = s.transparency ? "Vocal mode" : "Fully transparent";
     else if (M.driver === "samsung" && mode === "ambient" && samsungSupports(samsungSpec(st.model), "ambientVolume")) level.textContent = `Level ${s.ambientVolume}${s.voiceFocus ? " · Voice focus" : ""}`;
+    else if (M.driver === "jbl" && mode === "ambient" && s.ambientLevel && st.session && st.session.spec && st.session.spec.protocol === "race") level.textContent = `Level ${s.ambientLevel > 0 ? "+" : ""}${s.ambientLevel}`;
     else level.textContent = mode === "wind" ? "Wind reduction" : opt ? opt.hint : "";
   });
   return h("div.dock.glass", {},
@@ -182,6 +183,25 @@ const SAMSUNG_HOTSPOTS = {
   driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
 };
 for (const id of ["galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro"]) HOTSPOTS_BY_SCENE[id] = SAMSUNG_HOTSPOTS;
+// JBL: one map for the headphone scenes and one for the earbud scenes, pointing at the cards in ui/jbl-panels.js. The anchor names
+// (touch, mics, ...) are the ones the other scenes use; a scene that lacks one simply shows no label for it.
+const JBL_HEADPHONE_HOTSPOTS = {
+  touch: { label: "Buttons", sub: "Multi-function button", tab: "controls", card: "card-buttons" },
+  controls: { label: "Noise control button", sub: "Noise control, Ambient Aware", tab: "controls", card: "card-buttons" },
+  mics: { label: "Microphones", sub: "Noise control & VoiceAware", tab: "sound", card: "card-noise" },
+  cushion: { label: "Ear pads", sub: "Power & prompts", tab: "device", card: "card-power" },
+  headband: { label: "Headband", sub: "Connection & info", tab: "device", card: "card-conn" },
+  driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+const JBL_BUDS_HOTSPOTS = {
+  touch: { label: "Touch control", sub: "Buttons", tab: "controls", card: "card-buttons" },
+  mics: { label: "Microphones", sub: "Noise control & VoiceAware", tab: "sound", card: "card-noise" },
+  tips: { label: "Ear tips", sub: "Power & wear detection", tab: "device", card: "card-power" },
+  case: { label: "Charging case", sub: "Battery levels", tab: "device", card: "card-battery" },
+  driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+for (const id of ["jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on"]) HOTSPOTS_BY_SCENE[id] = JBL_HEADPHONE_HOTSPOTS;
+for (const id of ["jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex"]) HOTSPOTS_BY_SCENE[id] = JBL_BUDS_HOTSPOTS;
 export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {
@@ -223,7 +243,7 @@ export function connectDialog() {
   const list = h("div.cd-list");
   const status = h("div.cd-status");
   const box = h("div.cd.glass", {},
-    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your Sony or soundcore headset or Samsung Galaxy Buds. It must already be paired in Windows Bluetooth settings.")),
+    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your Sony, soundcore or JBL headset or Samsung Galaxy Buds. It must already be paired in Windows Bluetooth settings.")),
       h("button.icon-btn", { type: "button", title: "Close", onclick: () => close() }, icon("x", 16))),
     h("div.cd-section", {}, h("div.cd-label", {}, "Paired devices", h("button.icon-btn.sm", { type: "button", title: "Refresh", onclick: () => load() }, icon("refresh", 14))), list, status),
     h("div.cd-section.alt", {},

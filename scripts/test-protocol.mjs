@@ -13,7 +13,11 @@ import * as SMF from "../src/protocol/samsung/framing.js";
 import * as SMD from "../src/protocol/samsung/fake-device.js";
 import { createSamsungDemoTransport } from "../src/protocol/samsung/fake-device.js";
 import { SamsungSession, DEFAULT_STATE as SM_DEFAULT } from "../src/protocol/samsung/session.js";
-import { MODELS, DRIVERS, modelForName, matchScore } from "../src/renderer/models.js";
+import * as JB from "../src/protocol/jbl/commands.js";
+import * as JBF from "../src/protocol/jbl/framing.js";
+import { JblSession, guard as jblGuard, DEFAULT_STATE as JB_DEFAULT } from "../src/protocol/jbl/session.js";
+import { createJblDemoTransport } from "../src/protocol/jbl/fake-device.js";
+import { MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, batteryOf, noiseOf } from "../src/renderer/models.js";
 import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
 let passed = 0;
@@ -428,6 +432,203 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok("Samsung catalogue (9 models + generic, scenes, noise wording, RFCOMM services)");
 }
 
+// 16. JBL Protocol4 framing, byte for byte against the captures in NeoHBz/JBLProtocol4 (MIT).
+{
+  const f = (b) => JBF.hex(b).replace(/ /g, "");
+  const spec = JB.specOf("tune-780nc");
+  assert.equal(f(JBF.p4Set([[0x18, [0xff]]])), "00dd02000100050018000100ff", "ANC on");
+  assert.equal(f(JBF.p4Get([0x0c])), "00dd0100010002000c00", "GET one tag");
+  assert.equal(f(JBF.p4Set(JB.P4Set.voiceAware(true, 3))), "00dd0200010005002300010083", "VoiceAware high");
+  assert.equal(f(JBF.p4Set(JB.P4Set.voiceAware(true, 1))), "00dd0200010005002300010081", "VoiceAware low");
+  assert.equal(f(JBF.p4Set(JB.P4Set.voiceAware(false, 3))), "00dd0200010005002300010003", "VoiceAware off");
+  assert.equal(JB.P4Set.balance(true, 0)[0][1][0], 0xb2); assert.equal(JB.P4Set.balance(true, -16)[0][1][0], 0xa2);
+  assert.equal(JB.P4Set.balance(true, 16)[0][1][0], 0xc2); assert.equal(JB.P4Set.balance(false, 0)[0][1][0], 0x32);
+  assert.equal(JB.P4Set.balance(true, 99)[0][1][0], 0xc2, "balance is clamped");
+  assert.deepEqual([JB.P4Set.spatial(true, "music"), JB.P4Set.spatial(true, "movie"), JB.P4Set.spatial(true, "game")].map((e) => e[0][1][0]), [0x82, 0x81, 0x83]);
+  assert.deepEqual([[true, 30], [true, 60], [true, 120], [false, 30]].map(([o, m]) => JB.P4Set.autoOff(o, m)[0][1].map((b) => b.toString(16).padStart(2, "0")).join("")), ["0887", "108e", "209c", "0807"]);
+  assert.equal(f(JBF.p4Set(JB.P4Set.prompts(true))), "00dd020001000a00400c0100ff410c010001", "voice prompts on");
+  assert.equal(f(JBF.p4Set(JB.P4Set.button(JB.TAG.BTN_SINGLE, 0xc8))), "00dd020001000500820f0100c8", "button action");
+  assert.equal(f(JBF.p4Set(JB.P4Set.noise(spec, {}, "anc"))), "00dd02000100050018000100ff");
+  assert.equal(JB.P4Set.noise(spec, {}, "off")[0][1][0], 0x7f, "ANC tag 7f = all off");
+  // 2025 form: the switch plus the mode tag with its level.
+  assert.deepEqual(JB.P4Set.noise(JB.specOf("live-beam-4"), { levels: { talk: 0x40 } }, "talk"), [[JB.TAG.ASC, [0xff]], [JB.TAG.TALKTHRU, [0xc0]]]);
+  // Parser: frames glued together, split across chunks, and noise before the sync bytes.
+  const a = JBF.p4Set([[0x18, [0xff]]]), b = JBF.p4Get([0x0d]);
+  const p = new JBF.P4Parser();
+  const glued = Uint8Array.from([0x99, ...a, ...b]);
+  assert.equal(p.push(glued).filter((m) => !m.error).length, 2);
+  const q = new JBF.P4Parser(); assert.equal(q.push(a.slice(0, 5)).length, 0); assert.equal(q.push(a.slice(5)).length, 1);
+  const reply = JBF.fromHex("00dd0300010011000000180001007f190001007f1a0001007f");
+  const [m] = new JBF.P4Parser().push(reply);
+  assert.equal(m.status, 0); assert.deepEqual(m.tlvs.map((t) => t.tag), [0x18, 0x19, 0x1a]);
+  const st = JB.decodeP4(spec, m, { caps: {}, levels: {} });
+  assert.equal(st.noise, "off");
+  ok("JBL Protocol4 frames match the published captures; parser handles glued and split frames");
+}
+
+// 17. JBL RACE (Airoha) frames and decoding.
+{
+  const f = (b) => JBF.hex(b).replace(/ /g, "");
+  assert.equal(f(JBF.encodeRace(JB.OP.GET_CONFIG, [5, 0])), "055a04000109" + "0500");
+  const [r] = new JBF.RaceParser().push(JBF.fromHex("055b07000109050000" + "01" + "00"));
+  assert.equal(r.type, JBF.RACE.RESPONSE); assert.equal(r.id, JB.OP.GET_CONFIG);
+  const head = JB.specOf("tune-770nc"), buds = JB.specOf("tour-pro-3");
+  assert.deepEqual(JB.RaceSet.noise(head, "anc"), [JB.OP.SET_ANC, [0, 0x0a, 1]]);
+  assert.deepEqual(JB.RaceSet.noise(head, "talk"), [JB.OP.SET_ANC, [0, 0x0a, 0x0b]]);
+  assert.deepEqual(JB.RaceSet.noise(buds, "ambient"), [JB.OP.SET_ANC, [0, 0x0a, 0x0a, 4]]);
+  assert.deepEqual(JB.RaceSet.noise(buds, "off"), [JB.OP.SET_ANC, [0, 0x0b]]);
+  assert.deepEqual(JB.RaceSet.ambientLevel(-3), [JB.OP.SET_ANC, [0, 0x1e, 0xfd, 0xff]]);
+  assert.equal(JB.raceNoiseFrom(0), "off"); assert.equal(JB.raceNoiseFrom(3), "anc"); assert.equal(JB.raceNoiseFrom(0x0a), "ambient"); assert.equal(JB.raceNoiseFrom(0x09), "talk");
+  assert.deepEqual(JB.RaceSet.balance(true, -10), [JB.OP.SET_BALANCE, [1, 90]]);
+  const dec = JB.decodeRace(head, { type: JBF.RACE.RESPONSE, id: JB.OP.GET_CONFIG, payload: [5, 0, 0, 0x0a, 0, 0] }, { caps: {} });
+  assert.equal(dec.noise, "ambient");
+  ok("JBL RACE frames, noise-control payloads (headset and earbud forms) and decoding");
+}
+
+// 18. JBL allow-list: what the driver may send, and what it refuses whatever calls it.
+{
+  const raw = (b) => JBF.fromHex(b);
+  const p4 = (cmd, payload) => JBF.encodeP4(cmd, payload);
+  // Protocol4 refusals: factory reset, OTA, analytics clean-up, power off, EQ, LE Audio, pairing mode, Auracast, auth, identity writes.
+  for (const cmd of [0x00ff, 0x0101, 0x0102, 0x0103, 0x0104, 0x02ff, 0x0004, 0x0000]) assert.ok(jblGuard("p4", p4(cmd, [])), `command 0x${cmd.toString(16)}`);
+  for (const tag of [0x000f, 0x1f00, 0x0011, 0x0e01, 0x0e02, 0x100f, 0x0ba0, 0x0ba5, 0x0b81, 0x0b86, 0x003e, 0x004a, 0x004b, 0x0053, 0x0054, 0x0004, 0x0008, 0x0006, 0x0f90]) {
+    assert.ok(jblGuard("p4", JBF.p4Set([[tag, [1]]])), `SET tag 0x${tag.toString(16)} is refused`);
+  }
+  for (const tag of [0x0008, 0x000a, 0x003e, 0x0e01]) assert.ok(jblGuard("p4", JBF.p4Get([tag])), `GET tag 0x${tag.toString(16)} is refused`);
+  assert.ok(jblGuard("p4", JBF.p4Set([[JB.TAG.BTN_SINGLE, [0x55]]])), "unknown button action");
+  assert.ok(jblGuard("p4", raw("0102030405")), "not a frame");
+  for (const [tags] of [[JB.P4_READ_TAGS], [JB.P4_BUTTON_TAGS]]) assert.equal(jblGuard("p4", JBF.p4Get(tags)), null);
+  for (const e of [JB.P4Set.noise(JB.specOf("tune-780nc"), {}, "talk"), JB.P4Set.autoOff(true, 30), JB.P4Set.prompts(false), JB.P4Set.button(JB.TAG.BTN_ANC, 0x0b)]) assert.equal(jblGuard("p4", JBF.p4Set(e)), null);
+  // RACE refusals: non-volatile keys, equalizer, firmware update, flash, key events (power off), find-me, serial number.
+  for (const id of [0x0a00, 0x0a01, 0x0e03, 0x09fd, 0x0093, 0x1101, 0x2c00, 0x2c01, 0x0a0c, 0x0d01, 0x1c00, 0x1c0a, 0x0300, 0x0500, 0x0b00]) {
+    assert.ok(jblGuard("race", JBF.encodeRace(id, [0, 0])), `RACE 0x${id.toString(16)} is refused`);
+  }
+  assert.ok(jblGuard("race", JBF.encodeRace(JB.OP.GET_CONFIG, [0x20, 0])), "config module not on the list");
+  assert.ok(jblGuard("race", JBF.encodeRace(JB.OP.SET_CONFIG, [5, 0, 0])), "config write only for prompts");
+  assert.ok(jblGuard("race", JBF.encodeRace(JB.OP.SET_CONFIG, [1, 0, 1])), "prompts write only turns them off");
+  assert.ok(jblGuard("race", JBF.encodeRace(JB.OP.SET_ANC, [0], JBF.RACE.RESPONSE)), "only requests go out");
+  for (const [id, payload] of [JB.RaceSet.noise(JB.specOf("tune-770nc"), "anc"), JB.RaceSet.autoOff(true, 60), JB.RaceSet.prompts("off"), JB.RaceSet.prompts("tone"), JB.RaceSet.volumeLimit(true), JB.RaceSet.inEar(true), ...JB.raceReads(JB.specOf("tour-pro-3")), ...JB.raceReads(JB.specOf("tune-770nc"))]) {
+    assert.equal(jblGuard("race", JBF.encodeRace(id, payload)), null, `RACE 0x${id.toString(16)} ${payload}`);
+  }
+  // The session applies the same check to sendRaw.
+  const t = createJblDemoTransport("tune-780nc"); const sent = [];
+  const realSend = t.send; t.send = (b) => { sent.push(b); return realSend(b); };
+  const s = new JblSession(t, "tune-780nc");
+  s.sendRaw(JBF.encodeP4(0x00ff, []));
+  s.sendRaw(JBF.p4Set([[0x1f00, [1]]]));
+  s.sendRaw(JBF.p4Set([[0x000f, [1]]]));
+  assert.equal(s.queue.length, 0); assert.equal(sent.length, 0);
+  s.close(); t.close();
+  ok("JBL allow-list: factory reset, OTA, power off, EQ, LE Audio, identity and RACE flash/NV writes are refused");
+}
+
+// 19. JBL sessions against the simulated headphones: every setting round trips, tags the model lacks stay hidden.
+{
+  const run = async (id, fn, ms = 800) => {
+    const t = createJblDemoTransport(id);
+    const s = new JblSession(t, id);
+    s.start();
+    await sleep(ms);
+    await fn(s, t);
+    s.close(); t.close();
+  };
+  const set = async (s, req, ms = 450) => { s.send(req); await sleep(ms); };
+  // Protocol4 headphones with buttons (Tune 780NC)
+  await run("tune-780nc", async (s) => {
+    assert.equal(s.state.ready, true); assert.equal(s.state.productId, 0x215f); assert.equal(s.state.firmware, "19.2b.a");
+    for (const c of ["battery", "voiceAware", "spatial", "balance", "autoOff", "prompts", "buttons", "ancButton", "noise"]) assert.ok(s.state.caps[c], c);
+    assert.equal(s.state.noise, "anc");
+    for (const mode of ["ambient", "talk", "off", "anc"]) { await set(s, { p4: JB.P4Set.noise(s.spec, s.state, mode) }); assert.equal(s.state.noise, mode, mode); }
+    await set(s, { p4: JB.P4Set.voiceAware(true, 3) }); assert.equal(s.state.voiceAware, true); assert.equal(s.state.voiceAwareLevel, 3);
+    await set(s, { p4: JB.P4Set.voiceAware(false, 3) }); assert.equal(s.state.voiceAware, false);
+    await set(s, { p4: JB.P4Set.spatial(true, "game") }); assert.equal(s.state.spatial, true); assert.equal(s.state.spatialMode, "game");
+    await set(s, { p4: JB.P4Set.balance(true, -7) }); assert.equal(s.state.balanceOn, true); assert.equal(s.state.balance, -7);
+    await set(s, { p4: JB.P4Set.autoOff(true, 120) }); assert.equal(s.state.autoOff, true); assert.equal(s.state.autoOffMinutes, 120);
+    await set(s, { p4: JB.P4Set.autoOff(false, 30) }); assert.equal(s.state.autoOff, false);
+    await set(s, { p4: JB.P4Set.prompts(false) }); assert.equal(s.state.prompts, "tone");
+    await set(s, { p4: JB.P4Set.prompts(true) }); assert.equal(s.state.prompts, "voice");
+    await set(s, { p4: JB.P4Set.button(JB.TAG.BTN_DOUBLE, 0xa1) }); assert.equal(s.state.btnDouble, 0xa1);
+    await set(s, { p4: JB.P4Set.button(JB.TAG.BTN_ANC, 0x0c) }); assert.equal(s.state.btnAnc, 0x0c);
+  }, 1100);
+  // Protocol4 earbuds, 2025 noise-control form (Live Beam 4): no balance, no buttons, battery for both buds and the case
+  await run("live-beam-4", async (s) => {
+    assert.equal(s.state.caps.balance, undefined); assert.equal(s.state.caps.buttons, undefined); assert.equal(s.state.caps.prompts, undefined);
+    assert.ok(s.state.batteryL > 0 && s.state.batteryR > 0 && s.state.batteryCase > 0);
+    for (const mode of ["ambient", "talk", "off", "anc"]) { await set(s, { p4: JB.P4Set.noise(s.spec, s.state, mode) }); assert.equal(s.state.noise, mode, "asc " + mode); }
+  });
+  // A Protocol4 model with no noise control (Tune 530BT)
+  await run("tune-530bt", async (s) => { assert.equal(s.state.caps.noise, undefined); assert.ok(s.state.caps.battery); assert.ok(s.state.caps.autoOff); });
+  // RACE headset (Tune 770NC)
+  await run("tune-770nc", async (s) => {
+    for (const c of ["noise", "ambientLevel", "battery", "autoOff", "voiceAware", "balance", "prompts", "volumeLimit"]) assert.ok(s.state.caps[c], c);
+    assert.equal(s.state.caps.inEar, undefined);
+    for (const mode of ["ambient", "talk", "off", "anc"]) { await set(s, { race: JB.RaceSet.noise(s.spec, mode) }); assert.equal(s.state.noise, mode, "race " + mode); }
+    await set(s, { race: JB.RaceSet.ambientLevel(-4) }); assert.equal(s.state.ambientLevel, -4);
+    await set(s, { race: JB.RaceSet.autoOff(true, 60) }); assert.equal(s.state.autoOff, true); assert.equal(s.state.autoOffMinutes, 60);
+    await set(s, { race: JB.RaceSet.voiceAwareLevel(3) }); await set(s, { race: JB.RaceSet.voiceAwareOn(true) }); assert.equal(s.state.voiceAware, true); assert.equal(s.state.voiceAwareLevel, 3);
+    await set(s, { race: JB.RaceSet.balance(true, 5) }); assert.equal(s.state.balanceOn, true); assert.equal(s.state.balance, 5);
+    await set(s, { race: JB.RaceSet.prompts("tone") }); assert.equal(s.state.prompts, "tone");
+    await set(s, { race: JB.RaceSet.prompts("off") }); assert.equal(s.state.prompts, "off");
+    await set(s, { race: JB.RaceSet.volumeLimit(true) }); assert.equal(s.state.volumeLimit, true);
+  }, 1400);
+  // RACE earbuds (Tour Pro 3)
+  await run("tour-pro-3", async (s) => {
+    assert.ok(s.state.caps.noise && s.state.caps.inEar && s.state.caps.autoOff);
+    assert.equal(s.state.caps.voiceAware, undefined); assert.equal(s.state.caps.balance, undefined);
+    assert.equal(s.state.batteryL, 82); assert.equal(s.state.batteryR, 79); assert.equal(s.state.batteryCase, 64);
+    for (const mode of ["ambient", "talk", "off", "anc"]) { await set(s, { race: JB.RaceSet.noise(s.spec, mode) }); assert.equal(s.state.noise, mode, "buds " + mode); }
+    await set(s, { race: JB.RaceSet.inEar(false) }); assert.equal(s.state.inEar, false);
+  }, 1200);
+  // A demo-only model behaves like Protocol4 in the demo and is marked so; the generic entries too.
+  for (const id of ["live-buds-3", "tourone-m2", "jbl-generic", "jbl-generic-buds"]) {
+    await run(id, async (s) => { assert.equal(s.state.ready, true); assert.ok(s.state.caps.battery, id); assert.equal(s.protocol, "p4"); assert.equal(s.spec.demoOnly, true); });
+  }
+  // Nothing answering for a while is reported as "busy" (another controller holds the headphones).
+  {
+    const dead = { kind: "native", service: "x", mtu: 100, send() {}, onData() {}, close() {} };
+    const s = new JblSession(dead, "tune-780nc");
+    let busy = 0; s.on("busy", () => busy++);
+    s.start(); await sleep(9300);
+    assert.equal(busy, 1); assert.equal(s.state.noReply, true);
+    s.close();
+  }
+  ok("JBL sessions: Protocol4 and RACE headphones and earbuds round-trip every setting; silent device reports busy");
+}
+
+// 20. JBL catalogue: names, scenes, status, protocol and link per model.
+{
+  const expect = {
+    "JBL Tour One M3": "tourone-m3", "JBL Tour One M2": "tourone-m2", "JBL Tune 780NC": "tune-780nc", "JBL Tune 770NC": "tune-770nc", "JBL Tune 760NC": "tune-760nc", "JBL Tune 520BT": "tune-520bt", "JBL Tune 520BT2": "tune-520bt2",
+    "JBL Live 780NC": "live-780nc", "JBL Live 770NC": "live-770nc", "JBL Tour Pro 3": "tour-pro-3", "JBL Live Buds 3": "live-buds-3", "JBL Live Buds 4": "live-buds-4",
+    "JBL Wave Beam 3": "wave-beam-3", "JBL Vibe Flex 3": "vibe-flex-3", "JBL Tune Buds 3": "tune-buds-3", "JBL Endurance Peak 3": "jbl-generic-buds", "JBL Club One": "jbl-generic",
+    "WH-1000XM6": "xm6", "Galaxy Buds2 Pro (1234)": "galaxybuds2pro",
+  };
+  for (const [name, id] of Object.entries(expect)) assert.equal(modelForName(name), id, name);
+  const jbls = Object.values(MODELS).filter((m) => m.driver === "jbl");
+  assert.equal(jbls.length, JB.JBL_MODELS.length);
+  const scenes = new globalThis.Set(["jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex"]);
+  for (const m of jbls) {
+    assert.equal(m.brand, "JBL"); assert.equal(m.status, "experimental"); assert.ok(m.preview, m.id + " has a demo");
+    assert.ok(scenes.has(m.scene), m.id + " scene " + m.scene);
+    assert.equal(m.kind === "earbuds", ["jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex"].includes(m.scene), m.id + " kind matches scene");
+    assert.equal(fallbackSceneFor(m.id), m.kind === "earbuds" ? "sony-wfxm5" : "overear");
+    const spec = JB.SPECS[m.id];
+    assert.equal(m.link, JB.linkOf(spec));
+    if (spec.protocol === "p4") assert.deepEqual(m.ble, { service: JB.UUID.service, notify: JB.UUID.notify, write: JB.UUID.write });
+    if (spec.protocol === "race") assert.deepEqual(m.uuids, [JB.UUID.airoha]);
+  }
+  // Which models get real control: every one with a documented protocol; the rest are demo only.
+  const demoOnly = jbls.filter((m) => !m.link).map((m) => m.id).sort();
+  assert.deepEqual(demoOnly, ["jbl-generic", "jbl-generic-buds", "live-670nc", "live-770nc", "live-beam-3", "live-buds-3", "live-flex-3", "tourone-m2", "tune-510bt", "tune-520bt", "tune-720bt", "tune-760nc"]);
+  assert.deepEqual(MODELS["tune-530bt"].noise, []);
+  assert.deepEqual(MODELS["tune-780nc"].noise.map((n) => n.value), ["anc", "ambient", "talk", "off"]);
+  assert.equal(batteryOf("tune-780nc", { batteryL: 80, chargingL: true }).pct, 80);
+  assert.deepEqual(batteryOf("live-beam-4", { batteryL: 70, batteryR: 60, batteryCase: 90 }).parts, { L: 70, R: 60, C: 90 });
+  assert.equal(noiseOf("tune-780nc", { noise: "talk" }), "talk");
+  assert.equal(JB_DEFAULT.noise, "off");
+  ok(`JBL catalogue (${jbls.length} entries, names, scenes, links, demo-only models)`);
+}
+
 // Device catalogue: names map to the right model and driver.
 {
   assert.equal(modelForName("WH-1000XM6"), "xm6");
@@ -444,7 +645,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro"].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }

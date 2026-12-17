@@ -47,6 +47,7 @@ Only one app at a time can hold a device's control channel. If Sony's or soundco
 | Path | How it works | Status |
 | --- | --- | --- |
 | Native (default) | `bridge/SonyBridge.cs`, precompiled to `HeadsetBridge.exe` by `npm run build:bridge` (the .NET Framework compiler built into Windows; a source checkout without the exe falls back to compiling it through PowerShell), opens an RFCOMM socket to the device's service UUID with Winsock (`AF_BTH`). Needs no extra installs. | Verified on a real XM6 (reads) |
+| Bluetooth LE (GATT) | The same bridge, built with the Windows Runtime Bluetooth LE API when the build machine has it (see [Bluetooth LE transport](#bluetooth-le-transport)). Used by JBL's Protocol4 models. | Experimental, untested on hardware |
 | Web Serial | Chromium's Bluetooth RFCOMM serial support, inside Electron | Fallback, untested |
 | Demo | Byte-level simulated devices (`src/protocol/fake-device.js`, `src/protocol/soundcore/fake-device.js`) | Works |
 
@@ -54,6 +55,49 @@ Service UUIDs:
 
 - XM6: V2 `956c7b26-d49a-4ba8-b03f-b17d393cb6e2`, then V1 `96cc203e-5068-46ad-b32d-e316f5e069ba`.
 - Liberty 4 NC: `0cf12d31-fac3-4553-bd80-d6832e7b3947`, then SPP `00001101-0000-1000-8000-00805f9b34fb`.
+
+## Bluetooth LE transport
+
+Some headphones (JBL's 2024 and later models, and others) are controlled over Bluetooth LE GATT instead of
+an RFCOMM serial port. The bridge speaks both, with one line protocol, so a driver only has to say which
+UUIDs to use. Nothing in it is specific to a brand.
+
+Bridge lines (one per line, stdin and stdout of `HeadsetBridge.exe`, bytes as hex):
+
+| Line | Direction | Meaning |
+| --- | --- | --- |
+| `BLECONNECT <12-hex-address> <service-uuid> <notify-uuid> <write-uuid> [utf8-name-as-hex]` | app to bridge | Open a GATT link: find the device, hold the connection, subscribe to the notify characteristic. The optional name lets the bridge find a dual-mode device by its advertisement when the address alone has no LE record. |
+| `INFO mtu <n>` , `INFO ...` | bridge to app | Progress while connecting. `mtu` is the ATT payload size, the most bytes one write can carry. |
+| `CONNECTED <address> <service-uuid>` | bridge to app | The link is up. |
+| `ERR connect: UNREACHABLE <reason>` , `ERR connect: BUSY ...` | bridge to app | The device was not found or would not connect (out of range, not paired, or another app holds it). |
+| `TX <hex>` | app to bridge | One GATT write **with** response. |
+| `TXNR <hex>` | app to bridge | One GATT write **without** response. |
+| `RX <hex>` | bridge to app | One notification from the device, as sent (one notification, one line). |
+| `CLOSE` / `CLOSED <reason>` | both | Close the link / the link closed. |
+
+`TX`, `RX`, `CLOSE` and `CLOSED` are the same lines the RFCOMM link uses, so the existing code paths are shared;
+only one link (RFCOMM or LE) is open at a time. The PowerShell fallback (a source checkout without the exe) cannot
+do Bluetooth LE and answers `BLECONNECT` with an error; run `npm run build:bridge` to get it.
+
+Renderer side, `src/renderer/transports.js`:
+
+```js
+const t = await openBle(address, onInfo, { service, notify, write, name });
+// t = { kind: "native", link: "ble", service, mtu, send(bytes, { noResponse }), onData(cb), onClose(cb), close() }
+```
+
+`address` is the 12 hex digits of the Bluetooth address (colons are ignored), `onInfo` receives the `INFO` text, `name`
+is optional. `t.send` is one write (with response unless `noResponse`); `onData` gets one callback per notification, with
+no reassembly (the driver's parser does that). It rejects with the bridge's error text.
+A model opts in by listing `ble: { service, notify, write }` in its `models.js` entry (see the JBL ones); the
+connect code in `store.js` then calls `openBle` instead of `openNative`.
+
+Build requirements: **no Windows SDK and no newer .NET are needed.** `npm run build:bridge` uses the .NET Framework
+`csc.exe` that ships with Windows and adds Bluetooth LE when these files exist: `Windows.Devices.winmd`,
+`Windows.Foundation.winmd` and `Windows.Storage.winmd` in `%WINDIR%\System32\WinMetadata` (present on Windows 10 and 11),
+and `System.Runtime.dll` and `System.Runtime.InteropServices.WindowsRuntime.dll` in the .NET Framework 4 directory. If any is missing
+it prints a warning and builds RFCOMM only. Pairing: the headphones must be paired in Windows Bluetooth settings (a
+dual-mode device's classic pairing also covers LE).
 
 ## Sony protocol (WH-1000XM6)
 
@@ -123,6 +167,42 @@ byte and round-trips every setting on all nine simulated models.
 - Deliberately not sent: firmware update, factory reset, reboot / power off, "Find my earbuds" (a loud beep),
   and debug or hidden-mode messages.
 
+## JBL protocol (headphones and earbuds)
+
+Two protocols, chosen per model in `src/protocol/jbl/commands.js` (every model there says which one has evidence):
+
+- **Protocol4** over Bluetooth LE GATT (JBL's 2024 to 2026 models). Service `65786365-6c70-6f69-6e74-2e636f6d0000`, notifications on `...0001`,
+  writes on `...0002`. Frames are `00 DD | command u16 | packet count | index | payload length u16 | payload` (little endian, no checksum);
+  GET sends a list of tag ids, SET sends tag / length / value entries, and every SET is answered with a notification carrying the
+  resulting state, then an acknowledgement. Learned from NeoHBz/JBLProtocol4 (verified there on a Tune 780NC), with the model table and the
+  2025 noise-control form from SoundCtrl's notes and the Tune 680NC checks in JblTray.
+- **Airoha RACE** over RFCOMM (`00000000-0000-0000-0099-aabbccddeeff`), JBL's 2023 Airoha models. Frames are `05 | type | length | race id | payload`.
+  Learned from Wayn-Git/JBL-Headphones-Linux (verified there on a Tune 770NC), and, for the Tour Pro 3 earbuds, from SoundCtrl's notes.
+
+What the app changes, where the model has it: noise control (noise cancelling, Ambient Aware, TalkThru, off), the ambient level (RACE headsets),
+VoiceAware and its level, spatial sound and its mode (Protocol4), left / right balance, auto power off, voice prompts, the volume limiter and
+wear detection (RACE), the button actions (Tune 680NC, 780NC, 785NC), and battery (each bud and the case on earbuds). A model shows only what it reports.
+
+| Control | Models |
+| --- | --- |
+| Real control, Protocol4 (Bluetooth LE) | Tour One M3; Tune 780NC, 785NC, 680NC, 730BT, 735BT, 530BT, 535BT, 520BT2; Live 780NC, Live 680NC; Live Beam 4, Live Buds 4, Live Flex 4; Tune / Vibe / Wave Beam 3, Buds 3, Flex 3 |
+| Real control, Airoha RACE (RFCOMM) | Tune 770NC, Tune 670NC (headset variant); Tour Pro 3 (earbud variant) |
+| Demo only (no control protocol documented; the app sends such a model nothing) | Tour One M2, Live 770NC, Live 670NC, Tune 760NC, 720BT, 520BT, 510BT, Live Buds 3, Live Beam 3, Live Flex 3, and any other JBL |
+
+Honest limits: this is all built from other people's reverse engineering and not yet checked on any JBL hardware by this project. Everything is
+"experimental". The older "AA" protocol (Live 770NC, Live 670NC, Live Beam 3, Live Flex 3, Tour One M2, Tune 520BT and 720BT) is not implemented, and Tune 760NC and 510BT have
+no public evidence at all. Live Buds 3 uses Airoha but nobody published its noise-control mapping, so it is demo only too. The equalizer is not supported: Protocol4's
+curve format is not decoded and on RACE it needs non-volatile writes.
+
+JBL headphones accept **one controller at a time**. When the phone app holds the control channel the headphones do not answer; the app then says
+"Close the JBL Headphones app on your phone, then try again."
+
+Deliberately not sent (the session checks every outgoing frame against an allow-list, so even the raw-send path cannot): firmware update (Protocol4
+commands `0x0101` to `0x0104` and feature `0x1F00`, Airoha FOTA `0x1Cxx`, flash `0x0300` to `0x05FF`), factory reset (`0x00FF`, feature `0x000F`),
+power off (`0x0011`, RACE key events `0x1101`), analytics clean-up (`0x02FF`), anything that writes a non-volatile key (RACE `0x0A00` / `0x0A01`: equalizer curves and voice assistant),
+live and saved equalizer curves (`0x0E01`, `0x0E02`, RACE `0x0E03`, `0x09FD`), LE Audio and Auracast (`0x0BA0`, `0x0B81`, `0x0B86`, RACE `0x0093`), pairing mode (`0x0BA5`), "Find my buds"
+(RACE `0x2C00`, `0x2C01`), Smart Audio and Video (`0x100F`), the authentication tags, and serial number, address, name and other identity tags.
+
 ## Code map
 
 ```text
@@ -131,8 +211,10 @@ bridge/                 Native RFCOMM bridge (C#, precompiled to HeadsetBridge.e
 src/protocol/           Sony framing, commands, session, simulated XM6
 src/protocol/soundcore/ soundcore framing, commands, session, simulated Liberty 4 NC
 src/protocol/samsung/   Galaxy Buds framing (CRC), commands, session, simulated Galaxy Buds (nine models)
+src/protocol/jbl/       JBL Protocol4 (BLE) and Airoha RACE framing, commands, allow-listed session, simulated headphones
 src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   models.js             device catalogue: drivers (protocol families) and models (products)
+  ui/jbl-panels.js      JBL Sound / Controls / Device panels
   ui/report.js          "Report my device" (capability report → GitHub issue)
   ui/eq-profiles.js     "Sound for" EQ profiles
   scene/xm-glb.js       glTF over-ear model: recolouring, part grouping, explode, touch overlay
@@ -167,6 +249,8 @@ double-click the case to open or close the lid.
 | soundcore Liberty 4 NC | soundcore | Verified |
 | Samsung Galaxy Buds, Buds+, Buds Live, Buds Pro, Buds2, Buds2 Pro, Buds FE, Buds3, Buds3 Pro | Samsung | Experimental: built from GalaxyBudsClient and real captures, not yet confirmed on hardware |
 | Other Samsung Galaxy earbuds | Samsung | Experimental: battery only |
+| JBL Tour One M3, Tune 780NC / 785NC / 680NC / 770NC / 670NC and more, Live 780NC / 680NC, Live Beam / Buds / Flex 4, Tune / Vibe / Wave Beam / Buds / Flex 3, Tour Pro 3 | JBL | Experimental: control built from open-source protocol notes, not yet confirmed on hardware ([details](#jbl-protocol-headphones-and-earbuds)) |
+| JBL Tour One M2, Live 770NC / 670NC, Tune 760NC / 720BT / 520BT / 510BT, Live Buds 3, Live Beam 3, Live Flex 3 | JBL | Demo only: no documented control protocol, nothing is sent to the real device |
 | Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
@@ -174,6 +258,22 @@ double-click the case to open or close the lid.
 
 Have another headset? Connect it, open **Device → Report my device** and post the report. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for adding a device in code.
+
+## Credits
+
+Protocols were learned from these open-source projects. Headset Studio's code is its own implementation (nothing was copied from them);
+where a project is GPL-licensed it was read for facts only and the behaviour is re-implemented here.
+
+| Project | Used for | Licence |
+| --- | --- | --- |
+| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing | AGPL-3.0 |
+| [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) | soundcore | GPL-3.0 |
+| [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) | Samsung Galaxy Buds | GPL-3.0 |
+| [NeoHBz/JBLProtocol4](https://github.com/NeoHBz/JBLProtocol4) | JBL Protocol4 framing, tags and captures | MIT |
+| [mahmutorhan/JblTray](https://github.com/mahmutorhan/JblTray) | JBL Protocol4 cross-check (Tune 680NC) | MIT |
+| [edsuuu/OpenHeadphones](https://github.com/edsuuu/OpenHeadphones) | JBL model and protocol table | MIT |
+| [Wayn-Git/JBL-Headphones-Linux](https://github.com/Wayn-Git/JBL-Headphones-Linux) | JBL Airoha RACE commands (Tune 770NC) | MIT |
+| [VoidedKN0X/SoundCtrl](https://github.com/VoidedKN0X/SoundCtrl) | JBL model-to-protocol mapping, 2025 noise-control form, Tour Pro 3 (read as notes only) | GPL-3.0 |
 
 ## License and trademarks
 
@@ -183,8 +283,8 @@ protocol research from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadget
 [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0); thanks to all three projects.
 
 Headset Studio is an independent project. It is not affiliated with, endorsed by or sponsored by Sony
-Group Corporation, Anker Innovations (soundcore), Samsung Electronics or Apple Inc. Sony, WH-1000XM6, soundcore,
-Liberty, Samsung and Galaxy Buds are
+Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL) or Apple Inc. Sony, WH-1000XM6, soundcore,
+Liberty, Samsung, Galaxy Buds and JBL are
 trademarks of their owners and are used here only to say which devices the app works with.
 The app changes headset settings over Bluetooth using reverse-engineered protocols; it never touches
 firmware. Use it at your own risk.

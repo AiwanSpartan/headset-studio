@@ -47,6 +47,9 @@ results didn't settle anything for either device, and reading the code did.
 | Sony (XM6 noise control) | mos9527/SonyHeadphonesClient `libmdr` headers | check before copying code |
 | soundcore | [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30), the per-device module (Liberty 4 NC = `A3947`) | GPL-3.0 |
 | Samsung Galaxy Buds | GalaxyBudsClient | GPL-3.0 |
+| JBL (Protocol4, Bluetooth LE) | NeoHBz/JBLProtocol4, JblTray, OpenHeadphones | MIT |
+| JBL (Airoha RACE) | Wayn-Git/JBL-Headphones-Linux | MIT |
+| JBL (model table, 2025 noise control) | VoidedKN0X/SoundCtrl (notes only, no code copied) | GPL-3.0 |
 | Nothing, CMF | Gadgetbridge | AGPL-3.0 |
 | Huawei FreeBuds | OpenFreebuds | GPL-3.0 |
 | USB gaming headsets | HeadsetControl | GPL-3.0 |

@@ -3,6 +3,7 @@ import { hex } from "../protocol/framing.js";
 import { createDemoTransport } from "../protocol/fake-device.js";
 import { createLibertyDemoTransport } from "../protocol/soundcore/fake-device.js";
 import { createSamsungDemoTransport } from "../protocol/samsung/fake-device.js";
+import { createJblDemoTransport } from "../protocol/jbl/fake-device.js";
 import { driverOf } from "./models.js";
 
 const SONY_UUIDS = ["956c7b26-d49a-4ba8-b03f-b17d393cb6e2", "96cc203e-5068-46ad-b32d-e316f5e069ba"];
@@ -65,7 +66,8 @@ class Bridge {
     });
   }
 
-  async connect(address, onInfo, uuids = null) {
+  // `command` is the whole line that opens the link: "CONNECT <addr> [uuids]" (RFCOMM) or "BLECONNECT <addr> ..." (Bluetooth LE).
+  async connect(address, onInfo, uuids = null, command = null) {
     await this.start();
     return new Promise((resolve, reject) => {
       const off = this._wait((cmd, rest) => {
@@ -74,7 +76,7 @@ class Bridge {
         if (cmd === "ERR" && rest.startsWith("connect")) { off(); reject(new Error(rest.replace(/^connect:\s*/, ""))); }
         if (cmd === "EXIT") { off(); reject(new Error("Bridge stopped")); }
       });
-      native.bridgeSend("CONNECT " + address + (uuids && uuids.length ? " " + uuids.join(",") : ""));
+      native.bridgeSend(command || "CONNECT " + address + (uuids && uuids.length ? " " + uuids.join(",") : ""));
     });
   }
 }
@@ -87,6 +89,42 @@ export async function openNative(address, onInfo, uuids) {
     kind: "native",
     service,
     send: (bytes) => native.bridgeSend("TX " + hex(bytes)),
+    onData: (cb) => (bridge.dataCb = cb),
+    onClose: (cb) => (bridge.closeCb = cb),
+    close: () => { bridge.closeCb = null; return native.bridgeSend("CLOSE"); },
+  };
+}
+
+/**
+ * Bluetooth LE GATT link through the bridge (generic: the UUIDs are parameters, so any LE device with one
+ * "notify" and one "write" characteristic works; JBL's Protocol4 and Bowers & Wilkins use it).
+ *   address  12 hex digits of the device's Bluetooth address
+ *   gatt     { service, notify, write, name? }: UUIDs of the service and its two characteristics; `name` (optional) is the
+ *            device name, used to find it by its advertisement if the address alone doesn't connect (dual-mode devices)
+ *   onInfo   called with each INFO line the bridge sends while connecting ("mtu 247", ...)
+ * Resolves to a transport like openNative's, plus `mtu` (bytes per write, the ATT payload) and `send(bytes, {noResponse})`:
+ * one write per call, with response by default (what Protocol4 wants), without response when `noResponse` is set.
+ * Incoming notifications arrive one per onData call, exactly as the device sent them (one GATT notification = one chunk).
+ * Rejects with the bridge's error text: "UNREACHABLE ..." (not in range, not paired or another app holds the device) or "BUSY ...".
+ */
+export async function openBle(address, onInfo, gatt) {
+  const { service, notify, write, name } = gatt || {};
+  if (!service || !notify || !write) throw new Error("Bluetooth LE needs service, notify and write UUIDs");
+  const nameHex = name ? Array.from(new TextEncoder().encode(name), (b) => b.toString(16).padStart(2, "0")).join("") : "";
+  let mtu = 20;
+  const info = (line) => {
+    const m = /^mtu\s+(\d+)/.exec(line);
+    if (m) mtu = parseInt(m[1], 10);
+    onInfo && onInfo(line);
+  };
+  const connected = await bridge.connect(address, info, null,
+    `BLECONNECT ${String(address).replace(/[^0-9a-f]/gi, "").toUpperCase()} ${service} ${notify} ${write}${nameHex ? " " + nameHex : ""}`);
+  return {
+    kind: "native",
+    link: "ble",
+    service: connected,
+    mtu,
+    send: (bytes, opts = {}) => native.bridgeSend((opts.noResponse ? "TXNR " : "TX ") + hex(bytes)),
     onData: (cb) => (bridge.dataCb = cb),
     onClose: (cb) => (bridge.closeCb = cb),
     close: () => { bridge.closeCb = null; return native.bridgeSend("CLOSE"); },
@@ -135,7 +173,7 @@ export async function openWebSerial(uuids = SONY_UUIDS) {
 /* ------------------------------------------------------------------ demo */
 
 // Each demo device is built with the model id (the Samsung simulator speaks a different layout per model).
-const DRIVER_DEMO = { sony: createDemoTransport, soundcore: createLibertyDemoTransport, samsung: createSamsungDemoTransport };
+const DRIVER_DEMO = { sony: createDemoTransport, soundcore: createLibertyDemoTransport, samsung: createSamsungDemoTransport, jbl: createJblDemoTransport };
 export function openDemo(model = "xm6") {
   const t = DRIVER_DEMO[driverOf(model)](model);
   t.onClose = () => {};

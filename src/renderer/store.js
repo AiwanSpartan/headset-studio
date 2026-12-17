@@ -7,8 +7,10 @@ import { DEFAULT_STATE as SC_DEFAULT, SoundcoreSession } from "../protocol/sound
 import { Set as ScCmd, Get as ScGet } from "../protocol/soundcore/commands.js";
 import { SamsungSession, DEFAULT_STATE as SM_DEFAULT } from "../protocol/samsung/session.js";
 import { Set as SmCmd, specOf as samsungSpec } from "../protocol/samsung/commands.js";
-import { openNative, openWebSerial, openDemo, bridge } from "./transports.js";
-import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, GENERIC_TO_SC } from "./models.js";
+import { JblSession, DEFAULT_STATE as JBL_DEFAULT } from "../protocol/jbl/session.js";
+import { P4Set as JblP4, RaceSet as JblRace } from "../protocol/jbl/commands.js";
+import { openNative, openBle, openWebSerial, openDemo, bridge } from "./transports.js";
+import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, GENERIC_TO_SC } from "./models.js";
 import { rememberDevice, deviceId } from "./devices.js";
 
 const LAST_DEVICE = "xm6.lastDevice";
@@ -17,8 +19,8 @@ const LAST_MODEL = "studio.model";
 
 // Per-driver pieces: the session that speaks the protocol and the state it starts from.
 // Each session is built with the transport and the model id (the Samsung one needs it to pick the message layout).
-const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession };
-const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT };
+const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession };
+const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT };
 const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
 const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
 
@@ -84,6 +86,7 @@ export const actions = {
   setNoiseMode(mode) {
     if (isSoundcore(store.model)) actions.sc.soundModes({ ambient: GENERIC_TO_SC[mode] || "nc" });
     else if (isSamsung(store.model)) actions.sm.noise(mode);
+    else if (isJbl(store.model)) actions.jbl.noise(mode);
     else actions.setNoise({ noiseMode: mode });
   },
   setNoise(p) {
@@ -127,16 +130,21 @@ export const actions = {
   powerOff() { send(Cmd.powerOff()); log("info", "Power off sent"); },
   refreshAll() {
     if (!connected() || isSamsung(store.model)) return; // Galaxy Buds push their status themselves
-    
+    if (isJbl(store.model)) { store.session._readAll(); return; }
     if (isSoundcore(store.model)) { store.session.send(ScGet.state()); store.session.send(ScGet.ldac()); return; }
     store.session.send(Get.init());
     store.session.state.ready = false;
     setTimeout(() => store.session && store.session._afterInit(), 600);
   },
-  refreshBattery() { if (connected() && !isSamsung(store.model)) store.session.send(isSoundcore(store.model) ? ScGet.state() : Get.battery()); },
+  refreshBattery() {
+    if (!connected() || isSamsung(store.model)) return;
+    if (isJbl(store.model)) { store.session._readAll(); return; }
+    store.session.send(isSoundcore(store.model) ? ScGet.state() : Get.battery());
+  },
   sendRaw(type, bytes) {
     if (!connected()) { log("err", "Not connected"); return; }
-    if (isSamsung(store.model)) store.session.sendRaw(bytes[0], bytes.slice(1));
+    if (isJbl(store.model)) store.session.sendRaw(bytes); // checked against the allow-list like everything else
+    else if (isSamsung(store.model)) store.session.sendRaw(bytes[0], bytes.slice(1));
     else if (isSoundcore(store.model)) store.session.sendRaw([bytes[0], bytes[1]], bytes.slice(2));
     else store.session.sendRaw(type === 0x0e ? MT.CMD2 : MT.CMD1, bytes);
   },
@@ -226,6 +234,46 @@ export const actions = {
     balance(v) { patchState({ balance: v }); send(SmCmd.balance(v)); },
   },
 
+  /* ---------- JBL ---------- */
+  // Every request is built from the allow-listed builders and checked again by the session before it is sent.
+  jbl: {
+    spec: () => (store.session && store.session.spec) || null,
+    isRace: () => actions.jbl.spec()?.protocol === "race",
+    /** "anc" | "ambient" | "talk" | "off". A mode the model doesn't have falls back to the first one it does. */
+    noise(mode) {
+      const M = modelInfo(store.model), spec = actions.jbl.spec();
+      if (M.noise.length && !M.noise.some((n) => n.value === mode)) mode = M.noise[0].value;
+      patchState({ noise: mode });
+      if (!spec) return;
+      send(actions.jbl.isRace() ? { race: JblRace.noise(spec, mode), label: "noise control", key: "noise" } : { p4: JblP4.noise(spec, store.state, mode), label: "noise control", key: "noise" });
+    },
+    /** RACE headsets: -10..10 */
+    ambientLevel(v) { patchState({ ambientLevel: v }); send({ race: JblRace.ambientLevel(v), label: "ambient level", key: "ambientLevel" }); },
+    autoOff(on, minutes = store.state.autoOffMinutes) {
+      patchState({ autoOff: on, autoOffMinutes: minutes });
+      send(actions.jbl.isRace() ? { race: JblRace.autoOff(on, minutes), label: "auto power off", key: "autoOff" } : { p4: JblP4.autoOff(on, minutes), label: "auto power off", key: "autoOff" });
+    },
+    voiceAware(on, level = store.state.voiceAwareLevel) {
+      patchState({ voiceAware: on, voiceAwareLevel: level });
+      if (actions.jbl.isRace()) send([{ race: JblRace.voiceAwareLevel(level), label: "VoiceAware level", key: "vaLevel" }, { race: JblRace.voiceAwareOn(on), label: "VoiceAware", key: "vaOn" }]);
+      else send({ p4: JblP4.voiceAware(on, level), label: "VoiceAware", key: "voiceAware" });
+    },
+    spatial(on, mode = store.state.spatialMode) { patchState({ spatial: on, spatialMode: mode }); send({ p4: JblP4.spatial(on, mode), label: "spatial sound", key: "spatial" }); },
+    balance(on, b = store.state.balance) {
+      patchState({ balanceOn: on, balance: b });
+      send(actions.jbl.isRace() ? { race: JblRace.balance(on, b), label: "balance", key: "balance" } : { p4: JblP4.balance(on, b), label: "balance", key: "balance" });
+    },
+    /** "voice" | "tone" | "off" (Protocol4 models only have on or off: "tone" is off there) */
+    prompts(mode) {
+      patchState({ prompts: mode });
+      send(actions.jbl.isRace() ? { race: JblRace.prompts(mode), label: "voice prompts", key: "prompts" } : { p4: JblP4.prompts(mode === "voice"), label: "voice prompts", key: "prompts" });
+    },
+    volumeLimit(on) { patchState({ volumeLimit: on }); send({ race: JblRace.volumeLimit(on), label: "volume limiter", key: "volumeLimit" }); },
+    inEar(on) { patchState({ inEar: on }); send({ race: JblRace.inEar(on), label: "wear detection", key: "inEar" }); },
+    /** key: one of the BUTTONS keys or "btnAnc"; tag: the Protocol4 tag of that button */
+    button(key, tag, code) { patchState({ [key]: code }); send({ p4: JblP4.button(tag, code), label: "button", key: "btn" + tag }); },
+  },
+
   /* ---------- custom EQ presets (stored on this PC) ---------- */
   myPresets() {
     try { return JSON.parse(localStorage.getItem(MY_PRESETS) || "[]").filter((p) => (p.model || "xm6") === store.model); } catch { return []; }
@@ -254,10 +302,13 @@ export const actions = {
     actions.setModel(model, true);
     const M = modelInfo(model);
     setConn({ status: "connecting", kind: target.kind, name: target.name || null, address: target.address || null, error: null, info: "Opening Bluetooth link…" });
-    log("info", `Connecting via ${target.kind}${target.address ? " to " + target.address : ""}`);
+    log("info", `Connecting via ${target.kind}${target.address ? " to " + maskAddress(target.address) : ""}`);
     let t;
     try {
-      if (target.kind === "native") t = await openNative(target.address, (info) => { setConn({ info }); log("info", info); }, M.uuids);
+      if (M.driver === "jbl" && target.kind !== "demo" && !M.link) throw new Error("JBL-UNSUPPORTED");
+      if (M.driver === "jbl" && target.kind === "native" && M.link === "ble") t = await openBle(target.address, (info) => { setConn({ info }); log("info", info); }, { ...M.ble, name: target.name });
+      else if (M.driver === "jbl" && target.kind === "webserial" && M.link === "ble") throw new Error("JBL-NEEDS-NATIVE");
+      else if (target.kind === "native") t = await openNative(target.address, (info) => { setConn({ info }); log("info", info); }, M.uuids);
       else if (target.kind === "webserial") t = await openWebSerial(M.uuids);
       else t = openDemo(model);
     } catch (e) {
@@ -271,6 +322,8 @@ export const actions = {
     store.known = s.known;
     s.on("log", (l) => log(l.kind, l.text));
     s.on("state", ({ patch, fromDevice }) => { if (fromDevice) patchState(patch, "device"); });
+    // JBL: a headset only talks to one controller at a time. No answer at all usually means the phone app has it.
+    if (M.driver === "jbl" && target.kind !== "demo") s.on("busy", () => { if (store.session === s) actions.disconnect(true, JBL_BUSY); });
     t.onClose && t.onClose((why) => {
       log("warn", "Link closed: " + why);
       // Some changes (like connection priority) make the headset drop and rejoin: follow it back.
@@ -313,8 +366,15 @@ async function autoReconnect(target) {
   if (store.reconnectToken === token) setConn({ status: "idle", info: "", error: "The headphones disconnected. Press Connect when they're back." });
 }
 
+const JBL_BUSY = "Close the JBL Headphones app on your phone, then try again.";
+/** Bluetooth addresses are not logged in full. */
+const maskAddress = (a) => String(a).replace(/[0-9a-f]{2}([:-]?)(?=(?:[0-9a-f]{2}\1?){2,}[0-9a-f]{2}$)/gi, "••$1");
+
 function friendlyError(e) {
   const m = String(e && e.message || e);
+  if (m === "JBL-UNSUPPORTED") return "This JBL model isn't supported yet (its control protocol isn't documented), so the app only shows it in the demo.";
+  if (m === "JBL-NEEDS-NATIVE") return "JBL headphones need the desktop app's Bluetooth LE bridge (Windows).";
+  if (store.model && isJbl(store.model) && /UNREACHABLE|BUSY|GATT|access|denied|refused|timed out|failed to respond/i.test(m)) return JBL_BUSY + " If that doesn't help, check that they are on, nearby and paired with this PC.";
   if (/^BUSY/.test(m)) return "Another app on this PC already has the headphones' control channel open. Close it (or the other copy of this app) and try again.";
   if (/failed to respond|timed out|10060/i.test(m)) return modelInfo(store.model).kind === "earbuds"
     ? `The earbuds didn't answer. Take them out of the case (or open the lid) and make sure the ${modelInfo(store.model).brand === "Samsung" ? "Galaxy Wearable" : "soundcore"} app on your phone isn't connected.`

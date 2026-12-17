@@ -10,6 +10,7 @@
 // transports.js and main.js).
 
 import { SPECS, UUID as SAMSUNG_UUID } from "../protocol/samsung/commands.js";
+import { JBL_MODELS, UUID as JBL_UUID } from "../protocol/jbl/commands.js";
 
 export const DRIVERS = {
   sony: {
@@ -47,6 +48,20 @@ export const DRIVERS = {
       { value: "off", label: "Off", icon: "off", hint: "No processing" },
     ],
   },
+  // JBL headphones and earbuds. Two control protocols: Protocol4 over Bluetooth LE (2024 and later) and Airoha RACE over
+  // RFCOMM (2023 Airoha models); each model below says which it uses, or that it only has a demo (nothing is sent).
+  jbl: {
+    id: "jbl",
+    label: "JBL",
+    uuids: [JBL_UUID.service],
+    family: /^JBL\b|^(Tune|Live|Tour|Vibe|Wave|Endurance|Quantum|Club|Reflect|Soundgear)\s*(One|Pro|Beam|Buds|Flex|Peak|Run|Pulse|Sense|\d)/i,
+    noise: [
+      { value: "anc", label: "Noise cancelling", icon: "anc", hint: "Blocking outside sound" },
+      { value: "ambient", label: "Ambient Aware", icon: "ambient", hint: "Hearing your surroundings" },
+      { value: "talk", label: "TalkThru", icon: "voice", hint: "Lowering music to talk" },
+      { value: "off", label: "Off", icon: "off", hint: "No processing" },
+    ],
+  },
 };
 
 const model = (m) => ({ ...DRIVERS[m.driver], ...m, driverLabel: DRIVERS[m.driver].label });
@@ -56,6 +71,18 @@ const SAMSUNG_NOISE = DRIVERS.samsung.noise;
 const samsung = (id, scene, match, noise = SAMSUNG_NOISE) => model({
   id, name: SPECS[id].name, brand: "Samsung", kind: "earbuds", driver: "samsung", scene, match, status: "experimental", preview: true,
   uuids: SPECS[id].uuids, noise,
+});
+
+const JBL_NOISE = DRIVERS.jbl.noise;
+// One JBL model from the protocol table: the modes it has become its noise options (none for models without noise control),
+// and a Protocol4 model lists the GATT service/characteristics (opened over Bluetooth LE) where a RACE model lists its RFCOMM service.
+const jbl = (spec) => model({
+  id: spec.id, name: spec.name, brand: "JBL", kind: spec.kind, driver: "jbl", scene: spec.scene, match: spec.match,
+  status: "experimental", preview: true, generic: !!spec.generic || undefined,
+  noise: spec.protocol === null ? JBL_NOISE : JBL_NOISE.filter((n) => spec.modes.includes(n.value)),
+  uuids: spec.protocol === "race" ? [JBL_UUID.airoha] : [JBL_UUID.service],
+  ble: spec.protocol === "p4" ? { service: JBL_UUID.service, notify: JBL_UUID.notify, write: JBL_UUID.write } : undefined,
+  link: spec.protocol === "p4" ? "ble" : spec.protocol === "race" ? "rfcomm" : null,
 });
 
 export const MODELS = {
@@ -101,6 +128,8 @@ export const MODELS = {
     id: "samsung-generic", name: "Samsung earbuds", brand: "Samsung", kind: "earbuds", driver: "samsung", scene: "galaxy-buds2",
     match: null, status: "experimental", generic: true, uuids: SPECS["samsung-generic"].uuids,
   }),
+  // JBL: every model of the protocol table (src/protocol/jbl/commands.js), plus a generic headphone and earbud entry.
+  ...Object.fromEntries(JBL_MODELS.map((m) => [m.id, jbl(m)])),
 };
 
 export const DEFAULT_MODEL = "xm6";
@@ -108,8 +137,11 @@ export const modelInfo = (id) => MODELS[id] || MODELS[DEFAULT_MODEL];
 export const driverOf = (id) => modelInfo(id).driver;
 export const isSoundcore = (id) => driverOf(id) === "soundcore";
 export const isSamsung = (id) => driverOf(id) === "samsung";
-/** Used when a model's 3D scene has no builder yet (the stage can't show it): an existing earbud scene instead of nothing. */
+export const isJbl = (id) => driverOf(id) === "jbl";
+/** Used when a model's 3D scene has no builder yet (the stage can't show it): an existing scene of the same kind instead of nothing. */
 export const SCENE_FALLBACK = "sony-wfxm5";
+export const SCENE_FALLBACK_OVEREAR = "overear";
+export const fallbackSceneFor = (id) => (modelInfo(id).kind === "headphones" ? SCENE_FALLBACK_OVEREAR : SCENE_FALLBACK);
 export const sceneOf = (id) => modelInfo(id).scene;
 /** Every 3D scene some model uses. */
 export const allScenes = () => [...new Set(Object.values(MODELS).map((m) => m.scene))];
@@ -122,7 +154,7 @@ export function modelForName(name = "") {
   if (exact) return exact.id;
   if (DRIVERS.soundcore.family.test(name)) return "liberty";
   if (DRIVERS.samsung.family.test(name)) return "samsung-generic";
-  if (DRIVERS.samsung.family.test(name)) return "samsung-generic";
+  if (DRIVERS.jbl.family.test(name)) return looksLikeEarbuds(name) ? "jbl-generic-buds" : "jbl-generic";
   if (DRIVERS.sony.family.test(name)) return looksLikeEarbuds(name) ? "sony-generic-buds" : "sony-generic";
   return DEFAULT_MODEL;
 }
@@ -132,7 +164,7 @@ export function matchScore(name = "") {
   return Object.values(DRIVERS).some((d) => d.family.test(name)) ? 2 : 0;
 }
 /** For a paired device: is it likely earbuds? (icons only) */
-export const looksLikeEarbuds = (name = "") => /^(LE_)?WF-|LinkBuds|Liberty|Buds|Space A|Sport X/i.test(name);
+export const looksLikeEarbuds = (name = "") => /^(LE_)?WF-|LinkBuds|Liberty|Buds|Space A|Sport X|\b(Beam|Flex|Tour Pro|Endurance|Soundgear)\b/i.test(name);
 
 const SC_TO_GENERIC = { nc: "anc", transparency: "ambient", normal: "off" };
 export const GENERIC_TO_SC = { anc: "nc", ambient: "transparency", off: "normal" };
@@ -140,11 +172,12 @@ export const GENERIC_TO_SC = { anc: "nc", ambient: "transparency", off: "normal"
 /** "anc" | "ambient" | "off" (| "wind" on Sony) for any model. */
 export function noiseOf(id, s) {
   if (isSamsung(id)) return s.noise === "adaptive" ? "anc" : s.noise || "off";
+  if (isJbl(id)) return s.noise || "off";
   return isSoundcore(id) ? SC_TO_GENERIC[s.ambient] || "anc" : s.noiseMode;
 }
 
 /** Is touch control on? (soundcore and Samsung have a lock; Sony has a touch panel switch.) */
-export const touchOn = (id, s) => (isSoundcore(id) || isSamsung(id) ? !s.touchLock : !!s.touchPanel);
+export const touchOn = (id, s) => (isSoundcore(id) || isSamsung(id) ? !s.touchLock : isJbl(id) ? true : !!s.touchPanel);
 
 /** { pct, charging, parts } where parts lists per-bud levels for earbuds. */
 export function batteryOf(id, s) {
@@ -153,6 +186,16 @@ export function batteryOf(id, s) {
     const L = pct(s.batteryL), R = pct(s.batteryR), C = pct(s.batteryCase);
     const buds = [L, R].filter((v) => v != null);
     return { pct: buds.length ? Math.min(...buds) : null, charging: !!(s.chargingL || s.chargingR), parts: { L, R, C } };
+  }
+  if (isJbl(id)) {
+    const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
+    const L = pct(s.batteryL), R = pct(s.batteryR), C = pct(s.batteryCase);
+    // Earbuds report each bud (and the case); headphones report one level in batteryL.
+    if (modelInfo(id).kind === "earbuds") {
+      const buds = [L, R].filter((v) => v != null);
+      return { pct: buds.length ? Math.min(...buds) : null, charging: !!(s.chargingL || s.chargingR), parts: { L, R, C } };
+    }
+    return { pct: L, charging: !!s.chargingL, parts: null };
   }
   if (isSoundcore(id)) {
     const lv = (v) => (v == null ? null : Math.max(0, Math.min(5, v)) * 20);
@@ -177,6 +220,20 @@ export function sceneState(id, s) {
       dsee: false,
       multipoint: false,
       touchPanel: !s.touchLock,
+      s2c: false,
+    };
+  }
+  if (isJbl(id)) {
+    return {
+      ...s,
+      noiseMode: noiseOf(id, s) === "talk" ? "ambient" : noiseOf(id, s),
+      ambientLevel: s.noise === "talk" ? 20 : s.ambientLevel != null ? Math.max(0, Math.min(20, (s.ambientLevel || 0) + 10)) : 14,
+      focusVoice: s.noise === "talk",
+      eqBands: new Array(9).fill(0),
+      eqBass: null,
+      dsee: false,
+      multipoint: false,
+      touchPanel: true,
       s2c: false,
     };
   }
