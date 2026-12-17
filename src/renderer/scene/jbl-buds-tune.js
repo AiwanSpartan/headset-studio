@@ -154,8 +154,8 @@ const STEP_BUD = 0.0058;
 
 // Local frame of the right bud: +X outer face, -X towards the ear, +Y up, +Z forward. The stem hangs down.
 const STEMS = {
-  beam: { cx: 0.03, top: 0.02, bottom: -0.56, hx0: 0.064, hx1: 0.082, hz0: 0.092, hz1: 0.118, rr: 0.054 },
-  flex: { cx: 0.025, top: 0.02, bottom: -0.62, hx0: 0.056, hx1: 0.074, hz0: 0.08, hz1: 0.108, rr: 0.049 },
+  beam: { cx: 0.03, top: 0.02, bottom: -0.5, hx0: 0.066, hx1: 0.084, hz0: 0.096, hz1: 0.122, rr: 0.056 },
+  flex: { cx: 0.02, top: 0.0, bottom: -0.62, hx0: 0.05, hx1: 0.066, hz0: 0.066, hz1: 0.09, rr: 0.043 },
 };
 
 function stemBudShape(kind) {
@@ -169,12 +169,17 @@ function stemBudShape(kind) {
     const qx = Math.abs(x - S.cx) - hx + S.rr, qy = Math.abs(y - cy) - hy + S.rr, qz = Math.abs(z) - hz + S.rr;
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - S.rr;
   };
-  const head = flex ? ell(V3(-0.01, 0.05, 0.0), 0.15, 0.165, 0.19) : ell(V3(0.0, 0.06, 0.0), 0.158, 0.172, 0.18);
-  const headLow = flex ? ell(V3(0.012, -0.03, 0.0), 0.1, 0.14, 0.13) : ell(V3(0.02, -0.02, 0.0), 0.11, 0.15, 0.14);
+  // Beam: a full round head (it carries a sealing tip). Flex: a smaller teardrop that tapers smoothly into a longer, slimmer stem.
+  const head = flex ? ell(V3(-0.005, 0.035, 0.0), 0.135, 0.16, 0.165) : ell(V3(0.0, 0.06, 0.0), 0.158, 0.172, 0.18);
+  const headLow = flex ? ell(V3(0.008, -0.07, 0.0), 0.088, 0.18, 0.115) : ell(V3(0.02, -0.02, 0.0), 0.11, 0.15, 0.14);
   // Nozzle: round for the Beam, a flat bean for the Flex.
-  const nA = flex ? V3(-0.1, 0.03, 0.0) : V3(-0.095, 0.035, 0.028), nB = flex ? V3(-0.185, 0.0, 0.015) : V3(-0.2, 0.01, 0.045);
+  const nA = flex ? V3(-0.09, 0.02, 0.0) : V3(-0.095, 0.035, 0.028), nB = flex ? V3(-0.2, 0.0, 0.012) : V3(-0.2, 0.01, 0.045);
   const noz = flex
-    ? (() => { const c1 = capsule(nA.x, nA.y, nA.z + 0.03, nB.x, nB.y, nB.z + 0.03, 0.062), c2 = capsule(nA.x, nA.y, nA.z - 0.03, nB.x, nB.y, nB.z - 0.03, 0.062); return (x, y, z) => smin(c1(x, y, z), c2(x, y, z), 0.04); })()
+    ? (() => {
+      // A hard, smooth bean-shaped nozzle (open fit: no silicone tip), its end cut flat for the mesh.
+      const c1 = capsule(nA.x, nA.y, nA.z + 0.036, nB.x, nB.y, nB.z + 0.036, 0.06), c2 = capsule(nA.x, nA.y, nA.z - 0.036, nB.x, nB.y, nB.z - 0.036, 0.06);
+      return (x, y, z) => smax(smin(c1(x, y, z), c2(x, y, z), 0.045), (nB.x - 0.025) - x, 0.012);
+    })()
     : capsule(nA.x, nA.y, nA.z, nB.x, nB.y, nB.z, 0.072);
   const base = (x, y, z) => {
     let d = smin(head(x, y, z), headLow(x, y, z), 0.07);
@@ -189,7 +194,7 @@ function stemBudShape(kind) {
   const tangent = V3(0, 0.5, 0.85).normalize();
   const slot = slotCut(hP.clone().addScaledVector(tangent, -0.034), hP.clone().addScaledVector(tangent, 0.034), hn, 0.0115, 0.02);
   const fx = S.cx + lerp(S.hx0, S.hx1, 0.6);
-  const pillA = V3(fx, flex ? -0.2 : -0.17, 0), pillB = V3(fx, flex ? -0.4 : -0.36, 0);
+  const pillA = V3(fx, flex ? -0.2 : -0.15, 0), pillB = V3(fx, flex ? -0.42 : -0.31, 0);
   const pill = slotCut(pillA, pillB, V3(1, 0, 0), flex ? 0.03 : 0.034, 0.0065);
   const footN = V3(0.35, -1, 0.0).normalize();
   const footP = surfacePoint(base, V3(S.cx, S.bottom + 0.15, 0), V3(0.35, -1, 0).normalize(), 0.5);
@@ -198,10 +203,34 @@ function stemBudShape(kind) {
   return { f, S, nA, nB, hP, hn, tangent, fx, pillA, pillB, footP, footN, base };
 }
 
+const SHAPE_MEMO = {};
+const stemShape = (k) => (SHAPE_MEMO[k] ||= stemBudShape(k));
+const budsShapeMemo = () => (SHAPE_MEMO.buds ||= budsShape());
+/** The generated mesh of a bud (shared by both sides, and by the case's pose calculation). */
+function budGeo(v) {
+  if (v === "buds") {
+    const SH = budsShapeMemo();
+    return cached("jblt-jbl-tune-buds-bud", () => sdfGeometry(SH.f, [-0.3, -0.22, -0.28], [0.17, 0.22, 0.28], STEP_BUD * 0.95, { mix: (x, y, z) => SH.mix(x, y, z) }));
+  }
+  const SH = stemShape(v);
+  return cached(`jblt-${ID[v]}-bud`, () => sdfGeometry(SH.f, [-0.3, SH.S.bottom - 0.03, -0.26], [0.2, 0.3, 0.26], STEP_BUD));
+}
+/** Flex's hard nozzle end: a dark mesh in a thin rim, no silicone. */
+function hardNozzle(M, reg) {
+  const g = new THREE.Group();
+  const cap = reg(new THREE.Mesh(new THREE.CircleGeometry(0.052, 32).rotateY(-Math.PI / 2), M.mesh), "tips");
+  cap.scale.z = 1.75;
+  cap.position.x = -0.0015;
+  const rim = reg(new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.0055, 8, 48).rotateY(Math.PI / 2), M.body), "tips");
+  rim.scale.z = 1.75;
+  g.add(cap, rim);
+  return g;
+}
+
 function budStem(kind, side, M, reg) {
-  const SH = stemBudShape(kind);
+  const SH = stemShape(kind);
   const S = SH.S;
-  const geo = cached(`jblt-${ID[kind]}-bud`, () => sdfGeometry(SH.f, [-0.3, S.bottom - 0.03, -0.26], [0.2, 0.3, 0.26], STEP_BUD));
+  const geo = budGeo(kind);
   const g = new THREE.Group();
   const head = reg(new THREE.Mesh(geo, M.body), "touch");
   // Touch overlay lying on the pill recess area of the stem's outer face.
@@ -224,8 +253,9 @@ function budStem(kind, side, M, reg) {
   pillMesh.position.set(SH.fx - 0.0058, (SH.pillA.y + SH.pillB.y) / 2, 0);
   // Silicone ear tip on the nozzle.
   const dir = SH.nB.clone().sub(SH.nA).normalize();
-  const tipGroup = earTip(M, reg, kind === "flex" ? { r0: 0.07, dome: 0.095, len: 0.045, oval: 1.35, mouth: 0.88 } : { r0: 0.066, dome: 0.1, len: 0.11, oval: 1.1 });
-  placeTip(tipGroup, SH.nB.clone().addScaledVector(dir, 0.045), dir);
+  let tipGroup;
+  if (kind === "flex") { tipGroup = hardNozzle(M, reg); tipGroup.position.set(SH.nB.x - 0.025, SH.nB.y, SH.nB.z); }
+  else { tipGroup = earTip(M, reg, { r0: 0.066, dome: 0.1, len: 0.11, oval: 1.1 }); placeTip(tipGroup, SH.nB.clone().addScaledVector(dir, 0.045), dir); }
   const drv = driverGroup(M, reg);
   drv.position.set(-0.08, 0.04, 0.0);
   // Inner contacts: two gold pogo pads where the stem meets the head on the ear side.
@@ -272,8 +302,8 @@ function budsShape() {
   return { f, D, plate, nA, nB, tP, tN, lP, lN, mix, base0, top, low };
 }
 function budBuds(side, M, reg) {
-  const SH = budsShape();
-  const geo = cached("jblt-jbl-tune-buds-bud", () => sdfGeometry(SH.f, [-0.3, -0.22, -0.28], [0.17, 0.22, 0.28], STEP_BUD * 0.95, { mix: (x, y, z) => SH.mix(x, y, z) }));
+  const SH = budsShapeMemo();
+  const geo = budGeo("buds");
   const g = new THREE.Group();
   const head = reg(new THREE.Mesh(geo, M.shell), "touch");
   const hold = new THREE.Group();
@@ -308,75 +338,121 @@ function budBuds(side, M, reg) {
 
 /* ------------------------------------------------------------------ cases */
 
-// Outline half-width/depth, corner radius, edge rounding, height, lid height, lid dome; wells per bud.
+// Real case sizes (spec sheets, W x D x H): Tune Beam about 64 x 50 x 30 mm, Tune Flex 3 about 51 x 47 x 29 mm, Tune Buds about
+// 65 x 50 x 30 mm. The cases are low, soft pebbles. Outline half-width/depth, plan corner radius, edge rounding, height, lid height,
+// lid dome; the buds' pose and spacing is in ORIENT.
 const CASES = {
-  beam: { hw: 0.57, hd: 0.5, r: 0.3, rr: 0.2, H: 0.9, LH: 0.35, dome: 0.03, stem: true, wx: 0.27 },
-  flex: { hw: 0.57, hd: 0.5, r: 0.33, rr: 0.22, H: 0.9, LH: 0.35, dome: 0.05, stem: true, wx: 0.27 },
-  buds: { hw: 0.65, hd: 0.47, r: 0.27, rr: 0.19, H: 0.72, LH: 0.28, dome: 0.025, stem: false, wx: 0.3 },
+  beam: { hw: 0.62, hd: 0.5, r: 0.4, rr: 0.26, H: 0.66, LH: 0.25, dome: 0.03, stem: true },
+  flex: { hw: 0.52, hd: 0.5, r: 0.36, rr: 0.26, H: 0.64, LH: 0.25, dome: 0.045, stem: true },
+  buds: { hw: 0.62, hd: 0.5, r: 0.36, rr: 0.25, H: 0.68, LH: 0.25, dome: 0.03, stem: false },
 };
-const STEP_CASE = 0.0105;
+const STEP_CASE = 0.0088;
+const CASE_Y = -0.85;
+
+// How each bud lies in the case (right bud; the left is its mirror image). Stem buds: the stem runs down and toward the
+// front, the nozzle points up and toward the middle, so the head and the tip show above the deck and the stem sits in its well.
+// Buds: lying face up and tilted back with the nozzle down and in.
+const ORIENT = {
+  beam: { tip: V3(-0.93, 0.3, 0.12), up: V3(0, 0.28, -0.96), yaw: -0.14, wx: 0.31, show: 0.13 },
+  flex: { tip: V3(-0.92, 0.36, 0.12), up: V3(0, 0.34, -0.94), yaw: -0.2, wx: 0.25, show: 0.13, dz: 0.03 },
+  buds: { out: V3(0.8, 0.52, -0.28), wx: 0.31, show: 0.14 },
+};
+const POSE_MEMO = {};
+/** Rotation R and translation T (in case coordinates, y up from the case's bottom) of the right bud, plus the lowest/highest point. */
+function poseOf(v) {
+  if (POSE_MEMO[v]) return POSE_MEMO[v];
+  const O = ORIENT[v], C = CASES[v], HB = C.H - C.LH;
+  let ex, ey;
+  if (v === "buds") { ex = O.out.clone().normalize(); ey = V3(0, 0.3, 1); ey.addScaledVector(ex, -ey.dot(ex)).normalize(); }
+  else {
+    // Yaw turns the stems' feet in toward the middle, where the case front is flat.
+    ex = O.tip.clone().applyAxisAngle(V3(0, 1, 0), O.yaw).negate().normalize();
+    ey = O.up.clone().applyAxisAngle(V3(0, 1, 0), O.yaw);
+    ey.addScaledVector(ex, -ey.dot(ex)).normalize();
+  }
+  const ez = new THREE.Vector3().crossVectors(ex, ey);
+  const R = new THREE.Matrix4().makeBasis(ex, ey, ez);
+  const pos = budGeo(v).attributes.position.array;
+  const lo = V3(1e9, 1e9, 1e9), hi = V3(-1e9, -1e9, -1e9), q = V3(0, 0, 0);
+  for (let i = 0; i < pos.length; i += 9) { q.set(pos[i], pos[i + 1], pos[i + 2]).applyMatrix4(R); lo.min(q); hi.max(q); }
+  // The ear tip pokes out of the nozzle: include its far end.
+  const SH = v === "buds" ? budsShapeMemo() : stemShape(v);
+  const dir = SH.nB.clone().sub(SH.nA).normalize();
+  const tipEnd = SH.nB.clone().addScaledVector(dir, v === "flex" ? 0.03 : 0.16);
+  const extra = v === "flex" ? [tipEnd] : [tipEnd, tipEnd.clone().add(V3(0, 0.08, 0)), tipEnd.clone().add(V3(0, -0.08, 0)), tipEnd.clone().add(V3(0, 0, 0.1))];
+  const tlo = lo.clone(), thi = hi.clone();
+  for (const e of extra) { q.copy(e).applyMatrix4(R); tlo.min(q); thi.max(q); }
+  const T = V3(O.wx - (lo.x + hi.x) / 2, HB + O.show - thi.y, -(lo.z + hi.z) / 2 + (O.dz ?? -0.03));
+  const out = { R, T, minY: T.y + tlo.y, maxY: T.y + thi.y, minX: T.x + tlo.x, maxX: T.x + thi.x, SH, dir, bodyLo: lo.clone().add(T), bodyHi: hi.clone().add(T) };
+  POSE_MEMO[v] = out;
+  return out;
+}
+
+/** Distance to the well that holds the right bud: the bud's own shape (and its tip) grown by a small clearance. */
+function wellFor(v) {
+  const P = poseOf(v), SH = P.SH;
+  const e = P.R.clone().transpose().elements;
+  const body = v === "buds" ? SH.base0 : SH.base;
+  const tipCap = capsule(SH.nB.x, SH.nB.y, SH.nB.z, SH.nB.x + P.dir.x * 0.26, SH.nB.y + P.dir.y * 0.26, SH.nB.z + P.dir.z * 0.26, v === "flex" ? 0.09 : 0.11);
+  const c = P.bodyLo.clone().add(P.bodyHi).multiplyScalar(0.5);
+  const rho = P.bodyLo.distanceTo(P.bodyHi) / 2 + 0.3;
+  const clear = 0.014;
+  const one = (x, y, z) => {
+    const d0 = Math.hypot(x - c.x, y - c.y, z - c.z) - rho;
+    if (d0 > 0.04) return d0;
+    const px = x - P.T.x, py = y - P.T.y, pz = z - P.T.z;
+    const lx = e[0] * px + e[4] * py + e[8] * pz, ly = e[1] * px + e[5] * py + e[9] * pz, lz = e[2] * px + e[6] * py + e[10] * pz;
+    return Math.min(body(lx, ly, lz), tipCap(lx, ly, lz)) - clear;
+  };
+  return (x, y, z) => Math.min(one(x, y, z), one(-x, y, z));
+}
 
 function caseShapes(v) {
   const C = CASES[v];
-  const { hw, hd, r, rr, H, LH, dome, wx } = C;
+  const { hw, hd, r, rr, H, LH, dome } = C;
   const HB = H - LH, T = 0.028, g = 0.005;
   const slab = roundSlab(hw, hd, r, 0, H, rr);
-  // A soft pebble: the lid's top domes gently and the body swells a hair toward the bottom.
+  // A soft pebble: rounded corners in plan, rounded top and bottom edges, sides that belly out a little at mid height, a domed lid.
   const outer = (x, y, z) => {
-    const s = 1 + 0.03 * clamp01((HB - y) / HB);
+    const s = 1 + 0.04 * Math.sin(Math.PI * clamp01(y / H));
     const dm = dome ? dome * clamp01((y - HB) / LH) * Math.max(0, 1 - (x / hw) ** 2 - (z / hd) ** 2 * 0.4) : 0;
     return slab(x / s, y, z / s) * s - dm;
   };
   const cavity = roundSlab(hw - T, hd - T, r - T, HB - 0.2, H - T - 0.01, Math.max(0.02, rr - T));
   const deck = roundSlab(hw - T, hd - T, r - T, HB - 0.035, HB + 0.2, 0.012);
-  // Wells: stem buds sit with the head at the back and the stem running down toward the front; Buds lie in round dishes.
-  const wells = [-wx, wx].map((x0) => {
-    if (C.stem) {
-      const head = ell(V3(x0, HB - 0.04, 0.0), 0.15, 0.15, 0.17);
-      const stem = capsule(x0, HB - 0.05, 0.02, x0, HB - 0.3, 0.02, 0.085);
-      return (x, y, z) => smin(head(x, y, z), stem(x, y, z), 0.06);
-    }
-    return ell(V3(x0, HB - 0.02, 0.0), 0.25, 0.14, 0.205);
-  });
-  // The front "smile": a scoop in the lid's lip that reveals a recessed bay with the status light in the base.
-  const scoop = ell(V3(0, HB - 0.02, hd + 0.03), 0.29, 0.16, 0.17);
-  // The base's tab that rises into the scoop and carries the status light.
-  const tab = ell(V3(0, HB - 0.01, hd - 0.04), 0.265, 0.135, 0.075);
+  // Wells are cut to the buds' own shape (see wellFor), so the buds sit down in them.
+  const well = wellFor(v);
+  // The front "smile": a scoop in the lid's lip with the base's tab rising into it; the status light sits on the tab.
+  const scoop = ell(V3(0, HB - 0.02, hd + 0.03), 0.27, 0.125, 0.17);
+  const tab = ell(V3(0, HB - 0.01, hd - 0.04), 0.245, 0.1, 0.075);
   const usb = roundBox(0, HB * 0.38, -hd, 0.05, 0.015, 0.03, 0.013);
   const base = (x, y, z) => {
     let d = smax(outer(x, y, z), y - (HB - g), 0.008);
     d = smax(d, -deck(x, y, z), 0.008);
-    d = smax(d, -Math.min(wells[0](x, y, z), wells[1](x, y, z)), 0.022);
+    d = smax(d, -well(x, y, z), 0.02);
     d = smin(d, smax(smax(tab(x, y, z), outer(x, y, z), 0.01), (HB - 0.03) - y, 0.008), 0.012);
     d = smax(d, -usb(x, y, z), 0.003);
     return d;
   };
   const lid = (x, y, z) => smax(smax(smax(outer(x, y, z), HB + g - y, 0.008), -cavity(x, y, z), 0.01), -scoop(x, y, z), 0.01);
-  return { C, HB, outer, base, lid };
+  return { C, HB, outer, base, lid, deck, cavity, well };
 }
 
 function buildCase(v, M, reg) {
   const S = caseShapes(v);
-  const { hw, hd, H, wx } = S.C;
+  const { hw, hd, H } = S.C;
   const HB = S.HB;
-  const classify = (x, y, z) => (S.outer(x, y, z) < -0.012 ? 1 : 0);
+  // Inside surfaces (deck, well walls, lid interior) take the dark inner material; the boundary follows the deck/cavity outline.
+  const classifyBase = (x, y, z) => (S.deck(x, y, z) < 0.006 || S.well(x, y, z) < 0.012 ? 1 : 0);
+  const classifyLid = (x, y, z) => (S.cavity(x, y, z) < 0.012 ? 1 : 0);
   const pad = 0.03;
-  const baseGeo = cached(`jblt-${ID[v]}-case`, () => sdfGeometry(S.base, [-hw - pad, -pad, -hd - pad], [hw + pad, HB + 0.02, hd + pad], STEP_CASE, { classify }));
-  const lidGeo = cached(`jblt-${ID[v]}-lid`, () => sdfGeometry(S.lid, [-hw - pad, HB - 0.02, -hd - pad], [hw + pad, H + 0.08, hd + pad], STEP_CASE, { classify }).translate(0, -HB, hd));
+  const baseGeo = cached(`jblt-${ID[v]}-case`, () => sdfGeometry(S.base, [-hw - pad, -pad, -hd - pad], [hw + pad, HB + 0.16, hd + pad], STEP_CASE, { classify: classifyBase }));
+  const lidGeo = cached(`jblt-${ID[v]}-lid`, () => sdfGeometry(S.lid, [-hw - pad, HB - 0.02, -hd - pad], [hw + pad, H + 0.08, hd + pad], STEP_CASE, { classify: classifyLid }).translate(0, -HB, hd));
   const caseGroup = new THREE.Group();
-  caseGroup.position.y = -1.0;
+  caseGroup.position.y = CASE_Y;
   const base = reg(new THREE.Mesh(baseGeo, [M.case, M.inner]), "case");
   const lid = reg(new THREE.Mesh(lidGeo, [M.case, M.inner]), "case");
   caseGroup.add(base);
-  // Charging pins at the bottom of each well (at the stem foot for stem buds).
-  for (const x0 of [-wx, wx]) {
-    for (const dx of [-0.02, 0.02]) {
-      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 12), M.gold);
-      if (S.C.stem) pin.position.set(x0 + dx, HB - 0.3 - 0.085 + 0.012, 0.02);
-      else pin.position.set(x0 + dx * 1.4, HB - 0.02 - 0.14 + 0.012, 0.0);
-      caseGroup.add(pin);
-    }
-  }
   const lidPivot = new THREE.Group();
   lidPivot.position.set(0, HB, -hd);
   lidPivot.add(lid);
@@ -393,7 +469,7 @@ function buildCase(v, M, reg) {
   caseGroup.add(port);
   // Three slanted status-light slashes on the bay's back wall.
   const leds = [];
-  const ledY = HB + 0.035;
+  const ledY = HB + 0.03;
   const bayZ = surfacePoint(S.base, V3(0, ledY, hd - 0.2), V3(0, 0, 1), 0.4).z + 0.001;
   const ledMat = () => new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false });
   for (const x of [-0.065, 0, 0.065]) {
@@ -434,10 +510,13 @@ export function createJblBudsTune(variant = "jbl-tune-beam", finish = "black") {
   root.add(caseGroup);
 
   const C = CASES[v];
-  const BX = C.wx; // each bud rests over its well
   const stem = C.stem;
   const sides = {};
-  const hoverY = (bud) => -1.0 + HB - (stem ? 0.2 : -0.02) - bud.bottom; // stem buds stand in their wells; Buds rest in their dishes
+  // The buds lie in their wells at the pose in ORIENT; the left one is the right one mirrored in X.
+  const P = poseOf(v);
+  const MX = new THREE.Matrix4().makeScale(-1, 1, 1);
+  const qR = new THREE.Quaternion().setFromRotationMatrix(P.R);
+  const qL = new THREE.Quaternion().setFromRotationMatrix(MX.clone().multiply(P.R).multiply(MX));
   for (const side of ["L", "R"]) {
     const dir = side === "R" ? 1 : -1;
     const sideGroup = new THREE.Group();
@@ -445,15 +524,15 @@ export function createJblBudsTune(variant = "jbl-tune-beam", finish = "black") {
     const bud = stem ? budStem(v, side, M, reg) : budBuds(side, M, reg);
     bud.group.scale.x = dir; // mirror the left bud
     mount.add(bud.group);
-    mount.rotation.y = -dir * 1.2; // outer faces turned toward the viewer, nozzles back and in
     sideGroup.add(mount);
-    sideGroup.userData.y0 = hoverY(bud);
-    sideGroup.position.set(dir * BX, sideGroup.userData.y0, 0.02);
+    sideGroup.quaternion.copy(dir > 0 ? qR : qL);
+    sideGroup.userData.y0 = P.T.y + CASE_Y;
+    sideGroup.position.set(dir * P.T.x, sideGroup.userData.y0, P.T.z);
     root.add(sideGroup);
     sides[side] = { ...bud, sideGroup, mount };
   }
   root.position.y = 0.0;
-  root.scale.setScalar(stem ? 1.0 : 1.15);
+  root.scale.setScalar(1.2);
 
   const tmpColor = new THREE.Color();
   const hl = {};
@@ -466,8 +545,7 @@ export function createJblBudsTune(variant = "jbl-tune-beam", finish = "black") {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const touchPanels = [sides.L.touch, sides.R.touch];
   const micMats = new Set([...sides.L.micMats, ...sides.R.micMats]);
-  const touchY = stem ? -0.25 : 0.0;
-
+  
   const api = {
     root, sides, parts: partMats,
     touchPanel: sides.R.touch, touchPanels,
@@ -515,9 +593,7 @@ export function createJblBudsTune(variant = "jbl-tune-beam", finish = "black") {
         const sd = sides[side];
         const dir = side === "R" ? 1 : -1;
         const bob = Math.sin(t * 1.1 + (dir > 0 ? 0 : 1.7)) * 0.03;
-        const sink = (1 - le) * 0.75;
-        sd.sideGroup.visible = sink < 0.7;
-        sd.sideGroup.position.set(dir * (BX + 0.3 * e), sd.sideGroup.userData.y0 + 0.45 * e + bob - sink, 0.05);
+        sd.sideGroup.position.set(dir * (P.T.x + 0.4 * e), sd.sideGroup.userData.y0 + 0.65 * e + bob * e, P.T.z);
         sd.tipGroup.position.x = sd.tipBase - 0.3 * e;
         sd.driverGroup.visible = e > 0.02;
         sd.driverGroup.position.x = sd.drvBase - 0.16 * e;
@@ -549,7 +625,6 @@ export function createJblBudsTune(variant = "jbl-tune-beam", finish = "black") {
       });
     },
   };
-  void touchY;
   root.traverse((o) => { if (o.isMesh && o.userData.part) api.pickables.push(o); });
   api.pickables.push(...touchPanels.filter((p) => !api.pickables.includes(p)));
   return api;
