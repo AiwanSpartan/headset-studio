@@ -19,6 +19,55 @@
   }, { threshold: 0.12 });
   document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 
+  // Devices: one brand at a time behind a row of brand pills, instead of one long wall of cards.
+  // Without this script every card simply shows.
+  const grid = document.querySelector(".devices");
+  const bar = document.querySelector(".device-brands");
+  if (grid && bar) {
+    const cards = [...grid.querySelectorAll(".device:not(.device-more)")];
+    const brands = [];
+    for (const c of cards) {
+      const b = (c.querySelector("figcaption span")?.textContent || "").split("·")[0].trim();
+      c.dataset.brand = b;
+      if (b && !brands.includes(b)) brands.push(b);
+    }
+    const show = (brand, focus) => {
+      for (const c of cards) {
+        const on = c.dataset.brand === brand;
+        c.hidden = !on;
+        if (on) { c.classList.add("in"); c.style.animation = "none"; void c.offsetWidth; c.style.animation = ""; }
+      }
+      for (const btn of bar.children) {
+        const on = btn.dataset.brand === brand;
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-selected", on);
+        btn.tabIndex = on ? 0 : -1;
+        if (on && focus) btn.focus();
+      }
+    };
+    for (const b of brands) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      btn.dataset.brand = b;
+      const n = cards.filter((c) => c.dataset.brand === b).length;
+      btn.innerHTML = `<span></span><small>${n}</small>`;
+      btn.firstChild.textContent = b;
+      btn.addEventListener("click", () => show(b));
+      bar.appendChild(btn);
+    }
+    bar.addEventListener("keydown", (e) => {
+      const i = brands.indexOf(bar.querySelector(".on")?.dataset.brand);
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      show(brands[(i + d + brands.length) % brands.length], true);
+    });
+    bar.hidden = brands.length < 2;
+    grid.classList.add("by-brand");
+    show(brands[0]);
+  }
+
   // Nav gets a backdrop once the page scrolls.
   const nav = document.querySelector(".nav");
   const onScroll = () => nav.classList.toggle("scrolled", scrollY > 20);
