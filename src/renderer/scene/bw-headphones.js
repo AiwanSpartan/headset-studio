@@ -27,7 +27,7 @@ const FINISHES = {
     grey: { label: "Cloud Grey", wall: 0x6a6c70, face: 0x93969c, band: 0x666870, bandPad: 0x4a4b4e, pad: 0x3d3e41, arm: 0x5a5c60, accent: 0xd0d2d6, button: 0x6e7074 },
   },
   "bw-px8": {
-    black: { label: "Black", wall: 0x151517, face: 0x4a4c52, band: 0x141415, bandPad: 0x0f0f10, pad: 0x0f0f10, arm: 0x8a8d94, accent: 0xc4c6cb, button: 0x1b1b1d },
+    black: { label: "Black", wall: 0x151517, face: 0x4a4c52, band: 0x141415, bandPad: 0x0f0f10, pad: 0x0f0f10, arm: 0x6d7077, accent: 0xc4c6cb, button: 0x1b1b1d },
     tan: { label: "Tan", wall: 0x8f7d62, face: 0x6c6a5f, band: 0x9c8767, bandPad: 0x8f7c5f, pad: 0x9a8566, arm: 0x8a887f, accent: 0xd8d4c8, button: 0x7d7b70 },
     green: { label: "Forest Green", wall: 0x233a30, face: 0x4a5c52, band: 0x21372d, bandPad: 0x131f19, pad: 0x16231c, arm: 0x4c5750, accent: 0xc9c9c2, button: 0x1c2f26 },
     burgundy: { label: "Royal Burgundy", wall: 0x4b1d2b, face: 0xa48a5e, band: 0x482030, bandPad: 0x2a1019, pad: 0x2d121c, arm: 0x9a8760, accent: 0xd1b783, button: 0x3c1824 },
@@ -40,23 +40,23 @@ const VARIANTS = {
   "bw-px7-s2": {
     material: "fabric", ring: "gold",
     cup: { a: 0.35, b: 0.44, n: 2.3, egg: 0.05, depth: 0.2, bevel: 0.075, bevelSize: 0.055, taper: 0.07, faceFrac: 0.84, dome: 0.016, padD: 0.2, padW: 0.17 },
-    rig: { RX: 1.16, RY: 1.0, CY: 0.45, phi: 0.38, La: 0.36, tilt: 0.22 },
-    band: { crown: 0.44, foot: 0.22, thick: 0.14, footThick: 0.09, material: "fabric" },
-    arm: { width: 0.15, yoke: 0.12, thick: 0.062, slot: false, metal: false },
+    rig: { RX: 1.22, RY: 1.0, CY: 0.45, phi: 0.5, La: 0.16, tilt: 0.3 },
+    band: { crown: 0.46, foot: 0.22, thick: 0.15, footThick: 0.09, cush: 0.11, material: "fabric" },
+    arm: { width: 0.13, yoke: 0.1, thick: 0.055, slot: false, metal: false, chamfer: false },
   },
   "bw-px7-s3": {
     material: "fabric", ring: "knurl",
     cup: { a: 0.34, b: 0.43, n: 2.4, egg: 0.045, depth: 0.15, bevel: 0.07, bevelSize: 0.05, taper: 0.06, faceFrac: 0.9, dome: 0.01, padD: 0.2, padW: 0.17 },
-    rig: { RX: 1.16, RY: 1.0, CY: 0.45, phi: 0.38, La: 0.36, tilt: 0.22 },
-    band: { crown: 0.44, foot: 0.2, thick: 0.13, footThick: 0.085, material: "fabric" },
-    arm: { width: 0.13, yoke: 0.11, thick: 0.058, slot: false, metal: false },
+    rig: { RX: 1.22, RY: 1.0, CY: 0.45, phi: 0.5, La: 0.16, tilt: 0.3 },
+    band: { crown: 0.44, foot: 0.2, thick: 0.14, footThick: 0.085, cush: 0.1, material: "fabric" },
+    arm: { width: 0.12, yoke: 0.095, thick: 0.05, slot: false, metal: false, chamfer: false },
   },
   "bw-px8": {
     material: "leather", ring: "seam",
     cup: { a: 0.35, b: 0.44, n: 2.3, egg: 0.05, depth: 0.17, bevel: 0.08, bevelSize: 0.055, taper: 0.07, faceFrac: 0.93, dome: 0.012, padD: 0.2, padW: 0.17 },
-    rig: { RX: 1.17, RY: 1.0, CY: 0.45, phi: 0.38, La: 0.38, tilt: 0.22 },
-    band: { crown: 0.47, foot: 0.21, thick: 0.15, footThick: 0.095, material: "leather" },
-    arm: { width: 0.16, yoke: 0.135, thick: 0.066, slot: true, metal: true },
+    rig: { RX: 1.22, RY: 1.0, CY: 0.45, phi: 0.5, La: 0.16, tilt: 0.3 },
+    band: { crown: 0.48, foot: 0.21, thick: 0.16, footThick: 0.095, cush: 0.11, material: "leather" },
+    arm: { width: 0.16, yoke: 0.135, thick: 0.066, slot: true, metal: true, chamfer: true },
   },
 };
 
@@ -172,7 +172,7 @@ function discOf(fn, sa, sb, zFn, { rings = 14, seg = 120, uvScale = 1 } = {}) {
  * from "across the band" (z) to "along the cup" (x) as twist(u) goes 0 -> pi/2, so the flat arm turns into the
  * yoke that hugs the cup wall. thick is measured along U, width along S.
  */
-function sweepPath(curve, { u0 = 0, u1 = 1, steps = 120, around = 24, width, thick, n = 4, twist = () => 0 }) {
+function sweepPath(curve, { u0 = 0, u1 = 1, steps = 120, around = 24, width, thick, n = 4, twist = () => 0, offsetS = () => 0, offsetU = () => 0, outward = null }) {
   const pos = [], uv = [], idx = [];
   const X = new THREE.Vector3(1, 0, 0);
   const ring = (u) => {
@@ -185,6 +185,9 @@ function sweepPath(curve, { u0 = 0, u1 = 1, steps = 120, around = 24, width, thi
     const al = twist(u);
     const S = N0.clone().multiplyScalar(Math.cos(al)).addScaledVector(N1, Math.sin(al)).normalize();
     const U = new THREE.Vector3().crossVectors(T, S).normalize();
+    let ou = offsetU(u);
+    if (outward && ou !== 0 && U.dot(outward(u, P)) < 0) ou = -ou; // keep the offset on the outer face
+    P.addScaledVector(S, offsetS(u)).addScaledVector(U, ou);
     return { P, S, U, w: width(u) / 2, h: thick(u) / 2 };
   };
   for (let i = 0; i <= steps; i++) {
@@ -232,7 +235,9 @@ function makeMaterials(V) {
   const WEAVE = weaveTexture(fabric ? 16 : 10);
   const BAND_WEAVE = weaveTexture(9);
   const RIBS = ribTexture(120);
-  const leather = (bump = 0.55) => ({ roughness: 0.52, bumpMap: LEATHER, bumpScale: bump, sheen: 0.7, sheenColor: new THREE.Color(0x777a83), sheenRoughness: 0.4, clearcoat: 0.12, clearcoatRoughness: 0.45 });
+  const tile = (x, y) => { const t = LEATHER.clone(); t.repeat.set(x, y); t.needsUpdate = true; return t; };
+  const LW = tile(7, 7), LBAND = tile(5, 7), LPAD = tile(6, 5); // cup wall (xyz-based uvs), band and pad (swept uvs)
+  const leather = (bump = 0.55, map = LW) => ({ roughness: 0.52, bumpMap: map, bumpScale: bump, sheen: 0.7, sheenColor: new THREE.Color(0x777a83), sheenRoughness: 0.4, clearcoat: 0.12, clearcoatRoughness: 0.45 });
   const cloth = (tex, bump = 1.1) => ({ roughness: 0.97, bumpMap: tex, bumpScale: bump, sheen: 0.12, sheenColor: new THREE.Color(0x777b85), sheenRoughness: 1 });
   const M = {
     // Cup wall: woven fabric on the Px7, Nappa leather on the Px8.
@@ -247,15 +252,16 @@ function makeMaterials(V) {
     faceRing: new THREE.MeshPhysicalMaterial({ color: V.ring === "gold" ? 0x8a7a58 : 0xcfd2d8, roughness: 0.16, metalness: 1, clearcoat: 0.5, clearcoatRoughness: 0.1 }),
     trim: new THREE.MeshPhysicalMaterial({ color: 0xbfc2c8, roughness: 0.26, metalness: 1, bumpMap: V.ring === "knurl" ? RIBS : null, bumpScale: 0.9, clearcoat: 0.3 }),
     seam: new THREE.MeshPhysicalMaterial({ color: 0x090909, roughness: 0.5, clearcoat: 0.3 }),
-    pad: new THREE.MeshPhysicalMaterial({ color: 0x111113, ...leather(0.6), roughness: 0.58 }),
+    pad: new THREE.MeshPhysicalMaterial({ color: 0x111113, roughness: 0.78, bumpMap: LPAD, bumpScale: 0.5, sheen: 0.1, sheenColor: new THREE.Color(0x3a3d44), sheenRoughness: 0.9, clearcoat: 0, envMapIntensity: 0.4 }),
     padFabric: new THREE.MeshStandardMaterial({ map: null, roughness: 1, side: THREE.DoubleSide }),
-    band: new THREE.MeshPhysicalMaterial({ color: 0x161719, ...(V.band.material === "fabric" ? cloth(BAND_WEAVE, 0.9) : leather(0.35)) }),
-    bandPad: new THREE.MeshPhysicalMaterial({ color: 0x111112, ...leather(0.5), roughness: 0.62 }),
+    band: new THREE.MeshPhysicalMaterial({ color: 0x161719, ...(V.band.material === "fabric" ? cloth(BAND_WEAVE, 0.9) : leather(0.35, LBAND)) }),
+    bandPad: new THREE.MeshPhysicalMaterial({ color: 0x111112, roughness: 0.8, bumpMap: LPAD, bumpScale: 0.45, sheen: 0.22, sheenColor: new THREE.Color(0x4a4d55), sheenRoughness: 0.85, envMapIntensity: 0.55 }),
     arm: new THREE.MeshPhysicalMaterial(
       V.arm.metal
         ? { color: 0x3a3c41, roughness: 0.28, metalness: 0.95, clearcoat: 0.4, clearcoatRoughness: 0.15, side: THREE.DoubleSide }
         : { color: 0x1c1d20, roughness: 0.42, metalness: 0.55, bumpMap: GRAIN, bumpScale: 0.08, clearcoat: 0.25, clearcoatRoughness: 0.35, side: THREE.DoubleSide },
     ),
+    thread: role(new THREE.MeshLambertMaterial({ color: 0x2c2d31 }), "thread"),
     slot: new THREE.MeshStandardMaterial({ color: 0x070708, roughness: 0.8 }),
     button: new THREE.MeshPhysicalMaterial({ color: 0x1f2023, roughness: 0.4, metalness: 0.3, clearcoat: 0.3 }),
     wheel: new THREE.MeshPhysicalMaterial({ color: 0xbfc2c8, roughness: 0.3, metalness: 1, bumpMap: RIBS, bumpScale: 0.6 }),
@@ -287,6 +293,7 @@ function buildCup(side, V, M, partMats) {
     return mesh;
   };
   const shellPart = "controls";
+  let stitches = null;
 
   // Cup wall: extruded outline, tapered toward the outer face and gently domed.
   const shellGeo = new THREE.ExtrudeGeometry(shapeOf(fn, 1, 1), {
@@ -316,8 +323,8 @@ function buildCup(side, V, M, partMats) {
   shellGroup.add(disc);
   const ringShape = shapeOf(fn, fk, fk);
   ringShape.holes.push(shapeOf(fn, fk - ringW, fk - ringW));
-  const faceRing = reg(new THREE.Mesh(new THREE.ExtrudeGeometry(ringShape, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 4, curveSegments: 24 }), role(M.faceRing.clone(), "ring")), shellPart);
-  faceRing.position.z = baseZ - 0.002;
+  const faceRing = reg(new THREE.Mesh(new THREE.ExtrudeGeometry(ringShape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.011, bevelSize: 0.0095, bevelSegments: 1, curveSegments: 40 }), role(M.faceRing.clone(), "ring")), shellPart);
+  faceRing.position.z = baseZ - 0.004;
   shellGroup.add(faceRing);
 
   // Placing things on the cup wall: a point and outward normal at outline angle t (in the rear/up frame:
@@ -429,8 +436,29 @@ function buildCup(side, V, M, partMats) {
   const pp = padGeo.attributes.position;
   for (let i = 0; i < pp.count; i++) { const z = pp.getZ(i); if (z < -C.padD * 0.25) pp.setZ(i, z - 0.014); }
   padGeo.computeVertexNormals();
+  // Stitching where the pad meets the cup: small dashes along the outline, on the pad's outer surface.
+  {
+    const n = 260;
+    const dash = new THREE.InstancedMesh(new RoundedBoxGeometry(0.0085, 0.006, 0.006, 1, 0.002), role(M.thread.clone(), "thread"), n);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const t = (i / n) * Math.PI * 2, e = 1e-3;
+      const kk = (EDGE_A - 0.011) / C.a, kb = (EDGE_B - 0.011) / C.b;
+      const P = fn(t, kk, kb), A = fn(t + e, kk, kb), Bq = fn(t - e, kk, kb);
+      const ang = Math.atan2(A.y - Bq.y, A.x - Bq.x);
+      pos.set(P.x, P.y, -0.032);
+      q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), ang);
+      m4.compose(pos, q, sc);
+      dash.setMatrixAt(i, m4);
+    }
+    dash.instanceMatrix.needsUpdate = true;
+    dash.userData.part = "cushion";
+    (partMats.cushion ||= new Set()).add(dash.material);
+    stitches = dash;
+  }
   const cushionGroup = new THREE.Group();
   cushionGroup.add(pad);
+  cushionGroup.add(stitches);
   cushionGroup.position.z = -C.padD / 2 - 0.004;
   g.add(cushionGroup);
 
@@ -476,7 +504,7 @@ export function createBwHeadphones(variant = "bw-px8", finish = "black") {
     return mesh;
   };
   const { RX, RY, CY, phi, La, tilt } = V.rig;
-  const zb = -0.13; // the band sits a little behind the cups' centre
+  const zb = 0; // the band sits in the same plane as the cups
 
   /* ---------------- headband: one smooth arc, widest above the hinges, curving inward into the cups ---------------- */
   const span = Math.PI + 2 * phi;
@@ -485,16 +513,20 @@ export function createBwHeadphones(variant = "bw-px8", finish = "black") {
   const sub = (s0, s1) => ({ getPoint: (s) => arcP(s0 + (s1 - s0) * s), getTangent: (s) => arcT(s0 + (s1 - s0) * s) });
   const crown = (s) => Math.pow(Math.sin(s * Math.PI), 0.75);
   const B = V.band;
+  const coverT = (s) => lerp(B.footThick, B.thick, crown(s));
   const bandGeo = sweep(sub(0, 1), {
-    steps: 220, around: 36, n: 2.9,
+    steps: 240, around: 40, n: 2.6,
     width: (s) => lerp(B.foot, B.crown, crown(s)),
-    thick: (s) => lerp(B.footThick, B.thick, crown(s)),
+    thick: coverT,
   });
   const band = reg(new THREE.Mesh(bandGeo, role(M.band.clone(), "band")), "headband");
-  const padGeoB = sweep(sub(0.12, 0.88), {
-    steps: 160, around: 28, n: 2.6, offset: (s) => -(lerp(B.footThick, B.thick, crown(0.12 + s * 0.76)) * 0.5 + 0.004),
-    width: (s) => lerp(0.16, B.crown * 0.82, Math.pow(Math.sin(s * Math.PI), 0.45)),
-    thick: (s) => 0.015 + 0.05 * Math.pow(Math.sin(s * Math.PI), 0.55),
+  // Soft cushion under the cover: it tucks right up against it and runs out toward the sliders.
+  const cushT = (s) => 0.02 + B.cush * Math.pow(Math.sin(s * Math.PI), 0.55);
+  const padGeoB = sweep(sub(0.1, 0.9), {
+    steps: 180, around: 32, n: 2.4,
+    offset: (s) => { const g = 0.1 + s * 0.8; return -(coverT(g) / 2 + cushT(s) / 2 - 0.025); },
+    width: (s) => lerp(0.17, B.crown * 0.8, Math.pow(Math.sin(s * Math.PI), 0.4)),
+    thick: cushT,
   });
   const bandPad = reg(new THREE.Mesh(padGeoB, role(M.bandPad.clone(), "bandPad")), "headband");
   const headband = new THREE.Group();
@@ -522,7 +554,7 @@ export function createBwHeadphones(variant = "bw-px8", finish = "black") {
     const off = V.arm.thick / 2 + 0.012;
     const kz = cup.taperAt(wmid);
     const contour = [];
-    const t0 = 1.12, t1 = 0.02, nC = 9;
+    const t0 = 1.22, t1 = 0.02, nC = 10;
     for (let i = 0; i < nC; i++) {
       const tt = lerp(t0, t1, i / (nC - 1));
       const q = cup.fn(tt, ((cup.EDGE_A + off) / C.a) * kz, ((C.b + C.bevelSize + off) / C.b) * kz); // (u rear, v up)
@@ -535,7 +567,7 @@ export function createBwHeadphones(variant = "bw-px8", finish = "black") {
     const o0 = rz(wmid, contour[0].y, -tilt);
     const Cxy = new THREE.Vector2(A.x - o0.x, A.y - o0.y);
     const pts = [Fp.clone(), Fp.clone().addScaledVector(tvec, La * 0.5)];
-    pts[1].z = lerp(Fp.z, A.z, 0.35);
+    pts[1].z = lerp(Fp.z, A.z, 0.15);
     for (const q of contour) {
       const r = rz(wmid, q.y, -tilt);
       pts.push(new THREE.Vector3(Cxy.x + r.x, Cxy.y + r.y, -q.x));
@@ -546,14 +578,36 @@ export function createBwHeadphones(variant = "bw-px8", finish = "black") {
     const Apos = mx(A);
     const uA = Math.min(0.9, Fp.distanceTo(A) / total * 1.04);
     const W = V.arm;
-    const widthF = (u) => lerp(lerp(W.width, W.yoke, smooth(0, uA, u)), W.yoke * 0.68, smooth(uA, 1, u));
-    const thickF = (u) => lerp(W.thick, W.thick * 0.82, smooth(uA, 1, u));
+    // Cast-arm profile: wide at the hinge, waisted, then a flare and a thicker boss where it pivots on the cup.
+    const widthF = (u) => lerp(W.width, W.yoke * 0.92, smooth(0, uA, u)) * (1 - 0.3 * smooth(uA, 1, u)) + 0.03 * smooth(0.78, 0.97, u);
+    const thickF = (u) => W.thick * (1 - 0.15 * smooth(uA, 0.7, u)) * (1 + 0.3 * smooth(0.86, 0.98, u));
     const twistF = (u) => (Math.PI / 2) * smooth(uA * 0.4, uA * 1.02, u);
     const armMat = role(M.arm.clone(), "arm");
+    const cupMid = new THREE.Vector3(dir * (Cxy.x + 0.1), Cxy.y, 0);
+    const outward = (u, P) => (u < uA * 0.9 ? new THREE.Vector3(dir, 0, 0) : P.clone().sub(cupMid));
+    const edgeMat = role(M.faceRing.clone(), "ring");
+    const piece = (u0, u1, steps, parent, shift) => {
+      const g = sweepPath(path, { u0, u1, steps, width: widthF, thick: thickF, n: 4.5, twist: twistF });
+      if (shift) g.translate(shift.x, shift.y, shift.z);
+      const m = reg(new THREE.Mesh(g, armMat), "headband");
+      parent.add(m);
+      if (W.chamfer) {
+        // Diamond-cut chamfer: a bright line down each edge of the outer face.
+        for (const e of [-1, 1]) {
+          const eg = sweepPath(path, {
+            u0, u1, steps, around: 8, n: 2, twist: twistF, width: () => 0.011, thick: () => 0.012,
+            offsetS: (u) => e * (widthF(u) / 2 - 0.004), offsetU: (u) => thickF(u) / 2 - 0.003, outward,
+          });
+          if (shift) eg.translate(shift.x, shift.y, shift.z);
+          const em = reg(new THREE.Mesh(eg, edgeMat), "headband");
+          parent.add(em);
+        }
+      }
+      return m;
+    };
 
     // Static stub from the hinge down to the cup's yoke.
-    const stub = reg(new THREE.Mesh(sweepPath(path, { u0: 0, u1: Math.min(1, uA + 0.07), steps: 40, width: widthF, thick: thickF, n: 4.5, twist: twistF }), armMat), "headband");
-    sideGroup.add(stub);
+    const stub = piece(0, Math.min(1, uA + 0.07), 40, sideGroup, null);
 
     // Hinge block where the band ends.
     const knuckle = reg(new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.15, B.foot + 0.025, 4, 0.03), armMat), "headband");
@@ -577,16 +631,16 @@ export function createBwHeadphones(variant = "bw-px8", finish = "black") {
     const mount = new THREE.Group();
     mount.position.copy(Apos);
     sideGroup.add(mount);
-    const yokeGeo = sweepPath(path, { u0: Math.max(0, uA - 0.05), u1: 1, steps: 60, width: widthF, thick: thickF, n: 4.5, twist: twistF });
-    yokeGeo.translate(-Apos.x, -Apos.y, -Apos.z);
-    const yoke = reg(new THREE.Mesh(yokeGeo, armMat), "headband");
-    mount.add(yoke);
+    const yoke = piece(Math.max(0, uA - 0.05), 1, 64, mount, Apos.clone().multiplyScalar(-1));
     // Pivot boss at the end of the yoke.
     const E = path.getPointAt(0.985);
-    const boss = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, W.thick * 1.6, 28).rotateZ(Math.PI / 2), armMat), "headband");
+    const boss = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, W.thick * 1.7, 36).rotateZ(Math.PI / 2), armMat), "headband");
     boss.position.copy(E).sub(Apos);
     boss.rotation.z = -dir * tilt;
     mount.add(boss);
+    const bossRing = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.056, 0.012, 32, 1).rotateZ(-Math.PI / 2 * dir), role(M.faceRing.clone(), "ring")), "headband");
+    bossRing.position.set(dir * W.thick * 0.85, 0, 0);
+    boss.add(bossRing);
 
     // Cup, tilted so its bottom tucks in toward the head.
     const tiltGroup = new THREE.Group();
@@ -628,7 +682,7 @@ export function createBwHeadphones(variant = "bw-px8", finish = "black") {
     const f = finishes[name] || finishes[finishOrder[0]];
     currentFinish = finishes[name] ? name : finishOrder[0];
     api.finish = currentFinish;
-    const hex = { wall: f.wall, face: f.face, band: f.band, bandPad: f.bandPad, pad: f.pad, arm: f.arm, ring: f.accent, trim: f.accent, button: f.button };
+    const hex = { wall: f.wall, face: f.face, band: f.band, bandPad: f.bandPad, pad: f.pad, arm: f.arm, ring: f.accent, trim: f.accent, button: f.button, thread: (() => { const c = new THREE.Color(f.pad); c.r = c.r * 1.5 + 0.004; c.g = c.g * 1.5 + 0.004; c.b = c.b * 1.5 + 0.004; return c.getHex(); })() };
     root.traverse((o) => {
       const r = o.isMesh && o.material && o.material.userData && o.material.userData.role;
       if (r && hex[r] != null) o.material.color.setHex(hex[r]);
