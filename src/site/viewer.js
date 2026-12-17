@@ -16,6 +16,11 @@ const DEVICES = [
     brand: "Samsung",
     ids: ["galaxybuds", "galaxybudsplus", "galaxybudslive", "galaxybudspro", "galaxybuds2", "galaxybuds2pro", "galaxybudsfe", "galaxybuds3", "galaxybuds3pro"],
   },
+  {
+    brand: "JBL",
+    ids: ["tourone-m3", "live-780nc", "tune-780nc", "tune-680nc", "tour-pro-3", "live-beam-4", "live-buds-4", "live-flex-4", "tune-beam-3", "tune-buds-3", "tune-flex-3"],
+  },
+  { brand: "Bowers & Wilkins", ids: ["px7s2", "px7s3", "px8", "pi5s2", "pi7s2", "pi6", "pi8"] },
 ];
 // The state a driver's models start from. Any driver not listed uses the Sony shape the 3D effects were written for.
 const DRIVER_DEFAULTS = { soundcore: SC_DEFAULT };

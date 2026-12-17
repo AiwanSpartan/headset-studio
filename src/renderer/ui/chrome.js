@@ -262,7 +262,7 @@ export function connectDialog() {
   const list = h("div.cd-list");
   const status = h("div.cd-status");
   const box = h("div.cd.glass", {},
-    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your Sony, soundcore or JBL headset or Samsung Galaxy Buds. It must already be paired in Windows Bluetooth settings.")),
+    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your Sony, soundcore, JBL or Bowers & Wilkins headset or Samsung Galaxy Buds. It must already be paired in Windows Bluetooth settings.")),
       h("button.icon-btn", { type: "button", title: "Close", onclick: () => close() }, icon("x", 16))),
     h("div.cd-section", {}, h("div.cd-label", {}, "Paired devices", h("button.icon-btn.sm", { type: "button", title: "Refresh", onclick: () => load() }, icon("refresh", 14))), list, status),
     h("div.cd-section.alt", {},
