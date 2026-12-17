@@ -11,6 +11,7 @@ import { createGalaxyBudsClassic } from "../renderer/scene/galaxy-buds-classic.j
 import { createGalaxyBudsPro } from "../renderer/scene/galaxy-buds-pro.js";
 import { createGalaxyBuds3 } from "../renderer/scene/galaxy-buds3.js";
 import { createGalaxyBudsLive } from "../renderer/scene/galaxy-buds-live.js";
+import { createJblBudsLive } from "../renderer/scene/jbl-buds-live.js";
 import { cachedKeys, exportGeometry } from "../renderer/scene/geo-cache.js";
 
 const JOBS = {
@@ -27,6 +28,10 @@ const JOBS = {
   "galaxy-buds-fe": () => createGalaxyBudsPro("fe"),
   "galaxy-buds3": () => createGalaxyBuds3("buds3"),
   "galaxy-buds3-pro": () => createGalaxyBuds3("buds3pro"),
+  "jbl-tour-pro": () => createJblBudsLive("jbl-tour-pro"),
+  "jbl-live-beam": () => createJblBudsLive("jbl-live-beam"),
+  "jbl-live-buds": () => createJblBudsLive("jbl-live-buds"),
+  "jbl-live-flex": () => createJblBudsLive("jbl-live-flex"),
 };
 
 // Draw the home-screen picture here too, so the page never compiles these materials on its own thread.

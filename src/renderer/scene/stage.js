@@ -10,10 +10,12 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createHeadphones } from "./headphones.js";
 import { createEarbuds } from "./earbuds.js";
 import { createSonyBuds } from "./sony-buds.js";
+import { createJblBudsLive } from "./jbl-buds-live.js";
 import { createGalaxyBudsClassic } from "./galaxy-buds-classic.js";
 import { createGalaxyBudsPro } from "./galaxy-buds-pro.js";
 import { createGalaxyBuds3 } from "./galaxy-buds3.js";
 import { createGalaxyBudsLive } from "./galaxy-buds-live.js";
+import { createJblHeadphones } from "./jbl-headphones.js";
 import { createEffects } from "./effects.js";
 import { createShowroom } from "./showroom.js";
 import { shadowTexture, backdropTexture } from "./textures.js";
@@ -32,6 +34,8 @@ export const STAGE_SCENES = new Set([
   "overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds",
   "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro",
   "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro",
+  "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on",
+  "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex",
 ]);
 
 export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true, maxPixelRatio = 2, transition = false, precompile = false }) {
@@ -105,6 +109,14 @@ export function createStage(container, { model = "overear", getState, onPick, on
     "galaxy-buds-fe": () => createGalaxyBudsPro("fe"),
     "galaxy-buds3": () => createGalaxyBuds3("buds3"),
     "galaxy-buds3-pro": () => createGalaxyBuds3("buds3pro"),
+    "jbl-tour-one": () => createJblHeadphones("jbl-tour-one"),
+    "jbl-live-over": () => createJblHeadphones("jbl-live-over"),
+    "jbl-tune-over": () => createJblHeadphones("jbl-tune-over"),
+    "jbl-tune-on": () => createJblHeadphones("jbl-tune-on"),
+    "jbl-tour-pro": () => createJblBudsLive("jbl-tour-pro"),
+    "jbl-live-beam": () => createJblBudsLive("jbl-live-beam"),
+    "jbl-live-buds": () => createJblBudsLive("jbl-live-buds"),
+    "jbl-live-flex": () => createJblBudsLive("jbl-live-flex"),
   };
   const built = {};
   let modelId = builders[model] ? model : "overear";
