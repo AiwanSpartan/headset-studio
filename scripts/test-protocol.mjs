@@ -21,6 +21,10 @@ import * as BW from "../src/protocol/bw/commands.js";
 import * as BWF from "../src/protocol/bw/framing.js";
 import { createBwDemoTransport } from "../src/protocol/bw/fake-device.js";
 import { BwSession } from "../src/protocol/bw/session.js";
+import * as HW from "../src/protocol/huawei/commands.js";
+import * as HWF from "../src/protocol/huawei/framing.js";
+import { createHuaweiDemoTransport } from "../src/protocol/huawei/fake-device.js";
+import { HuaweiSession } from "../src/protocol/huawei/session.js";
 import { MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, fallbackScene, batteryOf, noiseOf } from "../src/renderer/models.js";
 import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
@@ -809,11 +813,296 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8"].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }
   ok(`device catalogue (${Object.keys(MODELS).length} models, ${Object.keys(DRIVERS).length} drivers)`);
+}
+
+
+// 21. Huawei FreeBuds framing: captured frames parse, the checksum holds, and re-encoding gives the same bytes.
+const hwHex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const hwBytes = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)));
+const HW_FRAMES = {
+  // Captures from OpenFreebuds' own test suite (real earbuds). request, then the reply.
+  batteryRq: "5a0009000108010002000300fbb9",
+  batteryRsp: "5a0014000108010140020310203003030001000402140a1461",
+  batteryLegacy: "5a0009000108010140030100ed2e",
+  swipeRq: "5a0007002b1f01000200328a",
+  swipeRsp: "5a000a002b1f010100030200ff9e79",
+  swipeOff: "5a0009002b1e0101ff0201ff9d9b",
+  swipeOffRsp: "5a000600 2b1e030100754d".replace(" ", ""),
+  doubleRq: "5a000700012001000200e897",
+  doubleRsp: "5a0017000120010101020102030501070200ff0401ff060200ffcf60",
+  doubleLeftNext: "5a000600011f01010203c1",
+  doubleLeftNextRsp: "5a000600011f0301004de3",
+  holdRq: "5a0007002b170100020030a7",
+  holdRsp: "5a001f002b1701010a02010a030d000102030405060708090a0e0f040100060200ff520c",
+  cycleRq: "5a0007002b1901000200ff0f",
+  cycleRsp: "5a0015002b19010102020102030a0102030405060708090a7d45",
+  cycleSet: "5a0006002b180201042560",
+  holdOff: "5a0006002b160101ff801e",
+  pauseRq: "5a0005002b110100772a",
+  pauseRsp: "5a0006002b11010100cfc3",
+  pauseOn: "5a0006002b10010101a956",
+  pauseOnRsp: "5a0009002b107f04000186a0729d",
+  latencyRq: "5a0005002b6c0200b820",
+  latencyRsp: "5a0006002b6c020100ed60",
+  latencyOn: "5a0006002b6c010101a411",
+  latencyOnRsp: "5a0009002b6c7f04000186a0a497",
+  qualityRq: "5a0005002ba30100e7b5",
+  qualityRsp: "5a0006002ba30201008a2a",
+  qualityOn: "5a0006002ba2010101b5ef",
+  eqCustom: "5a001d002b490101c902010a050101030afb141e0a0000e7f60a000403323031c367",
+};
+{
+  for (const [name, h] of Object.entries(HW_FRAMES)) {
+    const [m, extra] = new HWF.Parser().push(hwBytes(h));
+    assert.ok(m && !m.error && !extra, `${name} parses`);
+    const params = [...m.params].map(([t, v]) => [t, v]);
+    assert.equal(hwHex(HWF.encode(m.cmd, params)), h, `${name} re-encodes byte for byte`);
+  }
+  // Split delivery, junk before a frame and a flipped bit.
+  const P = new HWF.Parser();
+  const f = hwBytes(HW_FRAMES.batteryRsp);
+  assert.deepEqual(P.push(f.slice(0, 5)), []);
+  const [whole] = P.push(f.slice(5)); assert.equal(whole.cmd[1], 0x08, "a frame split across two reads is joined");
+  const good = new HWF.Parser().push([0x11, ...f]);
+  assert.equal(good.length, 2); assert.equal(good[1].cmd[1], 0x08);
+  const flipped = Uint8Array.from(f); flipped[8] ^= 1;
+  assert.equal(new HWF.Parser().push(flipped)[0].error, "bad checksum");
+  ok(`Huawei framing + CRC (${Object.keys(HW_FRAMES).length} real captures parse and re-encode byte for byte)`);
+}
+
+// 22. Huawei requests: every request the app builds matches a frame captured from a real FreeBuds.
+{
+  const frame = (r) => hwHex(HWF.encode(r.cmd, r.params));
+  assert.equal(frame(HW.Get.battery()), HW_FRAMES.batteryRq);
+  assert.equal(frame(HW.Get.swipe()), HW_FRAMES.swipeRq);
+  assert.equal(frame(HW.Get.double()), HW_FRAMES.doubleRq);
+  assert.equal(frame(HW.Get.hold()), HW_FRAMES.holdRq);
+  assert.equal(frame(HW.Get.cycle()), HW_FRAMES.cycleRq);
+  assert.equal(frame(HW.Get.autoPause()), HW_FRAMES.pauseRq);
+  assert.equal(frame(HW.Get.latency()), HW_FRAMES.latencyRq);
+  assert.equal(frame(HW.Get.quality()), HW_FRAMES.qualityRq);
+  assert.equal(frame(HW.Set.autoPause(true)), HW_FRAMES.pauseOn);
+  assert.equal(frame(HW.Set.latency(true)), HW_FRAMES.latencyOn);
+  assert.equal(frame(HW.Set.quality(true)), HW_FRAMES.qualityOn);
+  assert.equal(frame(HW.Set.swipe(-1)), HW_FRAMES.swipeOff);
+  assert.equal(frame(HW.Set.tap("double", "L", 2)), HW_FRAMES.doubleLeftNext);
+  assert.equal(frame(HW.Set.cycle("R", 4)), HW_FRAMES.cycleSet);
+  assert.equal(frame(HW.Set.hold("L", -1)), HW_FRAMES.holdOff);
+  // Noise control: mode then strength, as OpenFreebuds and Gadgetbridge write it.
+  assert.deepEqual(HW.Set.noise("anc").params, [[1, [1, 0xff]]]);
+  assert.deepEqual(HW.Set.noise("ambient").params, [[1, [2, 0xff]]]);
+  assert.deepEqual(HW.Set.noise("off").params, [[1, [0, 0]]]);
+  assert.deepEqual(HW.Set.noiseLevel("anc", 3).params, [[1, [1, 3]]]);
+  assert.deepEqual(HW.Set.eq(5).params, [[1, [5]]]);
+  ok("Huawei requests: 15 request frames equal the OpenFreebuds captures (the touch-and-hold one is its surrogate); noise control and equalizer layouts");
+}
+
+// 23. Huawei decoding against the captured replies.
+{
+  const dec = (id, h, state) => HW.decode(HW.SPECS[id], new HWF.Parser().push(hwBytes(h))[0], state);
+  const bat = dec("huawei-freebuds5i", HW_FRAMES.batteryRsp).patch;
+  assert.deepEqual(bat, { battery: 0x40, batteryL: 0x10, batteryR: 0x20, batteryCase: 0x30, chargingL: false, chargingR: true, chargingCase: false });
+  const legacy = dec("huawei-freebuds5i", HW_FRAMES.batteryLegacy).patch;
+  assert.deepEqual(legacy, { battery: 0x40, chargingL: false, chargingR: false, chargingCase: false });
+  assert.deepEqual(dec("huawei-freebuds5i", HW_FRAMES.doubleRsp).patch, { doubleL: "pause", doubleR: "next", doubleOptions: ["pause", "prev", "next", "assistant", "off"] });
+  assert.deepEqual(dec("huawei-freebuds5i", HW_FRAMES.swipeRsp).patch, { swipe: "volume" });
+  assert.deepEqual(dec("huawei-freebuds5i", HW_FRAMES.holdRsp).patch, { holdL: "anc", holdR: "anc" });
+  assert.deepEqual(dec("huawei-freebuds5i", HW_FRAMES.cycleRsp).patch, { cycleL: "offOnAware", cycleR: "offOnAware" });
+  assert.deepEqual(dec("huawei-freebuds5i", HW_FRAMES.pauseRsp).patch, { autoPause: false });
+  assert.deepEqual(dec("huawei-freebuds5i", HW_FRAMES.latencyRsp).patch, { latency: false });
+  assert.deepEqual(dec("huawei-freebuds5i", HW_FRAMES.qualityRsp).patch, { preferQuality: false });
+  // Write confirmations: the success code, tag 3, and an error code.
+  assert.equal(dec("huawei-freebuds5i", HW_FRAMES.pauseOnRsp).ack, "autoPause");
+  assert.equal(dec("huawei-freebuds5i", HW_FRAMES.pauseOnRsp).error, undefined);
+  assert.equal(dec("huawei-freebuds5i", HW_FRAMES.doubleLeftNextRsp).ack, "double");
+  assert.equal(dec("huawei-freebuds5i", HW_FRAMES.latencyOnRsp).ack, "latency");
+  const err = HWF.encode(HW.CMD.pauseWrite, [[0x7f, [0, 1, 0x86, 0xa1]]]);
+  assert.match(HW.decode(HW.SPECS["huawei-freebuds5i"], new HWF.Parser().push(err)[0]).error, /error/);
+  // Noise control replies: [strength, mode].
+  const noise = (a, b) => HW.decode(HW.SPECS["huawei-pro3"], new HWF.Parser().push(HWF.encode(HW.CMD.noiseRead, [[1, [a, b]]]))[0], {}).patch;
+  assert.deepEqual(noise(0, 0), { noise: "off", noiseRaw: [0, 0] });
+  assert.deepEqual(noise(1, 1), { noise: "anc", noiseRaw: [1, 1], ancLevel: "comfort" });
+  assert.equal(noise(3, 1).ancLevel, "dynamic");
+  assert.equal(noise(2, 1).ancLevel, "ultra");
+  assert.deepEqual(noise(1, 2), { noise: "ambient", noiseRaw: [1, 2], awareLevel: "voice" });
+  assert.equal(noise(2, 2).awareLevel, "normal");
+  // Equalizer: the preset id means different things on different models.
+  const eq = (id, spec) => HW.decode(HW.SPECS[spec], new HWF.Parser().push(HWF.encode(HW.CMD.eqRead, [[2, [id]]]))[0]).patch;
+  assert.equal(eq(5, "huawei-pro3").eqPreset, "default");
+  assert.equal(eq(1, "huawei-pro3").eqPreset, "hardbass");
+  assert.equal(eq(1, "huawei-freebuds5i").eqPreset, "default");
+  assert.equal(eq(0x65, "huawei-freebuds5i").eqPreset, "custom");
+  // In-ear: both formats, and a button press on the buds asks the app to read the mode again.
+  const ear = (cmd, params) => HW.decode(HW.SPECS["huawei-pro3"], new HWF.Parser().push(HWF.encode(cmd, params))[0]);
+  assert.deepEqual(ear(HW.CMD.inEar, [[1, 1], [2, 0]]).patch, { wearL: true, wearR: false });
+  assert.deepEqual(ear(HW.CMD.noiseButton, [[8, 1], [9, 1]]).patch, { wearL: true, wearR: true });
+  assert.equal(ear(HW.CMD.noiseButton, [[1, 2]]).ack, "noise");
+  assert.equal(HW.decode(HW.SPECS["huawei-pro3"], { cmd: [0x77, 0x77], params: new Map() }), null);
+  ok("Huawei decoding: battery, noise control, equalizer, gestures, wear, confirmations, captured replies");
+}
+
+// 24. Huawei allow-list: only the known reads and writes, only the model's own features, custom EQ curves and dual-connection changes never.
+{
+  const pro3 = HW.SPECS["huawei-pro3"], se2 = HW.SPECS["huawei-freebudsse2"], preview = HW.SPECS["huawei-freebuds5"], generic = HW.SPECS["huawei-generic"], fb6 = HW.SPECS["huawei-freebuds6"];
+  for (const r of [HW.Set.noise("anc"), HW.Set.noiseLevel("anc", 3), HW.Set.eq(5), HW.Set.autoPause(true), HW.Set.tap("double", "R", 2), HW.Set.hold("L", 10), HW.Set.cycle("R", 2), HW.Set.swipe(0), HW.Set.latency(true), HW.Set.quality(true), ...HW.Get.all(pro3)]) {
+    assert.equal(HW.refusal(pro3, r), null, `${r.label} is allowed on a Pro 3`);
+  }
+  // Features a model does not have.
+  assert.match(HW.refusal(se2, HW.Set.noise("anc")), /not a setting/);
+  assert.match(HW.refusal(se2, HW.Set.swipe(0)), /not a setting/);
+  assert.match(HW.refusal(HW.SPECS["huawei-pro2"], HW.Set.latency(true)), /not a setting/);
+  assert.match(HW.refusal(pro3, HW.Set.eq(99)), /built-in presets/);
+  assert.equal(HW.refusal(se2, HW.Set.eq(3)), null);
+  assert.equal(HW.refusal(fb6, HW.Set.noise("ambient")), null);
+  assert.match(HW.refusal(fb6, HW.Set.eq(1)), /not a setting/);
+  // Preview-only and unknown models change nothing; they may read the battery and name.
+  assert.match(HW.refusal(preview, HW.Set.noise("anc")), /not a setting/);
+  assert.match(HW.refusal(generic, HW.Set.autoPause(true)), /not a setting/);
+  assert.equal(HW.refusal(generic, HW.Get.battery()), null);
+  assert.equal(HW.refusal(generic, HW.Get.info()), null);
+  assert.deepEqual(HW.Get.all(generic).map((r) => HW.key(r.cmd)), ["0107", "0108"]);
+  // A custom curve (the frame Huawei AI Life writes), dual connection, find my earbuds, voice language, pinch gestures.
+  const custom = { cmd: HW.CMD.eqWrite, params: [[1, [0xc9]], [2, [10]], [5, [1]], [3, [1, 2, 3]], [4, "201"]] };
+  assert.match(HW.refusal(pro3, custom), /unexpected|not one of/);
+  assert.match(HW.refusal(pro3, { cmd: HW.CMD.eqWrite, params: [[1, [1]], [5, [2]]] }), /unexpected/, "deleting a custom preset");
+  for (const [cmd, why] of [[[0x2b, 0x33], /unpairing/], [[0x2b, 0x32], /preferred/], [[0x2b, 0x2e], /dual/], [[0x2b, 0x5d], /find my earbuds/], [[0x0c, 0x01], /language/], [[0x2b, 0x92], /pinch/]]) {
+    assert.match(HW.refusal(pro3, { cmd, params: [[1, [1]]] }), why, HW.key(cmd));
+  }
+  // Anything else, such as firmware, reset, debug or a mistyped value, is not on the list.
+  for (const cmd of [[0x09, 0x01], [0x01, 0x01], [0x0a, 0x0a], [0x2b, 0x00], [0x2b, 0xff], [0x01, 0x0b]]) {
+    assert.match(HW.refusal(pro3, { cmd, params: [[1, [1]]] }), /not a write this app sends/, HW.key(cmd));
+    assert.match(HW.refusal(pro3, { cmd, params: [[1, []]] }), /not a read this app sends/, HW.key(cmd));
+  }
+  assert.match(HW.refusal(pro3, { cmd: HW.CMD.noiseWrite, params: [[1, [1, 9]]] }), /unexpected/);
+  assert.match(HW.refusal(pro3, { cmd: HW.CMD.noiseWrite, params: [[1, [7, 0xff]]] }), /unexpected/);
+  assert.match(HW.refusal(pro3, { cmd: HW.CMD.pauseWrite, params: [[1, [1]], [2, [1]]] }), /unexpected/);
+  // The same through a running session: nothing reaches the earbuds.
+  const t = createHuaweiDemoTransport("huawei-pro3");
+  const s = new HuaweiSession(t, "huawei-pro3");
+  const logs = [];
+  s.on("log", (l) => logs.push(l));
+  s.start();
+  await sleep(2200);
+  const before = t.device.received.length;
+  for (const [sv, c, p] of [[0x2b, 0x33, [[1, [1]]]], [0x09, 0x01, [[1, [1]]]], [0x2b, 0x5d, [[1, [1]]]], [0x01, 0x01, []], [0x2b, 0x49, [[1, [0xc9]], [5, [1]]]], [0x0c, 0x01, [[1, "en"]]]]) s.sendRaw(sv, c, p);
+  await sleep(300);
+  assert.equal(t.device.received.length, before, "the simulated earbuds received nothing from the refused messages");
+  assert.equal(logs.filter((l) => l.kind === "err").length, 6);
+  assert.deepEqual(t.device.unexpected, []);
+  s.close(); t.close();
+  ok("Huawei allow-list: per-model features, custom equalizer curves, dual connection, find my earbuds, language and unknown ids are refused");
+}
+
+// 25. Huawei: a full session per model, round-tripping every setting the model may change.
+{
+  const settle = async (s) => { while (s.queue.length || s.timer) await sleep(40); await sleep(1250); };
+  async function exercise(id) {
+    const spec = HW.SPECS[id];
+    const t = createHuaweiDemoTransport(id);
+    const s = new HuaweiSession(t, id);
+    const logs = [];
+    s.on("log", (l) => logs.push(l));
+    s.start();
+    for (let i = 0; i < 200 && !s.state.ready; i++) await sleep(30);
+    assert.equal(s.state.ready, true, `${id} ready`);
+    assert.ok(s.state.battery > 0 && s.state.deviceName && s.state.firmware, `${id} reports battery, name and firmware`);
+    if (spec.tws) assert.ok(s.state.batteryL > 0 && s.state.batteryR > 0 && s.state.batteryCase > 0, `${id} reports both buds and the case`);
+    let n = 0;
+    const check = async (label, reqs, expected) => {
+      s.send(reqs); await settle(s);
+      for (const [k, v] of Object.entries(expected)) assert.deepEqual(s.state[k], v, `${id}: ${label} -> ${k}`);
+      n++;
+    };
+    const f = (x) => HW.supports(spec, x);
+    if (f("anc")) {
+      for (const m of ["ambient", "off", "anc"]) await check(`noise ${m}`, HW.Set.noise(m), { noise: m });
+      if (f("ancLevels")) {
+        for (const l of HW.CANCEL_LEVELS.filter((l) => l.key !== "dynamic" || f("ancDynamic"))) await check(`cancelling ${l.key}`, HW.Set.noiseLevel("anc", l.code), { noise: "anc", ancLevel: l.key });
+      }
+      if (f("voiceBoost")) {
+        await check("awareness voice boost", [HW.Set.noise("ambient"), HW.Set.noiseLevel("ambient", 1)], { noise: "ambient", awareLevel: "voice" });
+        await check("awareness normal", HW.Set.noiseLevel("ambient", 2), { awareLevel: "normal" });
+      }
+    }
+    if (f("eq")) for (const [pid, k] of [...spec.presets].reverse()) await check(`equalizer ${k}`, HW.Set.eq(pid), { eqPreset: k, eqId: pid });
+    if (f("autoPause")) { await check("pause when removed off", HW.Set.autoPause(false), { autoPause: false }); await check("on", HW.Set.autoPause(true), { autoPause: true }); }
+    if (f("quality")) { await check("quality", HW.Set.quality(true), { preferQuality: true }); await check("connectivity", HW.Set.quality(false), { preferQuality: false }); }
+    if (f("latency")) { await check("low latency", HW.Set.latency(true), { latency: true }); await check("low latency off", HW.Set.latency(false), { latency: false }); }
+    for (const kind of ["double", "triple"]) if (f(kind)) {
+      await check(`${kind} tap left`, HW.Set.tap(kind, "L", 7), { [kind + "L"]: "prev" });
+      await check(`${kind} tap right`, HW.Set.tap(kind, "R", -1), { [kind + "R"]: "off" });
+    }
+    if (f("hold")) {
+      for (const side of HW.holdSides(spec)) await check(`hold ${side}`, HW.Set.hold(side, -1), { ["hold" + side]: "off" });
+      await check("hold back on", HW.Set.hold("L", 10), { holdL: "anc" });
+    }
+    if (f("cycle")) for (const side of HW.holdSides(spec)) await check(`cycle ${side}`, HW.Set.cycle(side, 4), { ["cycle" + side]: "offAware" });
+    if (f("swipe")) { await check("swipe off", HW.Set.swipe(-1), { swipe: "off" }); await check("swipe volume", HW.Set.swipe(0), { swipe: "volume" }); }
+    // Something the model lacks is refused, never sent.
+    if (!f("anc")) { s.send(HW.Set.noise("anc")); await sleep(120); assert.equal(s.state.noise, "off"); assert.ok(logs.some((l) => l.kind === "err")); }
+    assert.ok(!logs.some((l) => l.kind === "warn"), `${id}: ${logs.filter((l) => l.kind === "warn").map((l) => l.text).join("; ")}`);
+    assert.deepEqual(t.device.unexpected, [], `${id}: only allow-listed messages were sent`);
+    s.close(); t.close();
+    return n;
+  }
+  const ids = Object.keys(HW.SPECS);
+  const counts = await Promise.all(ids.map(exercise));
+  ok(`simulated Huawei sessions: ${ids.length} models, ${counts.reduce((a, b) => a + b, 0)} settings round-tripped`);
+
+  // The earbuds' own pushes: a button press changes the mode, battery arrives unprompted, in-ear events arrive as sent.
+  const t = createHuaweiDemoTransport("huawei-freebuds5i");
+  const s = new HuaweiSession(t, "huawei-freebuds5i");
+  s.start(); await sleep(1700);
+  assert.equal(s.state.noise, "off");
+  t.device.buttonPress("ambient"); await sleep(700);
+  assert.equal(s.state.noise, "ambient");
+  t.device.pushBattery(41, 40, 12); await sleep(150);
+  assert.deepEqual([s.state.batteryL, s.state.batteryR, s.state.batteryCase], [41, 40, 12]);
+  t.device.send(HW.CMD.inEar, [[1, 1], [2, 1]]); await sleep(120);
+  assert.deepEqual([s.state.wearL, s.state.wearR], [true, true]);
+  // An error answer is reported and the old value read back.
+  const logs = []; s.on("log", (l) => logs.push(l));
+  t.device.send(HW.CMD.pauseWrite, [[0x7f, [0, 1, 0x86, 0xa1]]]); await sleep(150);
+  assert.ok(logs.some((l) => l.kind === "warn" && /error/.test(l.text)));
+  s.close(); t.close();
+  ok("Huawei: button presses, battery pushes, in-ear events and error replies");
+}
+
+// 26. Huawei catalogue: names, scenes, status, real control only with evidence.
+{
+  const expect = {
+    "HUAWEI FreeBuds Pro 4": "huawei-pro4", "HUAWEI FreeBuds Pro 3": "huawei-pro3", "HUAWEI FreeBuds Pro 2": "huawei-pro2", "HUAWEI FreeBuds Pro": "huawei-pro",
+    "HUAWEI FreeBuds 5i": "huawei-freebuds5i", "HUAWEI FreeBuds 6i": "huawei-freebuds6i", "HUAWEI FreeBuds 5": "huawei-freebuds5", "HUAWEI FreeBuds 6": "huawei-freebuds6",
+    "HUAWEI FreeBuds 7": "huawei-freebuds7", "HUAWEI FreeBuds 4i": "huawei-freebuds4i", "HUAWEI FreeBuds SE 2": "huawei-freebudsse2", "HUAWEI FreeClip": "huawei-freeclip",
+    "HUAWEI FreeClip 2": "huawei-freeclip2", "HUAWEI FreeBuds Studio": "huawei-freebudsstudio", "HUAWEI FreeBuds 7i": "huawei-generic", "HUAWEI FreeBuds SE": "huawei-generic",
+    "HUAWEI FreeBuds Pro 5": "huawei-generic", "HUAWEI FreeArc": "huawei-generic", "FreeBuds Pro 3": "huawei-pro3",
+  };
+  for (const [name, id] of Object.entries(expect)) assert.equal(modelForName(name), id, name);
+  for (const m of Object.values(MODELS).filter((x) => x.driver === "huawei")) {
+    const sp = HW.SPECS[m.id];
+    assert.ok(sp, `${m.id} has a protocol spec`);
+    assert.equal(m.status, "experimental"); assert.equal(m.brand, "Huawei"); assert.equal(m.kind, sp.kind);
+    assert.ok(m.uuids.includes(HW.UUID.huawei) && m.uuids.includes(HW.UUID.spp), `${m.id} RFCOMM services`);
+    assert.equal(m.name, sp.name);
+    assert.equal(m.noise.length > 0, !sp.control || sp.features.has("anc"), `${m.id} noise modes`);
+  }
+  assert.deepEqual(Object.values(MODELS).filter((m) => m.driver === "huawei" && m.scene === "huawei-freebuds5").map((m) => m.id).sort(), ["huawei-freebuds5", "huawei-freebuds6", "huawei-freebuds7"]);
+  // Real control only with documented evidence.
+  assert.deepEqual(Object.keys(HW.SPECS).filter((k) => !HW.SPECS[k].control).sort(), ["huawei-freebuds5", "huawei-generic"]);
+  for (const [id, sp] of Object.entries(HW.SPECS)) assert.ok(sp.source || !sp.control, `${id} names its source`);
+  assert.ok(matchScore("HUAWEI FreeBuds Pro 3") === 3 && matchScore("HUAWEI FreeBuds 7i") === 2);
+  assert.equal(modelForName("Pixel Buds Pro"), "xm6", "Pixel Buds are not FreeBuds");
+  assert.equal(fallbackScene("huawei-freebuds5i"), "sony-wfxm5");
+  assert.equal(fallbackScene("huawei-freebudsstudio"), "overear");
+  assert.deepEqual(batteryOf("huawei-pro3", { batteryL: 80, batteryR: 70, batteryCase: 50, chargingR: true }), { pct: 70, charging: true, parts: { L: 80, R: 70, C: 50 } });
+  assert.deepEqual(batteryOf("huawei-freebudsstudio", { battery: 64 }), { pct: 64, charging: false, parts: null });
+  assert.equal(noiseOf("huawei-pro3", { noise: "ambient" }), "ambient");
+  ok(`Huawei catalogue (${Object.values(MODELS).filter((m) => m.driver === "huawei").length} entries, names, scenes, RFCOMM services, control only with evidence)`);
 }
 
 // "Sound for" EQ profiles resample onto each headset's bands within its range.

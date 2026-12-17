@@ -12,6 +12,7 @@
 import { SPECS, UUID as SAMSUNG_UUID } from "../protocol/samsung/commands.js";
 import { JBL_MODELS, UUID as JBL_UUID } from "../protocol/jbl/commands.js";
 import { BLE as BW_BLE } from "../protocol/bw/commands.js";
+import { SPECS as HUAWEI_SPECS, UUID as HUAWEI_UUID } from "../protocol/huawei/commands.js";
 
 export const DRIVERS = {
   sony: {
@@ -79,6 +80,19 @@ export const DRIVERS = {
       { value: "off", label: "Off", icon: "off", hint: "No processing" },
     ],
   },
+  // Huawei FreeBuds. RFCOMM, Huawei's own service first and the generic serial port as the fallback. What each model may change
+  // is listed per model in protocol/huawei/commands.js (OpenFreebuds and Gadgetbridge); models with no documented settings are preview only.
+  huawei: {
+    id: "huawei",
+    label: "Huawei",
+    uuids: [HUAWEI_UUID.huawei, HUAWEI_UUID.spp],
+    family: /FreeBuds|FreeClip|FreeLace|FreeArc/i,
+    noise: [
+      { value: "anc", label: "Noise cancelling", icon: "anc", hint: "Blocking outside sound" },
+      { value: "ambient", label: "Awareness", icon: "ambient", hint: "Hearing your surroundings" },
+      { value: "off", label: "Off", icon: "off", hint: "Normal mode" },
+    ],
+  },
 };
 
 const model = (m) => ({ ...DRIVERS[m.driver], ...m, driverLabel: DRIVERS[m.driver].label });
@@ -104,6 +118,13 @@ const jbl = (spec) => model({
   uuids: spec.protocol === "race" ? [JBL_UUID.airoha] : [JBL_UUID.service],
   ble: spec.protocol === "p4" ? { service: JBL_UUID.service, notify: JBL_UUID.notify, write: JBL_UUID.write } : undefined,
   link: spec.protocol === "p4" ? "ble" : spec.protocol === "race" ? "rfcomm" : null,
+});
+
+// One Huawei FreeBuds model: its protocol spec says what it may change. Models with no ANC list no noise modes beyond the preview.
+const huawei = (id, scene, match, preview = true) => model({
+  id, name: HUAWEI_SPECS[id].name, brand: "Huawei", kind: HUAWEI_SPECS[id].kind, driver: "huawei", scene, match, status: "experimental", preview,
+  generic: HUAWEI_SPECS[id].generic || undefined,
+  noise: HUAWEI_SPECS[id].features.has("anc") || !HUAWEI_SPECS[id].control ? DRIVERS.huawei.noise : [],
 });
 
 export const MODELS = {
@@ -167,6 +188,25 @@ export const MODELS = {
     id: "bw-generic", name: "Bowers & Wilkins headphones", brand: "Bowers & Wilkins", kind: "headphones", driver: "bw", scene: "bw-px7-s3",
     match: null, status: "experimental", generic: true,
   }),
+  // Huawei FreeBuds. Pro 2, 3 and 4, 5i, 6i, 4i, SE 2, Pro, 7, FreeClip, FreeClip 2 and Studio have documented settings (OpenFreebuds),
+  // the FreeBuds 6 has noise control (Gadgetbridge), the FreeBuds 5 and any other FreeBuds are preview only. Scenes the stage does
+  // not have yet fall back to an earbud or over-ear scene (sceneFor in main.js).
+  "huawei-pro4": huawei("huawei-pro4", "huawei-freebuds-pro", /FreeBuds\s*Pro\s*4/i),
+  "huawei-pro3": huawei("huawei-pro3", "huawei-freebuds-pro", /FreeBuds\s*Pro\s*3/i),
+  "huawei-pro2": huawei("huawei-pro2", "huawei-freebuds-pro", /FreeBuds\s*Pro\s*2/i),
+  "huawei-pro": huawei("huawei-pro", "huawei-freebuds-pro", /FreeBuds\s*Pro(?!\s*\d)/i),
+  "huawei-freebuds7": huawei("huawei-freebuds7", "huawei-freebuds5", /FreeBuds\s*7(?![a-z0-9])/i),
+  "huawei-freebuds6i": huawei("huawei-freebuds6i", "huawei-freebuds-i", /FreeBuds\s*6i/i),
+  "huawei-freebuds6": huawei("huawei-freebuds6", "huawei-freebuds5", /FreeBuds\s*6(?![a-z0-9])/i),
+  "huawei-freebuds5i": huawei("huawei-freebuds5i", "huawei-freebuds-i", /FreeBuds\s*5i/i),
+  "huawei-freebuds5": huawei("huawei-freebuds5", "huawei-freebuds5", /FreeBuds\s*5(?![a-z0-9])/i),
+  "huawei-freebuds4i": huawei("huawei-freebuds4i", "huawei-freebuds-i", /FreeBuds\s*4i/i),
+  "huawei-freebudsse2": huawei("huawei-freebudsse2", "huawei-freebuds-i", /FreeBuds\s*SE\s*2/i),
+  "huawei-freeclip2": huawei("huawei-freeclip2", "huawei-freeclip", /FreeClip\s*2/i, false),
+  "huawei-freeclip": huawei("huawei-freeclip", "huawei-freeclip", /FreeClip(?!\s*2)/i, false),
+  "huawei-freebudsstudio": huawei("huawei-freebudsstudio", "huawei-studio", /FreeBuds\s*Studio/i, false),
+  // Any other FreeBuds: reads the battery and name, changes nothing.
+  "huawei-generic": huawei("huawei-generic", "huawei-freebuds-pro", null),
 };
 
 export const DEFAULT_MODEL = "xm6";
@@ -176,6 +216,7 @@ export const isSoundcore = (id) => driverOf(id) === "soundcore";
 export const isSamsung = (id) => driverOf(id) === "samsung";
 export const isJbl = (id) => driverOf(id) === "jbl";
 export const isBw = (id) => driverOf(id) === "bw";
+export const isHuawei = (id) => driverOf(id) === "huawei";
 /** Used when a model's 3D scene has no builder yet (the stage can't show it): an existing scene of the same kind instead of nothing. */
 export const SCENE_FALLBACK = "sony-wfxm5";
 export const SCENE_FALLBACK_OVEREAR = "overear";
@@ -194,6 +235,7 @@ export function modelForName(name = "") {
   if (DRIVERS.soundcore.family.test(name)) return "liberty";
   if (DRIVERS.samsung.family.test(name)) return "samsung-generic";
   if (DRIVERS.bw.family.test(name)) return "bw-generic";
+  if (DRIVERS.huawei.family.test(name)) return "huawei-generic";
   if (DRIVERS.jbl.family.test(name)) return looksLikeEarbuds(name) ? "jbl-generic-buds" : "jbl-generic";
   if (DRIVERS.sony.family.test(name)) return looksLikeEarbuds(name) ? "sony-generic-buds" : "sony-generic";
   return DEFAULT_MODEL;
@@ -204,7 +246,7 @@ export function matchScore(name = "") {
   return Object.values(DRIVERS).some((d) => d.family.test(name)) ? 2 : 0;
 }
 /** For a paired device: is it likely earbuds? (icons only) */
-export const looksLikeEarbuds = (name = "") => /^(LE_)?WF-|LinkBuds|Liberty|Buds|Space A|Sport X|\b(Beam|Flex|Tour Pro|Endurance|Soundgear)\b|^(?:B&W |Bowers (?:&|and) Wilkins )?Pi[5-8]\b/i.test(name);
+export const looksLikeEarbuds = (name = "") => /^(LE_)?WF-|LinkBuds|Liberty|Buds|FreeClip|Space A|Sport X|\b(Beam|Flex|Tour Pro|Endurance|Soundgear)\b|^(?:B&W |Bowers (?:&|and) Wilkins )?Pi[5-8]\b/i.test(name);
 
 const SC_TO_GENERIC = { nc: "anc", transparency: "ambient", normal: "off" };
 export const GENERIC_TO_SC = { anc: "nc", ambient: "transparency", off: "normal" };
@@ -212,12 +254,12 @@ export const GENERIC_TO_SC = { anc: "nc", ambient: "transparency", off: "normal"
 /** "anc" | "ambient" | "off" (| "wind" on Sony) for any model. */
 export function noiseOf(id, s) {
   if (isSamsung(id)) return s.noise === "adaptive" ? "anc" : s.noise || "off";
-  if (isJbl(id) || isBw(id)) return s.noise || "off";
+  if (isJbl(id) || isBw(id) || isHuawei(id)) return s.noise || "off";
   return isSoundcore(id) ? SC_TO_GENERIC[s.ambient] || "anc" : s.noiseMode;
 }
 
 /** Is touch control on? (soundcore and Samsung have a lock; Sony has a touch panel switch.) */
-export const touchOn = (id, s) => (isSoundcore(id) || isSamsung(id) ? !s.touchLock : isJbl(id) || isBw(id) ? true : !!s.touchPanel);
+export const touchOn = (id, s) => (isSoundcore(id) || isSamsung(id) ? !s.touchLock : isJbl(id) || isBw(id) || isHuawei(id) ? true : !!s.touchPanel);
 
 /** { pct, charging, parts } where parts lists per-bud levels for earbuds. */
 export function batteryOf(id, s) {
@@ -229,6 +271,14 @@ export function batteryOf(id, s) {
       return { pct: buds.length ? Math.min(...buds) : pct(s.battery), charging: false, parts: { L, R, C } };
     }
     return { pct: pct(s.battery), charging: false, parts: null };
+  }
+  if (isHuawei(id)) {
+    const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
+    const L = pct(s.batteryL), R = pct(s.batteryR), C = pct(s.batteryCase);
+    const buds = [L, R].filter((v) => v != null);
+    // Earbuds report each bud and the case; the Studio headphones report one level.
+    if (buds.length && modelInfo(id).kind === "earbuds") return { pct: Math.min(...buds), charging: !!(s.chargingL || s.chargingR), parts: { L, R, C } };
+    return { pct: pct(s.battery), charging: !!(s.chargingL || s.chargingR), parts: null };
   }
   if (isSamsung(id)) {
     const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
@@ -264,6 +314,20 @@ export function sceneState(id, s) {
       ambientLevel: s.vptEnabled ? 6 + 4 * (s.vptLevel ?? 0) : 14,
       focusVoice: false,
       eqBands: [],
+      eqBass: null,
+      dsee: false,
+      multipoint: false,
+      touchPanel: true,
+      s2c: false,
+    };
+  }
+  if (isHuawei(id)) {
+    return {
+      ...s,
+      noiseMode: noiseOf(id, s),
+      ambientLevel: s.awareLevel === "voice" ? 20 : 14,
+      focusVoice: s.awareLevel === "voice",
+      eqBands: new Array(9).fill(0),
       eqBass: null,
       dsee: false,
       multipoint: false,

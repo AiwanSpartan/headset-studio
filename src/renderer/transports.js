@@ -5,6 +5,7 @@ import { createLibertyDemoTransport } from "../protocol/soundcore/fake-device.js
 import { createSamsungDemoTransport } from "../protocol/samsung/fake-device.js";
 import { createJblDemoTransport } from "../protocol/jbl/fake-device.js";
 import { createBwDemoTransport } from "../protocol/bw/fake-device.js";
+import { createHuaweiDemoTransport } from "../protocol/huawei/fake-device.js";
 import { driverOf } from "./models.js";
 
 const SONY_UUIDS = ["956c7b26-d49a-4ba8-b03f-b17d393cb6e2", "96cc203e-5068-46ad-b32d-e316f5e069ba"];
@@ -174,7 +175,7 @@ export async function openWebSerial(uuids = SONY_UUIDS) {
 /* ------------------------------------------------------------------ demo */
 
 // Each demo device is built with the model id (the Samsung simulator speaks a different layout per model).
-const DRIVER_DEMO = { sony: createDemoTransport, soundcore: createLibertyDemoTransport, samsung: createSamsungDemoTransport, jbl: createJblDemoTransport, bw: createBwDemoTransport };
+const DRIVER_DEMO = { sony: createDemoTransport, soundcore: createLibertyDemoTransport, samsung: createSamsungDemoTransport, jbl: createJblDemoTransport, bw: createBwDemoTransport, huawei: createHuaweiDemoTransport };
 export function openDemo(model = "xm6") {
   const t = DRIVER_DEMO[driverOf(model)](model);
   t.onClose = () => {};
