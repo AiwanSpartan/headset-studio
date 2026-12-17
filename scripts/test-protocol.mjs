@@ -17,7 +17,11 @@ import * as JB from "../src/protocol/jbl/commands.js";
 import * as JBF from "../src/protocol/jbl/framing.js";
 import { JblSession, guard as jblGuard, DEFAULT_STATE as JB_DEFAULT } from "../src/protocol/jbl/session.js";
 import { createJblDemoTransport } from "../src/protocol/jbl/fake-device.js";
-import { MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, batteryOf, noiseOf } from "../src/renderer/models.js";
+import * as BW from "../src/protocol/bw/commands.js";
+import * as BWF from "../src/protocol/bw/framing.js";
+import { createBwDemoTransport } from "../src/protocol/bw/fake-device.js";
+import { BwSession } from "../src/protocol/bw/session.js";
+import { MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, fallbackScene, batteryOf, noiseOf } from "../src/renderer/models.js";
 import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
 let passed = 0;
@@ -629,6 +633,166 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(`JBL catalogue (${jbls.length} entries, names, scenes, links, demo-only models)`);
 }
 
+
+// 16. Bowers & Wilkins framing: MessagePack, request layout, replies.
+{
+  const bytes = (a) => Array.from(a);
+  // MessagePack: the smallest form for each integer, and a round trip.
+  for (const v of [0, 1, 3, 127, 128, 255, 256, 65535, 65536, -1, -32, -33, -60, -128, -129, 60, true, false, "NORMAL", "1.2.3(4.5)", [88, 84, 255], ["a", 1]]) {
+    const [back, next] = BWF.unpack(BWF.pack(v));
+    assert.deepEqual(back, v, `msgpack round trip of ${JSON.stringify(v)}`);
+    assert.equal(next, BWF.pack(v).length);
+  }
+  assert.deepEqual(BWF.pack(-60), [0xd0, 0xc4]);
+  assert.deepEqual(BWF.pack(true), [0xc3]);
+  // The Px7 S2e USB write-up: read boot mode is [7, 4, 0b 12, 0b, 02] (7 = the HID report id) and set boot mode NORMAL is
+  // [7, 0d, 0b 92, 0c, 02, 07 00, a6 "NORMAL"]. The app's own encoder must produce exactly those message bytes.
+  assert.deepEqual(bytes(BWF.encodeRequest(0x02, 0x0b)), [0x04, 0x0b, 0x12, 0x0b, 0x02]);
+  assert.deepEqual(bytes(BWF.encodeRequest(0x02, 0x0c, ["NORMAL"])), [0x0d, 0x0b, 0x92, 0x0c, 0x02, 0x07, 0x00, 0xa6, ...Array.from("NORMAL", (c) => c.charCodeAt(0))]);
+  // Layout from Gadgetbridge / HeadBridge: command byte before namespace, size counts what follows it.
+  assert.deepEqual(bytes(BWF.encodeRequest(0x03, 0x01)), [0x04, 0x0b, 0x12, 0x01, 0x03], "read noise mode");
+  assert.deepEqual(bytes(BWF.encodeRequest(0x03, 0x02, [3])), [0x07, 0x0b, 0x92, 0x02, 0x03, 0x01, 0x00, 0x03], "noise cancelling on (Pi5 S2: 3)");
+  assert.deepEqual(bytes(BWF.encodeRequest(0x04, 0x17, [-60])), [0x08, 0x0b, 0x92, 0x17, 0x04, 0x02, 0x00, 0xd0, 0xc4], "bass -60");
+  assert.deepEqual(BWF.decodeRequest(BWF.encodeRequest(0x0a, 0x02, [true])), { cmd: 0x02, ns: 0x0a, values: [true] });
+  // Replies and notifications, including several in one value and a failed reply.
+  const P = new BWF.Parser();
+  const [r1] = P.push([0x0c, 0x92, 0x17, 0x08, 0x00, 0x00, 0x05, 0x00, 0x93, 88, 84, 0xcc, 0xff]);
+  assert.deepEqual([r1.kind, r1.ns, r1.cmd, r1.error, r1.values], ["response", 8, 0x17, 0, [[88, 84, 255]]]);
+  const [n1, n2] = P.push([...BWF.encodeNotification(3, 1, [2]), ...BWF.encodeResponse(3, 2, 0, [0])]);
+  assert.deepEqual([n1.kind, n1.values, n2.kind, n2.ns, n2.cmd], ["notification", [2], "response", 3, 2]);
+  const [f1] = P.push(BWF.encodeResponse(3, 2, 6));
+  assert.deepEqual([f1.error, f1.values], [6, []]);
+  assert.ok(P.push([0x0c, 0x92, 1, 2]).some((m) => m.error), "a cut-off reply is reported, not guessed");
+  // Decoders
+  const sp = BW.SPECS.pi5s2;
+  const dec = (ns, cmd, values, error = 0, kind = "response") => BW.decode(sp, { ns, cmd, values, error, kind });
+  assert.deepEqual(dec(8, 0x17, [[88, 84, 61]]).patch, { batteryL: 88, batteryR: 84, batteryCase: 61, battery: 84 });
+  assert.equal(dec(8, 0x17, [[88, 255, 255]]).patch.batteryR, null, "255 means unknown");
+  assert.deepEqual(dec(2, 1, ["1.2.2(8.5.0)"]).patch, { firmware: "1.2.2(8.5.0)", firmwareSub: "8.5.0" });
+  assert.equal(dec(3, 2, [0]).ack, "anc");
+  assert.equal(dec(9, 9, [0]), null);
+  ok("Bowers & Wilkins framing: MessagePack, request layout matches the Px7 S2e USB bytes, replies, decoders");
+}
+
+// 17. Bowers & Wilkins allow-list: nothing outside the known reads and writes is ever sent.
+{
+  const t = createBwDemoTransport("px7s3");
+  const s = new BwSession(t, "px7s3");
+  const logs = [];
+  s.on("log", (l) => logs.push(l));
+  s.start();
+  await sleep(500);
+  const before = t.device.received.length;
+  // boot mode, an unknown namespace, a firmware/reset-like id, a write on a read-only id and a read with a payload
+  for (const [ns, cmd, v] of [[2, 0x0c, ["NORMAL"]], [2, 0x0b, []], [0x01, 0x01, [1]], [0x0f, 0x01, []], [3, 1, [1]], [2, 1, ["x"]], [5, 2, ["name"]], [0x0a, 2, [false]], [3, 3, []], [3, 4, [1]]]) s.sendRaw(ns, cmd, v);
+  await sleep(300);
+  assert.equal(t.device.received.length, before, "the simulated headphones received nothing from the refused messages");
+  assert.equal(logs.filter((l) => l.kind === "err").length, 10);
+  assert.deepEqual(t.device.unexpected, []);
+  s.close(); t.close();
+  ok("Bowers & Wilkins: boot mode, unknown ids and writes the model has no evidence for are refused");
+}
+
+// 18. Bowers & Wilkins: a full session per model, round-tripping every setting the model may change.
+{
+  const settle = async (s) => { while (s.queue.length || s.timer) await sleep(40); await sleep(420); };
+  async function exercise(id) {
+    const spec = BW.SPECS[id];
+    const t = createBwDemoTransport(id);
+    const s = new BwSession(t, id);
+    const logs = [];
+    s.on("log", (l) => logs.push(l));
+    s.start();
+    for (let i = 0; i < 100 && !s.state.ready; i++) await sleep(30);
+    assert.equal(s.state.ready, true, `${id} ready`);
+    assert.ok(s.state.firmware && s.state.deviceName && s.state.battery > 0, `${id} reports firmware, name and battery`);
+    if (spec.kind === "earbuds") assert.ok(s.state.batteryL > 0 && s.state.batteryR > 0 && s.state.batteryCase > 0, `${id} reports both buds and the case`);
+    let n = 0;
+    const check = async (label, reqs, expected) => {
+      s.send(reqs); await settle(s);
+      for (const [k, v] of Object.entries(expected)) assert.deepEqual(s.state[k], v, `${id}: ${label} -> ${k}`);
+      n++;
+    };
+    if (BW.supports(spec, "noise")) {
+      for (const m of ["ambient", "off", "anc"]) await check(`noise ${m}`, BW.Set.noise(spec, m), { noise: m });
+      assert.deepEqual(BW.Set.noise(spec, "anc").length, spec.ancStyle === "toggle" ? 2 : 1);
+    } else {
+      assert.deepEqual(BW.Set.noise(spec, "anc"), [], `${id}: no noise writes`);
+    }
+    if (BW.supports(spec, "passthrough")) {
+      for (const l of [0, 2, 1]) await check(`pass-through level ${l}`, BW.Set.vptLevel(l), { vptLevel: l });
+    }
+    if (BW.supports(spec, "wear")) {
+      await check("wear sensor off", BW.Set.wear(false), { wearSensor: false });
+      await check("wear sensor on", BW.Set.wear(true), { wearSensor: true });
+    }
+    if (BW.supports(spec, "tone")) {
+      await check("bass", BW.Set.bass(-40), { bass: -40 });
+      await check("treble", BW.Set.treble(60), { treble: 60 });
+      await check("bass clamps", BW.Set.bass(500), { bass: 60 });
+    }
+    // A model with no evidence changes nothing even when asked.
+    if (!spec.writes.size) {
+      s.send(BW.Set.bass(10)); s.send({ ns: 3, cmd: 2, values: [1], label: "forced" });
+      await sleep(200);
+      assert.equal(s.state.bass, 0);
+      assert.ok(logs.filter((l) => l.kind === "err").length >= 2, `${id}: writes refused`);
+    } else {
+      assert.ok(!logs.some((l) => l.kind === "warn" || l.kind === "err"), `${id}: ${logs.filter((l) => l.kind === "warn" || l.kind === "err").map((l) => l.text).join("; ")}`);
+    }
+    assert.deepEqual(t.device.unexpected, [], `${id}: only allow-listed messages were sent`);
+    s.close(); t.close();
+    return n;
+  }
+  const ids = Object.keys(BW.SPECS).filter((k) => k !== "bw-generic");
+  const counts = await Promise.all(ids.map(exercise));
+  ok(`simulated Bowers & Wilkins sessions: ${ids.length} models, ${counts.reduce((a, b) => a + b, 0)} settings round-tripped`);
+
+  // The noise values per family: the Px8 refuses 0, and a button press on the headphones (notification) updates the app.
+  const t = createBwDemoTransport("px8");
+  const s = new BwSession(t, "px8");
+  s.start(); await sleep(500);
+  assert.equal(s.state.ancRaw, 2); assert.equal(s.state.noise, "anc");
+  const logs = []; s.on("log", (l) => logs.push(l));
+  s.send({ ns: 3, cmd: 2, values: [0], label: "invalid on a Px8" }); await sleep(500);
+  assert.ok(logs.some((l) => l.kind === "warn" && /error 6/.test(l.text)), "the refused value is reported");
+  t.device.send(BWF.encodeNotification(3, 1, [3])); await sleep(150);
+  assert.equal(s.state.noise, "ambient");
+  s.close(); t.close();
+  ok("Bowers & Wilkins: the headphones' refusals are reported and their own notifications update the state");
+}
+
+// 19. Bowers & Wilkins catalogue: names, scenes, fallbacks, the BLE descriptor.
+{
+  const expect = {
+    "Bowers & Wilkins Px7 S3": "px7s3", "B&W Px7 S2e": "px7s2e", "Px7 S2": "px7s2", "Px8": "px8", "LE_BWHP": "px8", "Px8 S2": "px8s2",
+    "Bowers & Wilkins Pi5 S2": "pi5s2", "Pi7 S2": "pi7s2", "Pi6": "pi6", "B&W Pi8": "pi8", "Bowers & Wilkins Px9": "bw-generic",
+  };
+  for (const [name, id] of Object.entries(expect)) assert.equal(modelForName(name), id, name);
+  const scenes = { px7s2: "bw-px7-s2", px7s2e: "bw-px7-s2", px7s3: "bw-px7-s3", px8: "bw-px8", px8s2: "bw-px8", pi5s2: "bw-pi5-s2", pi7s2: "bw-pi7-s2", pi6: "bw-pi6", pi8: "bw-pi8" };
+  for (const [id, scene] of Object.entries(scenes)) {
+    const m = MODELS[id];
+    assert.equal(m.scene, scene); assert.equal(m.driver, "bw"); assert.equal(m.status, "experimental"); assert.equal(m.preview, true);
+    assert.equal(m.brand, "Bowers & Wilkins"); assert.equal(m.kind, BW.SPECS[id].kind);
+    assert.equal(m.transport, "ble"); assert.equal(m.ble.request, BW.BLE.request);
+  }
+  assert.equal(MODELS["bw-generic"].driver, "bw");
+  assert.ok(matchScore("Px7 S3") >= 2 && matchScore("Pi5 S2") === 3);
+  assert.equal(modelForName("Pixel Buds Pro"), "xm6", "Pixel Buds are not Pi earbuds");
+  // Real control only where there is evidence.
+  assert.deepEqual(Object.keys(BW.SPECS).filter((k) => BW.SPECS[k].writes.size).sort(), ["pi5s2", "px7s3", "px8"]);
+  // Stand-ins while a scene is not built: earbuds get an earbud scene, headphones an over-ear one.
+  assert.equal(fallbackScene("pi5s2"), "sony-wfxm5");
+  assert.equal(fallbackScene("px8"), "overear");
+  assert.equal(fallbackScene("galaxybuds2"), "sony-wfxm5");
+  // State shape for the shared UI
+  assert.deepEqual(batteryOf("pi5s2", { batteryL: 80, batteryR: 70, batteryCase: 50 }), { pct: 70, charging: false, parts: { L: 80, R: 70, C: 50 } });
+  assert.deepEqual(batteryOf("px7s3", { battery: 76 }), { pct: 76, charging: false, parts: null });
+  assert.equal(noiseOf("px7s3", { noise: "ambient" }), "ambient");
+  assert.deepEqual(BW.BLE.names, ["LE_BWHP"]);
+  ok("Bowers & Wilkins catalogue (9 models + generic, scenes, per-kind fallback, BLE descriptor)");
+}
+
 // Device catalogue: names map to the right model and driver.
 {
   assert.equal(modelForName("WH-1000XM6"), "xm6");
@@ -645,7 +809,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex"].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }

@@ -170,6 +170,7 @@ byte and round-trips every setting on all nine simulated models.
 ## JBL protocol (headphones and earbuds)
 
 Two protocols, chosen per model in `src/protocol/jbl/commands.js` (every model there says which one has evidence):
+src/protocol/bw/        Bowers & Wilkins RPC over Bluetooth LE: MessagePack framing, allow-listed commands, session, simulated Px/Pi (nine models)
 
 - **Protocol4** over Bluetooth LE GATT (JBL's 2024 to 2026 models). Service `65786365-6c70-6f69-6e74-2e636f6d0000`, notifications on `...0001`,
   writes on `...0002`. Frames are `00 DD | command u16 | packet count | index | payload length u16 | payload` (little endian, no checksum);
@@ -202,6 +203,42 @@ commands `0x0101` to `0x0104` and feature `0x1F00`, Airoha FOTA `0x1Cxx`, flash 
 power off (`0x0011`, RACE key events `0x1101`), analytics clean-up (`0x02FF`), anything that writes a non-volatile key (RACE `0x0A00` / `0x0A01`: equalizer curves and voice assistant),
 live and saved equalizer curves (`0x0E01`, `0x0E02`, RACE `0x0E03`, `0x09FD`), LE Audio and Auracast (`0x0BA0`, `0x0B81`, `0x0B86`, RACE `0x0093`), pairing mode (`0x0BA5`), "Find my buds"
 (RACE `0x2C00`, `0x2C01`), Smart Audio and Video (`0x100F`), the authentication tags, and serial number, address, name and other identity tags.
+
+## Bowers & Wilkins protocol (Px and Pi series)
+
+These headphones do not use RFCOMM. They speak a small request/reply protocol ("RPC") over **Bluetooth LE (GATT)**.
+Message layout and command ids come from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge)'s B&W P-series
+support (AGPL-3.0, tested there on a Pi5 S2) and [HeadBridge](https://github.com/herenickname/HeadBridge)'s protocol notes
+(MIT; Px7 S3 and the original Px8), and the framing is cross-checked against the Px7 S2e USB write-up on
+[imkarthikk.com](https://imkarthikk.com/blog/unbrick-bowers-wilkins-px7-s2e). The code in `src/protocol/bw/` is written from
+scratch; `npm test` checks the request bytes against that write-up.
+
+- Request: `size | 0B 12 | cmd | ns` or, with a payload, `size | 0B 92 | cmd | ns | len u16 LE | MessagePack`. Replies start
+  `0C 12` / `0C 92` and carry an error code (0 = success); notifications start `0D 12` / `0D 92`. The command byte comes
+  before the namespace byte, and there is no transaction id: a reply is matched by its command and namespace.
+- BLE descriptor (`BLE` in `src/protocol/bw/commands.js`, used by the shared BLE transport): service
+  `85ba93a5-09ac-439a-8cc4-1c3f0cb4f29f` (as declared by Gadgetbridge; HeadBridge instead picks the characteristics by UUID
+  from whatever services the headphones offer); write every message to `ada50ce9-67b8-4a97-9d8e-37e1d083156c`; subscribe to
+  `cb909093-3559-4b0c-9a7f-3f1773122fdc` (replies, required) and `df55d475-9a32-457a-9e20-38cf14e853fb` (notifications,
+  optional). One GATT value is one whole message in both directions. The original Px8 advertises the generic name `LE_BWHP`.
+- The connection uses the shared Bluetooth LE transport (see "Bluetooth LE transport"): requests go to the `ada50ce9...`
+  characteristic and replies arrive on `cb909093...`. The optional notification characteristic isn't opened yet (the
+  driver reads each setting back after a write instead).
+
+| Setting | Namespace:command | Models |
+| --- | --- | --- |
+| Firmware (`main(sub)`), name, battery (array left, right, case; or one number) | read `02:01`, `05:01`, `08:17` | every model (reads only) |
+| Noise control: Pi5 S2 on `3` / off `1`; Px7 S3 off `0`, noise cancelling `1`, pass-through `2`; original Px8 `1` / `2` / `3` | read `03:01`, write `03:02` | Pi5 S2, Px7 S3, Px8 |
+| Pass-through switch and level 0-2 | read `03:05`, `03:03`, write `03:06`, `03:04` | Pi5 S2 |
+| Wear sensor (on/off) | read `0A:01`, write `0A:02` | Pi5 S2 |
+| Bass and treble, -60 to +60 | read `04:18`, `04:1A`, write `04:17`, `04:19` | Px7 S3, Px8 |
+
+Only those three models are changed. For every other model (Px7 S2, Px7 S2e, Px8 S2, Pi6, Pi7 S2, Pi8 and unrecognised
+B&W names) nothing is known about their values, so the app only reads name, firmware and battery. The driver keeps an
+explicit allow-list of reads and writes per model, and refuses everything else, even through `sendRaw`.
+Deliberately not sent: firmware update or DFU, factory reset, the boot-mode command (`02:0C`, which can leave the
+headphones in a factory radio-test mode), renaming, pairing-list changes, standby timer, quick-action button and
+spatial-audio settings. Not confirmed on any real headphones by this app.
 
 ## Code map
 
@@ -251,6 +288,8 @@ double-click the case to open or close the lid.
 | Other Samsung Galaxy earbuds | Samsung | Experimental: battery only |
 | JBL Tour One M3, Tune 780NC / 785NC / 680NC / 770NC / 670NC and more, Live 780NC / 680NC, Live Beam / Buds / Flex 4, Tune / Vibe / Wave Beam / Buds / Flex 3, Tour Pro 3 | JBL | Experimental: control built from open-source protocol notes, not yet confirmed on hardware ([details](#jbl-protocol-headphones-and-earbuds)) |
 | JBL Tour One M2, Live 770NC / 670NC, Tune 760NC / 720BT / 520BT / 510BT, Live Buds 3, Live Beam 3, Live Flex 3 | JBL | Demo only: no documented control protocol, nothing is sent to the real device |
+| Bowers & Wilkins Px7 S3, Px8 (original), Pi5 S2 | Bowers & Wilkins | Experimental: noise control, bass and treble (Px) or pass-through and wear sensor (Pi) from Gadgetbridge and HeadBridge. Over Bluetooth LE; not yet confirmed on real headphones |
+| Bowers & Wilkins Px7 S2, Px7 S2e, Px8 S2, Pi6, Pi7 S2, Pi8 | Bowers & Wilkins | Experimental: demo, and read-only (name, firmware, battery) once connected |
 | Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
@@ -266,7 +305,7 @@ where a project is GPL-licensed it was read for facts only and the behaviour is 
 
 | Project | Used for | Licence |
 | --- | --- | --- |
-| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing | AGPL-3.0 |
+| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing; Bowers & Wilkins P-series messages (Pi5 S2) | AGPL-3.0 |
 | [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) | soundcore | GPL-3.0 |
 | [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) | Samsung Galaxy Buds | GPL-3.0 |
 | [NeoHBz/JBLProtocol4](https://github.com/NeoHBz/JBLProtocol4) | JBL Protocol4 framing, tags and captures | MIT |
@@ -274,17 +313,19 @@ where a project is GPL-licensed it was read for facts only and the behaviour is 
 | [edsuuu/OpenHeadphones](https://github.com/edsuuu/OpenHeadphones) | JBL model and protocol table | MIT |
 | [Wayn-Git/JBL-Headphones-Linux](https://github.com/Wayn-Git/JBL-Headphones-Linux) | JBL Airoha RACE commands (Tune 770NC) | MIT |
 | [VoidedKN0X/SoundCtrl](https://github.com/VoidedKN0X/SoundCtrl) | JBL model-to-protocol mapping, 2025 noise-control form, Tour Pro 3 (read as notes only) | GPL-3.0 |
+| [herenickname/HeadBridge](https://github.com/herenickname/HeadBridge) | Bowers & Wilkins Px7 S3 and Px8 values (notes) | MIT |
+| [imkarthikk.com Px7 S2e write-up](https://imkarthikk.com/blog/unbrick-bowers-wilkins-px7-s2e) | Bowers & Wilkins framing cross-check | article |
 
 ## License and trademarks
 
 Headset Studio is free software under the [GNU General Public License v3.0 or later](LICENSE). It builds on
 protocol research from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0) and
 [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) (GPL-3.0) and
-[GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0); thanks to all three projects.
+[GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0), and the projects listed under Credits; thanks to all of them.
 
 Headset Studio is an independent project. It is not affiliated with, endorsed by or sponsored by Sony
-Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL) or Apple Inc. Sony, WH-1000XM6, soundcore,
-Liberty, Samsung, Galaxy Buds and JBL are
+Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL), Bowers & Wilkins or Apple Inc. Sony, WH-1000XM6, soundcore,
+Liberty, Samsung, Galaxy Buds, JBL, Bowers & Wilkins, Px and Pi are
 trademarks of their owners and are used here only to say which devices the app works with.
 The app changes headset settings over Bluetooth using reverse-engineered protocols; it never touches
 firmware. Use it at your own risk.

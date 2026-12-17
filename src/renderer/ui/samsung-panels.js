@@ -265,7 +265,7 @@ export function samsungControlsPanel(ctx) {
 
 /* ------------------------------------------------------------------ Device */
 
-function miniRing(label, iconName, pick) {
+export function miniRing(label, iconName, pick) {
   const R = 30, CIRC = 2 * Math.PI * R;
   const el = h("div.mini-ring", { html: `<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="${R}" class="batt-track"/><circle cx="40" cy="40" r="${R}" class="batt-fill" stroke-dasharray="${CIRC}" stroke-dashoffset="${CIRC}"/></svg>` });
   const fill = el.querySelector(".batt-fill");

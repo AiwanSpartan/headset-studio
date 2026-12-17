@@ -10,10 +10,11 @@ import { soundPanel, controlsPanel, devicePanel, GESTURES } from "./ui/panels.js
 import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./ui/liberty-panels.js";
 import { samsungSoundPanel, samsungControlsPanel, samsungDevicePanel } from "./ui/samsung-panels.js";
 import { jblSoundPanel, jblControlsPanel, jblDevicePanel } from "./ui/jbl-panels.js";
+import { bwSoundPanel, bwControlsPanel, bwDevicePanel } from "./ui/bw-panels.js";
 import { BUTTON_ACTIONS as JBL_ACTIONS, BUTTONS as JBL_BUTTONS } from "../protocol/jbl/commands.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../protocol/samsung/commands.js";
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
-import { MODELS, modelInfo, isSoundcore, isSamsung, isJbl, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, fallbackSceneFor } from "./models.js";
+import { MODELS, modelInfo, isSoundcore, isSamsung, isJbl, isBw, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, fallbackSceneFor } from "./models.js";
 import { bridge } from "./transports.js";
 import { homeScreen, saveThumb, thumbsToRender } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
@@ -37,6 +38,7 @@ const PANEL_BUILDERS = {
   soundcore: { sound: libertySoundPanel, controls: libertyControlsPanel, device: libertyDevicePanel },
   samsung: { sound: samsungSoundPanel, controls: samsungControlsPanel, device: samsungDevicePanel },
   jbl: { sound: jblSoundPanel, controls: jblControlsPanel, device: jblDevicePanel },
+  bw: { sound: bwSoundPanel, controls: bwControlsPanel, device: bwDevicePanel },
 };
 const SIDEBAR_W = 452;
 
@@ -88,7 +90,7 @@ const meshes = createMeshWorker(allScenes(), new URL("../dist/mesh-worker.js", d
   thumbnails: (scene) => missingThumbs.has(scene),
   cache: typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : null, // meshes kept between launches of this build
 });
-let requestedScene = stage.has(sceneOf(store.model)) ? sceneOf(store.model) : fallbackSceneFor(store.model);
+let requestedScene = sceneFor(store.model);
 function showScene(model) {
   const id = sceneFor(model);
   requestedScene = id;
@@ -349,6 +351,7 @@ function selectHotspot(part) {
 let chipTimer = 0;
 const TAP_GLYPH = { single: "•", double: "◉", triple: "⁂", long: "✋" };
 function gestureChip(kind, enabled, side = 1) {
+  if (isBw(store.model)) return; // no touch gestures to show for Bowers & Wilkins yet
   let g = GESTURES[kind];
   if (isSoundcore(store.model)) {
     const slot = BUTTONS.findIndex((b) => b.gesture === kind && b.side === side);
@@ -412,7 +415,7 @@ subscribe((st, keys, source) => {
   stage.setLive(c.status === "connected");
   stage.hp.setMicGlow(isJbl(st.model) ? s.noise === "ambient" || s.noise === "talk" : isSamsung(st.model) ? s.noise === "ambient" : isSoundcore(st.model) ? s.ambient === "transparency" : s.s2c || (s.noiseMode === "ambient" && s.focusVoice));
   if (c.status === "connecting") stage.hp.setLed("pairing", "#3a8cff");
-  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) || isSamsung(st.model) || isJbl(st.model) ? "#f4f6ff" : "#3a8cff");
+  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) || isSamsung(st.model) || isJbl(st.model) || isBw(st.model) ? "#f4f6ff" : "#3a8cff");
   else stage.hp.setLed("off");
 
   if (c.status === "connected" && c.deviceId) rememberLive(c.deviceId, st.model, s);

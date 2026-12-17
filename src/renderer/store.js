@@ -9,8 +9,10 @@ import { SamsungSession, DEFAULT_STATE as SM_DEFAULT } from "../protocol/samsung
 import { Set as SmCmd, specOf as samsungSpec } from "../protocol/samsung/commands.js";
 import { JblSession, DEFAULT_STATE as JBL_DEFAULT } from "../protocol/jbl/session.js";
 import { P4Set as JblP4, RaceSet as JblRace } from "../protocol/jbl/commands.js";
+import { BwSession, DEFAULT_STATE as BW_DEFAULT } from "../protocol/bw/session.js";
+import { Set as BwCmd, Get as BwGet, specOf as bwSpec, supports as bwSupports } from "../protocol/bw/commands.js";
 import { openNative, openBle, openWebSerial, openDemo, bridge } from "./transports.js";
-import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, GENERIC_TO_SC } from "./models.js";
+import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, isBw, GENERIC_TO_SC } from "./models.js";
 import { rememberDevice, deviceId } from "./devices.js";
 
 const LAST_DEVICE = "xm6.lastDevice";
@@ -19,8 +21,8 @@ const LAST_MODEL = "studio.model";
 
 // Per-driver pieces: the session that speaks the protocol and the state it starts from.
 // Each session is built with the transport and the model id (the Samsung one needs it to pick the message layout).
-const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession };
-const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT };
+const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession };
+const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT };
 const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
 const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
 
@@ -87,6 +89,7 @@ export const actions = {
     if (isSoundcore(store.model)) actions.sc.soundModes({ ambient: GENERIC_TO_SC[mode] || "nc" });
     else if (isSamsung(store.model)) actions.sm.noise(mode);
     else if (isJbl(store.model)) actions.jbl.noise(mode);
+    else if (isBw(store.model)) actions.bw.noise(mode);
     else actions.setNoise({ noiseMode: mode });
   },
   setNoise(p) {
@@ -139,12 +142,14 @@ export const actions = {
   refreshBattery() {
     if (!connected() || isSamsung(store.model)) return;
     if (isJbl(store.model)) { store.session._readAll(); return; }
+    if (isBw(store.model)) { store.session.send(BwGet.battery()); return; }
     store.session.send(isSoundcore(store.model) ? ScGet.state() : Get.battery());
   },
   sendRaw(type, bytes) {
     if (!connected()) { log("err", "Not connected"); return; }
     if (isJbl(store.model)) store.session.sendRaw(bytes); // checked against the allow-list like everything else
     else if (isSamsung(store.model)) store.session.sendRaw(bytes[0], bytes.slice(1));
+    else if (isBw(store.model)) store.session.sendRaw(bytes[0], bytes[1], bytes.slice(2)); // namespace, command, then MessagePack values
     else if (isSoundcore(store.model)) store.session.sendRaw([bytes[0], bytes[1]], bytes.slice(2));
     else store.session.sendRaw(type === 0x0e ? MT.CMD2 : MT.CMD1, bytes);
   },
@@ -274,6 +279,22 @@ export const actions = {
     button(key, tag, code) { patchState({ [key]: code }); send({ p4: JblP4.button(tag, code), label: "button", key: "btn" + tag }); },
   },
 
+  /* ---------- Bowers & Wilkins ---------- */
+  bw: {
+    spec: () => bwSpec(store.model),
+    /** "anc" | "ambient" | "off". Changes the preview always, the headphones only for models whose values are known. */
+    noise(mode) {
+      const M = modelInfo(store.model);
+      if (!M.noise.some((n) => n.value === mode)) mode = M.noise[0].value;
+      patchState({ noise: mode, ...(actions.bw.spec().ancStyle === "toggle" ? { vptEnabled: mode === "ambient" } : {}) });
+      send(BwCmd.noise(actions.bw.spec(), mode));
+    },
+    vptLevel(level) { patchState({ vptLevel: level }); if (bwSupports(actions.bw.spec(), "passthrough")) send(BwCmd.vptLevel(level)); },
+    wear(on) { patchState({ wearSensor: on }); if (bwSupports(actions.bw.spec(), "wear")) send(BwCmd.wear(on)); },
+    bass(v) { patchState({ bass: v }); if (bwSupports(actions.bw.spec(), "tone")) send(BwCmd.bass(v)); },
+    treble(v) { patchState({ treble: v }); if (bwSupports(actions.bw.spec(), "tone")) send(BwCmd.treble(v)); },
+  },
+
   /* ---------- custom EQ presets (stored on this PC) ---------- */
   myPresets() {
     try { return JSON.parse(localStorage.getItem(MY_PRESETS) || "[]").filter((p) => (p.model || "xm6") === store.model); } catch { return []; }
@@ -308,6 +329,10 @@ export const actions = {
       if (M.driver === "jbl" && target.kind !== "demo" && !M.link) throw new Error("JBL-UNSUPPORTED");
       if (M.driver === "jbl" && target.kind === "native" && M.link === "ble") t = await openBle(target.address, (info) => { setConn({ info }); log("info", info); }, { ...M.ble, name: target.name });
       else if (M.driver === "jbl" && target.kind === "webserial" && M.link === "ble") throw new Error("JBL-NEEDS-NATIVE");
+      // Bowers & Wilkins: replies come on `response`, requests go to `request` (the optional second "notification"
+      // characteristic isn't opened: the shared transport subscribes to one, and settings are read back after each write).
+      else if (M.driver === "bw" && target.kind === "native") t = await openBle(target.address, (info) => { setConn({ info }); log("info", info); }, { service: M.ble.service, notify: M.ble.response, write: M.ble.request, name: target.name });
+      else if (M.driver === "bw" && target.kind === "webserial") throw new Error("BW-NEEDS-NATIVE");
       else if (target.kind === "native") t = await openNative(target.address, (info) => { setConn({ info }); log("info", info); }, M.uuids);
       else if (target.kind === "webserial") t = await openWebSerial(M.uuids);
       else t = openDemo(model);
@@ -375,6 +400,8 @@ function friendlyError(e) {
   if (m === "JBL-UNSUPPORTED") return "This JBL model isn't supported yet (its control protocol isn't documented), so the app only shows it in the demo.";
   if (m === "JBL-NEEDS-NATIVE") return "JBL headphones need the desktop app's Bluetooth LE bridge (Windows).";
   if (store.model && isJbl(store.model) && /UNREACHABLE|BUSY|GATT|access|denied|refused|timed out|failed to respond/i.test(m)) return JBL_BUSY + " If that doesn't help, check that they are on, nearby and paired with this PC.";
+  if (m === "BW-NEEDS-NATIVE") return "Bowers & Wilkins headphones need the desktop app's Bluetooth LE bridge (Windows).";
+  if (/failed to respond|timed out|10060|UNREACHABLE/i.test(m) && modelInfo(store.model).driver === "bw") return "The headphones didn't answer. Make sure they're on, nearby, paired with this PC, and not connected to the Bowers & Wilkins Music app on your phone.";
   if (/^BUSY/.test(m)) return "Another app on this PC already has the headphones' control channel open. Close it (or the other copy of this app) and try again.";
   if (/failed to respond|timed out|10060/i.test(m)) return modelInfo(store.model).kind === "earbuds"
     ? `The earbuds didn't answer. Take them out of the case (or open the lid) and make sure the ${modelInfo(store.model).brand === "Samsung" ? "Galaxy Wearable" : "soundcore"} app on your phone isn't connected.`

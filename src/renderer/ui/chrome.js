@@ -6,6 +6,7 @@ import { actions, store, setUI } from "../store.js";
 import { bridge, webSerialAvailable } from "../transports.js";
 import { modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf } from "../models.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../../protocol/samsung/commands.js";
+import { specOf as bwSpec } from "../../protocol/bw/commands.js";
 
 /* ------------------------------------------------------------------ toasts */
 
@@ -63,7 +64,7 @@ export function deviceCard({ openConnect }) {
     if (c.status === "connected") {
       bits.push(c.kind === "demo" ? "Simulated" : "Connected");
       if (M.driver === "sony" && s.codec) bits.push(s.codec);
-      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
+      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
       if (M.driver === "soundcore" && s.ldac) bits.push("LDAC");
       if (M.status !== "verified") bits.push("Experimental");
     } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
@@ -104,6 +105,7 @@ export function noiseDock(model) {
     else if (M.driver === "soundcore" && mode === "ambient") level.textContent = s.transparency ? "Vocal mode" : "Fully transparent";
     else if (M.driver === "samsung" && mode === "ambient" && samsungSupports(samsungSpec(st.model), "ambientVolume")) level.textContent = `Level ${s.ambientVolume}${s.voiceFocus ? " · Voice focus" : ""}`;
     else if (M.driver === "jbl" && mode === "ambient" && s.ambientLevel && st.session && st.session.spec && st.session.spec.protocol === "race") level.textContent = `Level ${s.ambientLevel > 0 ? "+" : ""}${s.ambientLevel}`;
+    else if (M.driver === "bw" && mode === "ambient" && bwSpec(st.model).vpt) level.textContent = `Level ${(s.vptLevel ?? 0) + 1}`;
     else level.textContent = mode === "wind" ? "Wind reduction" : opt ? opt.hint : "";
   });
   return h("div.dock.glass", {},
@@ -202,6 +204,23 @@ const JBL_BUDS_HOTSPOTS = {
 };
 for (const id of ["jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on"]) HOTSPOTS_BY_SCENE[id] = JBL_HEADPHONE_HOTSPOTS;
 for (const id of ["jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex"]) HOTSPOTS_BY_SCENE[id] = JBL_BUDS_HOTSPOTS;
+// Bowers & Wilkins: the Px over-ears and the Pi earbuds; cards are in ui/bw-panels.js.
+const BW_OVEREAR_HOTSPOTS = {
+  controls: { label: "Noise button", sub: "Noise cancelling & pass-through", tab: "sound", card: "card-noise" },
+  mics: { label: "Microphones", sub: "Noise cancelling & pass-through", tab: "sound", card: "card-noise" },
+  cushion: { label: "Ear pads", sub: "Wear sensor", tab: "controls", card: "card-wear" },
+  headband: { label: "Headband", sub: "Connection & info", tab: "device", card: "card-conn" },
+  driver: { label: "Drive unit", sub: "Bass & treble", tab: "sound", card: "card-tone", explodeOnly: true },
+};
+const BW_BUDS_HOTSPOTS = {
+  touch: { label: "Touch pad", sub: "Wear sensor", tab: "controls", card: "card-wear" },
+  mics: { label: "Microphones", sub: "Noise cancelling & pass-through", tab: "sound", card: "card-noise" },
+  tips: { label: "Ear tips", sub: "Wear sensor", tab: "controls", card: "card-wear" },
+  case: { label: "Charging case", sub: "Battery levels", tab: "device", card: "card-battery" },
+  driver: { label: "Driver", sub: "Noise control", tab: "sound", card: "card-noise", explodeOnly: true },
+};
+for (const id of ["bw-px7-s2", "bw-px7-s3", "bw-px8"]) HOTSPOTS_BY_SCENE[id] = BW_OVEREAR_HOTSPOTS;
+for (const id of ["bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8"]) HOTSPOTS_BY_SCENE[id] = BW_BUDS_HOTSPOTS;
 export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {
