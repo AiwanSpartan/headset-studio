@@ -16,6 +16,9 @@ import { createGalaxyBudsPro } from "./galaxy-buds-pro.js";
 import { createGalaxyBuds3 } from "./galaxy-buds3.js";
 import { createGalaxyBudsLive } from "./galaxy-buds-live.js";
 import { createJblHeadphones } from "./jbl-headphones.js";
+import { createJblBudsTune } from "./jbl-buds-tune.js";
+import { createBwHeadphones } from "./bw-headphones.js";
+import { createBwBuds } from "./bw-buds.js";
 import { createEffects } from "./effects.js";
 import { createShowroom } from "./showroom.js";
 import { shadowTexture, backdropTexture } from "./textures.js";
@@ -36,6 +39,8 @@ export const STAGE_SCENES = new Set([
   "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro",
   "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on",
   "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex",
+  "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex",
+  "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8",
 ]);
 
 export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true, maxPixelRatio = 2, transition = false, precompile = false }) {
@@ -117,6 +122,16 @@ export function createStage(container, { model = "overear", getState, onPick, on
     "jbl-live-beam": () => createJblBudsLive("jbl-live-beam"),
     "jbl-live-buds": () => createJblBudsLive("jbl-live-buds"),
     "jbl-live-flex": () => createJblBudsLive("jbl-live-flex"),
+    "jbl-tune-beam": () => createJblBudsTune("jbl-tune-beam"),
+    "jbl-tune-buds": () => createJblBudsTune("jbl-tune-buds"),
+    "jbl-tune-flex": () => createJblBudsTune("jbl-tune-flex"),
+    "bw-px7-s2": () => createBwHeadphones("bw-px7-s2"),
+    "bw-px7-s3": () => createBwHeadphones("bw-px7-s3"),
+    "bw-px8": () => createBwHeadphones("bw-px8"),
+    "bw-pi5-s2": () => createBwBuds("bw-pi5-s2"),
+    "bw-pi7-s2": () => createBwBuds("bw-pi7-s2"),
+    "bw-pi6": () => createBwBuds("bw-pi6"),
+    "bw-pi8": () => createBwBuds("bw-pi8"),
   };
   const built = {};
   let modelId = builders[model] ? model : "overear";

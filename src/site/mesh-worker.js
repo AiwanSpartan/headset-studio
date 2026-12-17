@@ -12,6 +12,8 @@ import { createGalaxyBudsPro } from "../renderer/scene/galaxy-buds-pro.js";
 import { createGalaxyBuds3 } from "../renderer/scene/galaxy-buds3.js";
 import { createGalaxyBudsLive } from "../renderer/scene/galaxy-buds-live.js";
 import { createJblBudsLive } from "../renderer/scene/jbl-buds-live.js";
+import { createJblBudsTune } from "../renderer/scene/jbl-buds-tune.js";
+import { createBwBuds } from "../renderer/scene/bw-buds.js";
 import { cachedKeys, exportGeometry } from "../renderer/scene/geo-cache.js";
 
 const JOBS = {
@@ -32,6 +34,13 @@ const JOBS = {
   "jbl-live-beam": () => createJblBudsLive("jbl-live-beam"),
   "jbl-live-buds": () => createJblBudsLive("jbl-live-buds"),
   "jbl-live-flex": () => createJblBudsLive("jbl-live-flex"),
+  "jbl-tune-beam": () => createJblBudsTune("jbl-tune-beam"),
+  "jbl-tune-buds": () => createJblBudsTune("jbl-tune-buds"),
+  "jbl-tune-flex": () => createJblBudsTune("jbl-tune-flex"),
+  "bw-pi5-s2": () => createBwBuds("bw-pi5-s2"),
+  "bw-pi7-s2": () => createBwBuds("bw-pi7-s2"),
+  "bw-pi6": () => createBwBuds("bw-pi6"),
+  "bw-pi8": () => createBwBuds("bw-pi8"),
 };
 
 // Draw the home-screen picture here too, so the page never compiles these materials on its own thread.
