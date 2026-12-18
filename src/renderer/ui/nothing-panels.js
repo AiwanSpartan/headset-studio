@@ -54,7 +54,7 @@ export function nothingSoundPanel(ctx) {
     cards.push(card("Noise control", "anc", { id: "card-noise" }, ...kids));
   } else {
     cards.push(card("Sound", "sound", { id: "card-noise" },
-      note(ro ? READ_ONLY_TEXT : "These earbuds have no noise control. Their sound options are below, if they have any."),
+      note(ro ? READ_ONLY_TEXT : "These earbuds have no noise control."),
     ));
   }
 

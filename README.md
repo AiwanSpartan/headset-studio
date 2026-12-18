@@ -170,7 +170,6 @@ byte and round-trips every setting on all nine simulated models.
 ## JBL protocol (headphones and earbuds)
 
 Two protocols, chosen per model in `src/protocol/jbl/commands.js` (every model there says which one has evidence):
-src/protocol/bw/        Bowers & Wilkins RPC over Bluetooth LE: MessagePack framing, allow-listed commands, session, simulated Px/Pi (nine models)
 
 - **Protocol4** over Bluetooth LE GATT (JBL's 2024 to 2026 models). Service `65786365-6c70-6f69-6e74-2e636f6d0000`, notifications on `...0001`,
   writes on `...0002`. Frames are `00 DD | command u16 | packet count | index | payload length u16 | payload` (little endian, no checksum);
@@ -283,6 +282,32 @@ Deliberately not sent (the session checks every outgoing frame against an allow-
 not readable), custom equalizer curves and deleting them (`2B 49` with more than one tag), firmware update, factory reset, debug and anything else not on the
 list above, and anything that writes the earbuds' identity.
 
+## Nothing and CMF protocol (Ear, Ear (a), CMF Buds and others)
+
+Nothing's earbuds speak one family of messages over RFCOMM, on the vendor service `aeac4a03-dff5-498f-843a-34487cf133eb`. The layout and values
+come from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge)'s Nothing support (AGPL-3.0), [EarA](https://github.com/oneydef/EarA) (GPL-3.0-or-later; tested
+on an Ear (a)) and the Ear (2) captures in [bharadwaj-raju's write-up](https://bharadwaj-raju.github.io/posts/nothing-ear-2-on-linux). The code in `src/protocol/nothing/` is written from those
+facts; `npm test` checks the request bytes (checksum included) against the Ear (2) captures and decodes a captured gesture reply.
+
+- Frame: `55 | control u16 LE | command | direction | length u16 LE | sequence | payload | crc16 LE`. Control `60 01` (counting sequence) or `20 01` (fixed sequence) depending on the model; direction `C0`
+  read, `F0` write; the earbuds answer `40` (read), `70` (write acknowledged) or push `E0` (battery, noise mode; no checksum). CRC-16/MODBUS over every byte before it.
+- Settings: noise control (`F0 0F`: `01 value 00`, 1 high, 2 mid, 3 low, 4 adaptive, 5 off, 7 transparency), in-ear detection, low latency, equalizer presets (two command forms), a three-band custom equalizer,
+  ultra bass, spatial audio and the pinch gestures, where the model has them. Battery (each bud and the case) and firmware are read.
+- Each model lists the settings it has, with the source of each in `SPECS` (`src/protocol/nothing/commands.js`).
+
+| Control | Models |
+| --- | --- |
+| Real control (Gadgetbridge or EarA documents the values) | Ear (1), Ear (2), Ear (a), Ear (stick), Ear (open), CMF Buds 2, CMF Buds 2 Plus, CMF Buds 2a, CMF Buds Pro 2 |
+| Read-only (battery, firmware, current mode; the app writes nothing) | Ear (2024) "Ear", CMF Buds, CMF Buds Pro, and any other Nothing or CMF earbuds (Ear (3) and later) |
+
+Honest limits: nothing here has been run against real Nothing hardware by this project. Ear (open) and CMF Buds 2a are marked experimental by Gadgetbridge itself (its developers have no such earbuds);
+EarA could not confirm the protocol on a CMF Buds 2 Plus. Where the two projects differ (the Ear (1) and Ear (2) headers, the CMF Buds 2 preset list) the model follows the one that tested it.
+Nothing's phone app (Nothing X) holds the control channel: close it first.
+
+Deliberately not sent (the session checks every outgoing message against an allow-list, so even the raw-send path cannot): Find my earbuds (`F0 02`, `F0 44`, a loud tone in the ear), the ear-tip fit
+test (`F0 14`, `C0 0A`), the LDAC and codec switches (`F0 1C`, `F0 29`; the earbuds reconnect), personalised noise cancelling (`F0 11`), the device info read (`C0 06`, it carries the serial number),
+and anything else not on the list, which includes every firmware, reset, reboot and debug message.
+
 ## Code map
 
 ```text
@@ -292,11 +317,14 @@ src/protocol/           Sony framing, commands, session, simulated XM6
 src/protocol/soundcore/ soundcore framing, commands, session, simulated Liberty 4 NC
 src/protocol/samsung/   Galaxy Buds framing (CRC), commands, session, simulated Galaxy Buds (nine models)
 src/protocol/huawei/    Huawei FreeBuds framing (CRC), allow-listed commands, session, simulated earbuds (fifteen models)
+src/protocol/nothing/   Nothing / CMF RFCOMM framing (CRC-16), commands per model, allow-listed session, simulated earbuds (13 models)
 src/protocol/jbl/       JBL Protocol4 (BLE) and Airoha RACE framing, commands, allow-listed session, simulated headphones
+src/protocol/bw/        Bowers & Wilkins RPC over Bluetooth LE: MessagePack framing, allow-listed commands, session, simulated Px/Pi (nine models)
 src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   models.js             device catalogue: drivers (protocol families) and models (products)
   ui/jbl-panels.js      JBL Sound / Controls / Device panels
   ui/huawei-panels.js   Huawei FreeBuds Sound / Controls / Device panels
+  ui/nothing-panels.js  Nothing / CMF Sound / Controls / Device panels
   ui/report.js          "Report my device" (capability report → GitHub issue)
   ui/eq-profiles.js     "Sound for" EQ profiles
   scene/xm-glb.js       glTF over-ear model: recolouring, part grouping, explode, touch overlay
@@ -338,6 +366,8 @@ double-click the case to open or close the lid.
 | Huawei FreeBuds Pro, Pro 2, Pro 3, Pro 4, 4i, 5i, 6i, 7, SE 2, FreeClip, FreeClip 2, Studio | Huawei | Experimental: noise control, equalizer presets, gestures and more (per model) from OpenFreebuds; not yet confirmed on hardware ([details](#huawei-protocol-freebuds)) |
 | Huawei FreeBuds 6 | Huawei | Experimental: noise control, wear detection and sound quality (Gadgetbridge) |
 | Huawei FreeBuds 5 and other FreeBuds | Huawei | Demo only: no documented control protocol, the app reads only the battery and name |
+| Nothing Ear (1), Ear (2), Ear (a), Ear (stick), Ear (open), CMF Buds 2 / 2 Plus / 2a, CMF Buds Pro 2 | Nothing | Experimental: noise control, equalizer, bass, gestures and more where the model has them, from Gadgetbridge and EarA. Not yet confirmed on hardware ([details](#nothing-and-cmf-protocol-ear-ear-a-cmf-buds-and-others)) |
+| Nothing Ear (2024), CMF Buds, CMF Buds Pro, other Nothing and CMF earbuds | Nothing | Experimental: demo, and read-only (battery, firmware, current mode) once connected |
 | Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
@@ -362,6 +392,9 @@ where a project is GPL-licensed it was read for facts only and the behaviour is 
 | [Wayn-Git/JBL-Headphones-Linux](https://github.com/Wayn-Git/JBL-Headphones-Linux) | JBL Airoha RACE commands (Tune 770NC) | MIT |
 | [VoidedKN0X/SoundCtrl](https://github.com/VoidedKN0X/SoundCtrl) | JBL model-to-protocol mapping, 2025 noise-control form, Tour Pro 3 (read as notes only) | GPL-3.0 |
 | [melianmiko/OpenFreebuds](https://github.com/melianmiko/OpenFreebuds) | Huawei FreeBuds frame format, commands, per-model features and test vectors | GPL-3.0 |
+| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) Nothing support | Nothing / CMF message ids, layouts, per-model features | AGPL-3.0 |
+| [oneydef/EarA](https://github.com/oneydef/EarA) | Nothing / CMF commands, equalizer forms, model names (tested on an Ear (a)) | GPL-3.0-or-later |
+| [bharadwaj-raju: Nothing Ear (2) on Linux](https://bharadwaj-raju.github.io/posts/nothing-ear-2-on-linux) | Ear (2) frame captures used as test vectors (no licence stated: facts only, no code used) | article |
 | [herenickname/HeadBridge](https://github.com/herenickname/HeadBridge) | Bowers & Wilkins Px7 S3 and Px8 values (notes) | MIT |
 | [imkarthikk.com Px7 S2e write-up](https://imkarthikk.com/blog/unbrick-bowers-wilkins-px7-s2e) | Bowers & Wilkins framing cross-check | article |
 
@@ -373,8 +406,8 @@ protocol research from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadget
 [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0), and the projects listed under Credits; thanks to all of them.
 
 Headset Studio is an independent project. It is not affiliated with, endorsed by or sponsored by Sony
-Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL), Bowers & Wilkins, Huawei Technologies or Apple Inc. Sony, WH-1000XM6, soundcore,
-Liberty, Samsung, Galaxy Buds, JBL, Bowers & Wilkins, Px, Pi, Huawei and FreeBuds are
+Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL), Bowers & Wilkins, Huawei Technologies, Nothing Technology (Nothing, CMF) or Apple Inc. Sony, WH-1000XM6, soundcore,
+Liberty, Samsung, Galaxy Buds, JBL, Bowers & Wilkins, Px, Pi, Huawei, FreeBuds, Nothing, Ear and CMF are
 trademarks of their owners and are used here only to say which devices the app works with.
 The app changes headset settings over Bluetooth using reverse-engineered protocols; it never touches
 firmware. Use it at your own risk.
