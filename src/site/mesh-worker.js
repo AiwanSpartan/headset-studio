@@ -14,6 +14,7 @@ import { createGalaxyBudsLive } from "../renderer/scene/galaxy-buds-live.js";
 import { createJblBudsLive } from "../renderer/scene/jbl-buds-live.js";
 import { createJblBudsTune } from "../renderer/scene/jbl-buds-tune.js";
 import { createBwBuds } from "../renderer/scene/bw-buds.js";
+import { createSonyBudsMore } from "../renderer/scene/sony-buds-more.js";
 import { cachedKeys, exportGeometry } from "../renderer/scene/geo-cache.js";
 
 const JOBS = {
@@ -41,6 +42,11 @@ const JOBS = {
   "bw-pi7-s2": () => createBwBuds("bw-pi7-s2"),
   "bw-pi6": () => createBwBuds("bw-pi6"),
   "bw-pi8": () => createBwBuds("bw-pi8"),
+  "sony-wfxm3": () => createSonyBudsMore("sony-wfxm3"),
+  "sony-linkbuds-ring": () => createSonyBudsMore("sony-linkbuds-ring"),
+  "sony-linkbuds-open": () => createSonyBudsMore("sony-linkbuds-open"),
+  "sony-linkbuds-fit": () => createSonyBudsMore("sony-linkbuds-fit"),
+  "sony-wfc700n": () => createSonyBudsMore("sony-wfc700n"),
 };
 
 // Draw the home-screen picture here too, so the page never compiles these materials on its own thread.

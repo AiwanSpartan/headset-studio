@@ -20,6 +20,7 @@ import { createJblBudsTune } from "./jbl-buds-tune.js";
 import { createBwHeadphones } from "./bw-headphones.js";
 import { createBwBuds } from "./bw-buds.js";
 import { createSonyHeadphonesMore } from "./sony-headphones-more.js";
+import { createSonyBudsMore } from "./sony-buds-more.js";
 import { createEffects } from "./effects.js";
 import { createShowroom } from "./showroom.js";
 import { shadowTexture, backdropTexture } from "./textures.js";
@@ -43,6 +44,7 @@ export const STAGE_SCENES = new Set([
   "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex",
   "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8",
   "sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n",
+  "sony-wfxm3", "sony-linkbuds-ring", "sony-linkbuds-open", "sony-linkbuds-fit", "sony-wfc700n",
 ]);
 
 export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true, maxPixelRatio = 2, transition = false, precompile = false }) {
@@ -138,6 +140,11 @@ export function createStage(container, { model = "overear", getState, onPick, on
     "sony-ult-wear": () => createSonyHeadphonesMore("sony-ult-wear"),
     "sony-ch720n": () => createSonyHeadphonesMore("sony-ch720n"),
     "sony-xb910n": () => createSonyHeadphonesMore("sony-xb910n"),
+    "sony-wfxm3": () => createSonyBudsMore("sony-wfxm3"),
+    "sony-linkbuds-ring": () => createSonyBudsMore("sony-linkbuds-ring"),
+    "sony-linkbuds-open": () => createSonyBudsMore("sony-linkbuds-open"),
+    "sony-linkbuds-fit": () => createSonyBudsMore("sony-linkbuds-fit"),
+    "sony-wfc700n": () => createSonyBudsMore("sony-wfc700n"),
   };
   const built = {};
   let modelId = builders[model] ? model : "overear";
