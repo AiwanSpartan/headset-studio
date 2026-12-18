@@ -240,6 +240,49 @@ Deliberately not sent: firmware update or DFU, factory reset, the boot-mode comm
 headphones in a factory radio-test mode), renaming, pairing-list changes, standby timer, quick-action button and
 spatial-audio settings. Not confirmed on any real headphones by this app.
 
+## Huawei protocol (FreeBuds)
+
+Huawei FreeBuds speak one frame format over Bluetooth RFCOMM ("Huawei SPP"). It was learned from
+[OpenFreebuds](https://github.com/melianmiko/OpenFreebuds) (GPL-3.0: the per-model feature lists, the handler for each setting and its real traffic
+dumps, which `npm test` uses as vectors) and cross-checked against [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge)'s Huawei earphone
+support (AGPL-3.0: device names, the SDP service id, the noise-control and in-ear messages). Both were read for facts only; the code in
+`src/protocol/huawei/` is written from scratch.
+
+- Frame: `5A | length u16 BE | 00 | service | command | TLV... | crc16 u16 BE`, where a TLV is `tag | length | value`, the length is everything between the
+  length field and the checksum plus one, and the checksum is CRC-16/XMODEM over every byte before it. A reply carries the same command as its request.
+  Most settings are in service `2B`; a write is confirmed with tag `7F` = `000186A0` (success) or tag 3.
+- RFCOMM service `82ff3820-8411-400c-b85a-55bdb32cf060` (Huawei's own, as Gadgetbridge declares it), then the Serial Port Profile `00001101-...`.
+  OpenFreebuds connects by channel number (1 on most models, 16 on the 5i); the bridge here connects by service id, so this part is untested on hardware.
+
+| Setting | Command (read / write) |
+| --- | --- |
+| Device info, battery (left, right, case, charging), battery push | `01 07`, `01 08`, `01 27` |
+| Noise control (off, cancelling, awareness), strength (comfortable, general, ultra, dynamic), voice boost | `2B 2A` / `2B 04`, payload `mode, 00 or FF` or `mode, level` |
+| Equalizer built-in presets (the id list differs per model) | `2B 4A` / `2B 49` with one tag |
+| Pause when removed, in-ear state | `2B 11` / `2B 10`, push `2B 25` (older `2B 03`) |
+| Double tap, triple tap | `01 20` / `01 1F`, `01 26` / `01 25` |
+| Touch and hold, and the modes it cycles through | `2B 17` / `2B 16`, `2B 19` / `2B 18` |
+| Swipe along the stem | `2B 1F` / `2B 1E` |
+| Sound quality preference, low latency | `2B A3` / `2B A2`, `2B 6C` (tag 2 reads, tag 1 writes) |
+
+| Control | Models |
+| --- | --- |
+| Real control (settings OpenFreebuds documents) | FreeBuds Pro, Pro 2, Pro 3, Pro 4, 4i, 5i, 6i, 7, SE 2, FreeClip, FreeClip 2, Studio. Each model shows only its own list (for example noise control and its strength on the Pro 3, 4, 5i and 6i; touch gestures but no noise control on the SE 2 and the FreeClips). |
+| Noise control, wear and sound quality only (Gadgetbridge) | FreeBuds 6 |
+| Demo only (no documented control; the app sends such a model only reads of the battery and name) | FreeBuds 5 and any other FreeBuds (for example 7i, SE) |
+
+Honest limits: nothing here has been confirmed on Huawei hardware by this project, so every Huawei model is "experimental". OpenFreebuds marks several of
+these models "untested" itself (for example Pro 2 and Pro 3; the Pro 4 and 5i are confirmed there). Custom equalizer curves are not supported, and the
+FreeBuds 5 and 6 have no OpenFreebuds driver. The FreeBuds 6 shows noise control without strength levels because the level values for its open-fit modes
+are not documented.
+
+Huawei earbuds accept **one controller at a time**; when Huawei AI Life on your phone holds the link the earbuds may not answer.
+
+Deliberately not sent (the session checks every outgoing frame against an allow-list, so even the raw-send path cannot): dual-connection changes
+(`2B 2E`, `2B 32`, `2B 33`, which can unpair a device), find my earbuds (`2B 5D`, a loud beep), voice-language packs (`0C 01`), pinch gestures (`2B 92`,
+not readable), custom equalizer curves and deleting them (`2B 49` with more than one tag), firmware update, factory reset, debug and anything else not on the
+list above, and anything that writes the earbuds' identity.
+
 ## Code map
 
 ```text
@@ -248,10 +291,12 @@ bridge/                 Native RFCOMM bridge (C#, precompiled to HeadsetBridge.e
 src/protocol/           Sony framing, commands, session, simulated XM6
 src/protocol/soundcore/ soundcore framing, commands, session, simulated Liberty 4 NC
 src/protocol/samsung/   Galaxy Buds framing (CRC), commands, session, simulated Galaxy Buds (nine models)
+src/protocol/huawei/    Huawei FreeBuds framing (CRC), allow-listed commands, session, simulated earbuds (fifteen models)
 src/protocol/jbl/       JBL Protocol4 (BLE) and Airoha RACE framing, commands, allow-listed session, simulated headphones
 src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   models.js             device catalogue: drivers (protocol families) and models (products)
   ui/jbl-panels.js      JBL Sound / Controls / Device panels
+  ui/huawei-panels.js   Huawei FreeBuds Sound / Controls / Device panels
   ui/report.js          "Report my device" (capability report → GitHub issue)
   ui/eq-profiles.js     "Sound for" EQ profiles
   scene/xm-glb.js       glTF over-ear model: recolouring, part grouping, explode, touch overlay
@@ -290,6 +335,9 @@ double-click the case to open or close the lid.
 | JBL Tour One M2, Live 770NC / 670NC, Tune 760NC / 720BT / 520BT / 510BT, Live Buds 3, Live Beam 3, Live Flex 3 | JBL | Demo only: no documented control protocol, nothing is sent to the real device |
 | Bowers & Wilkins Px7 S3, Px8 (original), Pi5 S2 | Bowers & Wilkins | Experimental: noise control, bass and treble (Px) or pass-through and wear sensor (Pi) from Gadgetbridge and HeadBridge. Over Bluetooth LE; not yet confirmed on real headphones |
 | Bowers & Wilkins Px7 S2, Px7 S2e, Px8 S2, Pi6, Pi7 S2, Pi8 | Bowers & Wilkins | Experimental: demo, and read-only (name, firmware, battery) once connected |
+| Huawei FreeBuds Pro, Pro 2, Pro 3, Pro 4, 4i, 5i, 6i, 7, SE 2, FreeClip, FreeClip 2, Studio | Huawei | Experimental: noise control, equalizer presets, gestures and more (per model) from OpenFreebuds; not yet confirmed on hardware ([details](#huawei-protocol-freebuds)) |
+| Huawei FreeBuds 6 | Huawei | Experimental: noise control, wear detection and sound quality (Gadgetbridge) |
+| Huawei FreeBuds 5 and other FreeBuds | Huawei | Demo only: no documented control protocol, the app reads only the battery and name |
 | Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
@@ -305,7 +353,7 @@ where a project is GPL-licensed it was read for facts only and the behaviour is 
 
 | Project | Used for | Licence |
 | --- | --- | --- |
-| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing; Bowers & Wilkins P-series messages (Pi5 S2) | AGPL-3.0 |
+| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing; Bowers & Wilkins P-series messages (Pi5 S2); Huawei FreeBuds service id, names and noise-control messages | AGPL-3.0 |
 | [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) | soundcore | GPL-3.0 |
 | [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) | Samsung Galaxy Buds | GPL-3.0 |
 | [NeoHBz/JBLProtocol4](https://github.com/NeoHBz/JBLProtocol4) | JBL Protocol4 framing, tags and captures | MIT |
@@ -313,6 +361,7 @@ where a project is GPL-licensed it was read for facts only and the behaviour is 
 | [edsuuu/OpenHeadphones](https://github.com/edsuuu/OpenHeadphones) | JBL model and protocol table | MIT |
 | [Wayn-Git/JBL-Headphones-Linux](https://github.com/Wayn-Git/JBL-Headphones-Linux) | JBL Airoha RACE commands (Tune 770NC) | MIT |
 | [VoidedKN0X/SoundCtrl](https://github.com/VoidedKN0X/SoundCtrl) | JBL model-to-protocol mapping, 2025 noise-control form, Tour Pro 3 (read as notes only) | GPL-3.0 |
+| [melianmiko/OpenFreebuds](https://github.com/melianmiko/OpenFreebuds) | Huawei FreeBuds frame format, commands, per-model features and test vectors | GPL-3.0 |
 | [herenickname/HeadBridge](https://github.com/herenickname/HeadBridge) | Bowers & Wilkins Px7 S3 and Px8 values (notes) | MIT |
 | [imkarthikk.com Px7 S2e write-up](https://imkarthikk.com/blog/unbrick-bowers-wilkins-px7-s2e) | Bowers & Wilkins framing cross-check | article |
 
@@ -324,8 +373,8 @@ protocol research from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadget
 [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0), and the projects listed under Credits; thanks to all of them.
 
 Headset Studio is an independent project. It is not affiliated with, endorsed by or sponsored by Sony
-Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL), Bowers & Wilkins or Apple Inc. Sony, WH-1000XM6, soundcore,
-Liberty, Samsung, Galaxy Buds, JBL, Bowers & Wilkins, Px and Pi are
+Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL), Bowers & Wilkins, Huawei Technologies or Apple Inc. Sony, WH-1000XM6, soundcore,
+Liberty, Samsung, Galaxy Buds, JBL, Bowers & Wilkins, Px, Pi, Huawei and FreeBuds are
 trademarks of their owners and are used here only to say which devices the app works with.
 The app changes headset settings over Bluetooth using reverse-engineered protocols; it never touches
 firmware. Use it at your own risk.
