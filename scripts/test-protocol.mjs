@@ -25,6 +25,10 @@ import * as HW from "../src/protocol/huawei/commands.js";
 import * as HWF from "../src/protocol/huawei/framing.js";
 import { createHuaweiDemoTransport } from "../src/protocol/huawei/fake-device.js";
 import { HuaweiSession } from "../src/protocol/huawei/session.js";
+import * as NT from "../src/protocol/nothing/commands.js";
+import * as NTF from "../src/protocol/nothing/framing.js";
+import { createNothingDemoTransport } from "../src/protocol/nothing/fake-device.js";
+import { NothingSession } from "../src/protocol/nothing/session.js";
 import { MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, fallbackScene, batteryOf, noiseOf } from "../src/renderer/models.js";
 import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
@@ -797,6 +801,233 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok("Bowers & Wilkins catalogue (9 models + generic, scenes, per-kind fallback, BLE descriptor)");
 }
 
+// 21. Nothing / CMF framing: the Ear (2) captures from bharadwaj-raju's write-up, the checksum, resynchronising.
+{
+  const hx = (str) => str.split(/[: ]/).map((x) => parseInt(x, 16));
+  const enc = (cmd, dir, payload, seq) => NTF.hex(NTF.encode(cmd, dir, payload, { seq })).replace(/ /g, ":");
+  // Requests the official app sent to an Ear (2), byte for byte (checksum included).
+  assert.equal(enc(0x0f, 0xf0, [1, 7, 0], 0xcb), "55:60:01:0f:f0:03:00:cb:01:07:00:c5:af", "noise: transparency");
+  assert.equal(enc(0x0f, 0xf0, [1, 5, 0], 0xcd), "55:60:01:0f:f0:03:00:cd:01:05:00:c4:47", "noise: off");
+  // (The write-up lists the strength frames with other sequence bytes, but their checksums are those of sequence 0x63: its sequence bytes are stale.)
+  assert.equal(enc(0x0f, 0xf0, [1, 1, 0], 0x63).slice(-5), "e6:6f", "noise: high");
+  assert.equal(enc(0x0f, 0xf0, [1, 2, 0], 0x63).slice(-5), "e6:9f", "noise: mid");
+  assert.equal(enc(0x0f, 0xf0, [1, 3, 0], 0x63).slice(-5), "e7:0f", "noise: low");
+  assert.equal(enc(0x0f, 0xf0, [1, 4, 0], 0x63).slice(-5), "e5:3f", "noise: adaptive");
+  assert.equal(enc(0x04, 0xf0, [1, 1, 0], 0x25), "55:60:01:04:f0:03:00:25:01:01:00:b2:94", "in-ear off");
+  assert.equal(enc(0x04, 0xf0, [1, 1, 1], 0x26), "55:60:01:04:f0:03:00:26:01:01:01:73:10", "in-ear on");
+  assert.equal(enc(0x40, 0xf0, [2, 0], 0x28), "55:60:01:40:f0:02:00:28:02:00:a7:04", "low latency off");
+  assert.equal(enc(0x40, 0xf0, [1, 0], 0x27), "55:60:01:40:f0:02:00:27:01:00:97:f7", "low latency on");
+  assert.equal(enc(0x03, 0xf0, [1, 2, 1, 3, 9], 0x59), "55:60:01:03:f0:05:00:59:01:02:01:03:09:de:71", "left triple pinch: next track");
+  assert.equal(enc(0x1e, 0xc0, [3], 0x0c), "55:60:01:1e:c0:01:00:0c:03:98:19");
+  assert.equal(enc(0x42, 0xc0, [], 0x03), "55:60:01:42:c0:00:00:03:e0:d1", "firmware read");
+  // The same layout the app builds for itself: the session's builders produce those frames.
+  const sp2 = NT.SPECS.nothingear2;
+  const frameOf = (r, seq) => NTF.hex(NTF.encode(r.cmd, r.dir, r.payload, { control: NTF.CTRL_COUNTER, seq })).replace(/ /g, ":");
+  assert.equal(frameOf(NT.Set.noise(sp2, "ambient"), 0xcb), "55:60:01:0f:f0:03:00:cb:01:07:00:c5:af");
+  assert.equal(frameOf(NT.Set.noise(sp2, "anc", "adaptive"), 0x63), "55:60:01:0f:f0:03:00:63:01:04:00:e5:3f");
+  assert.equal(frameOf(NT.Set.inEar(sp2, true), 0x26), "55:60:01:04:f0:03:00:26:01:01:01:73:10");
+  assert.equal(frameOf(NT.Set.latency(sp2, false), 0x28), "55:60:01:40:f0:02:00:28:02:00:a7:04");
+  assert.equal(frameOf(NT.Set.gesture(sp2, "L", "tap3", "next"), 0x59), "55:60:01:03:f0:05:00:59:01:02:01:03:09:de:71");
+  // Replies from the same earbuds. A checksum over the whole frame; chunked and glued.
+  const reply = hx("55:60:01:1e:40:06:00:0c:01:07:00:02:04:00:10:7a");
+  const fw = hx("55:60:01:42:40:09:00:03:31:2e:30:2e:31:2e:31:30:31:fa:36");
+  const gest = hx("55:60:01:18:40:21:00:51:08:02:01:02:08:03:01:02:09:02:01:03:08:03:01:03:08:02:01:07:16:03:01:07:16:02:01:09:01:03:01:09:01:e0:30");
+  const P = new NTF.Parser();
+  const got = [...P.push(reply.slice(0, 5)), ...P.push([...reply.slice(5), ...fw.slice(0, 7)]), ...P.push([...fw.slice(7), ...gest])];
+  assert.equal(got.length, 3);
+  assert.deepEqual(got.map((m) => [m.cmd, m.dir]), [[0x1e, 0x40], [0x42, 0x40], [0x18, 0x40]]);
+  assert.equal(NT.decode(sp2, got[0]).patch.noise, "ambient");
+  assert.equal(NT.decode(sp2, got[1]).patch.firmware, "1.0.1.101");
+  // The gesture reply is a real capture: left double pinch = previous, triple = previous, hold = noise control (transparency / noise cancelling), ...
+  assert.deepEqual(NT.decode(sp2, got[2]).patch, { gLtap2: "previous", gRtap2: "next", gLtap3: "previous", gRtap3: "previous", gLhold: "noiseAncTrans", gRhold: "noiseAncTrans", gLhold2: "off", gRhold2: "off" });
+  // The ear-tip result the earbuds push has no checksum (control 0x0100): it parses too (and nothing in the app reads it).
+  const [tip] = new NTF.Parser().push(hx("55:00:01:0d:e0:02:00:00:01:00"));
+  assert.deepEqual([tip.cmd, tip.dir, tip.payload], [0x0d, 0xe0, [1, 0]]);
+  // A bad checksum is reported and the parser finds the next frame; garbage before a frame is skipped.
+  const bad = [...reply]; bad[10] ^= 0xff;
+  const res = new NTF.Parser().push([0x00, 0x13, ...bad, ...fw]);
+  assert.ok(res.some((m) => m.error === "bad checksum") && res.some((m) => m.cmd === 0x42), "resynchronises after a bad frame");
+  // The CMF Buds Pro 2 can checksum only the payload of an answer.
+  const pay = [0x01, 0x07, 0x00];
+  const c = NTF.crc16(pay);
+  const odd = [0x55, 0x60, 0x01, 0x1e, 0x40, 0x03, 0x00, 0x04, ...pay, c & 0xff, c >> 8];
+  assert.ok(new NTF.Parser().push(odd).some((m) => m.error), "refused by default");
+  assert.equal(new NTF.Parser({ payloadCrc: true }).push(odd)[0].cmd, 0x1e);
+  // Fixed-sequence models (Ear (1), Ear (2), CMF Buds 2, Pro 2) use control 0x0120 and sequence 0.
+  const fixed = NTF.encode(0x07, 0xc0, [], { control: NTF.CTRL_FIXED, seq: 0 });
+  assert.deepEqual(Array.from(fixed.slice(0, 8)), [0x55, 0x20, 0x01, 0x07, 0xc0, 0, 0, 0]);
+  ok("Nothing framing: Ear (2) captures byte for byte, checksum, chunked parsing, resynchronising, payload-only checksum");
+}
+
+// 22. Nothing decoders and builders: battery, custom equaliser, ultra bass, gestures.
+{
+  const sp = NT.SPECS.nothingeara;
+  const F = (dir, cmd, payload) => ({ dir, cmd, payload, seq: 0 });
+  // Battery: count, then (id, value) pairs; 0x80 is charging; left 2, right 3, case 4. Only the parts reported change.
+  assert.deepEqual(NT.decode(sp, F(0x40, 0x07, [3, 2, 87, 3, 0x80 | 60, 4, 62])).patch, { batteryL: 87, chargingL: false, batteryR: 60, chargingR: true, batteryCase: 62, chargingCase: false });
+  assert.deepEqual(NT.decode(sp, F(0xe0, 0x01, [2, 2, 80, 3, 79])).patch, { batteryL: 80, chargingL: false, batteryR: 79, chargingR: false }, "no case in the message: the case level is not touched");
+  assert.deepEqual(NT.decode(sp, F(0x40, 0x07, [1, 2, 0x7f])).patch, {}, "an impossible level is ignored");
+  // Noise control: values 1 high, 2 mid, 3 low, 4 adaptive, 5 off, 7 transparency; the notification has the same payload.
+  const nz = (b) => NT.decode(sp, F(0xe0, 0x03, [1, b, 0])).patch;
+  assert.deepEqual(nz(1), { noise: "anc", ancLevel: "high" }); assert.deepEqual(nz(4), { noise: "anc", ancLevel: "adaptive" });
+  assert.deepEqual(nz(5), { noise: "off" }); assert.deepEqual(nz(7), { noise: "ambient" }); assert.deepEqual(nz(9), {});
+  // Custom equaliser: 53 bytes, pre-gain = minus the highest boost, bands sent mid, treble, bass with their frequencies and Q.
+  const ce = NT.Set.customEq(sp, [4, -2, 6]);
+  assert.equal(ce.length, 2); assert.deepEqual(ce[0].payload, [4, 0], "the Custom preset is selected first (legacy code 4)");
+  assert.equal(ce[1].payload.length, 53);
+  const dv = new DataView(Uint8Array.from(ce[1].payload).buffer);
+  assert.equal(ce[1].payload[0], 3); assert.equal(dv.getFloat32(1, true), -6);
+  assert.deepEqual([ce[1].payload[5], dv.getFloat32(6, true), dv.getFloat32(10, true)], [1, -2, 980]);
+  assert.deepEqual([ce[1].payload[18], dv.getFloat32(19, true), dv.getFloat32(23, true)], [2, 6, 6900]);
+  assert.deepEqual([ce[1].payload[31], dv.getFloat32(32, true), dv.getFloat32(36, true)], [0, 4, 140]);
+  assert.ok(ce[1].payload.slice(44).every((b) => b === 0), "the last nine bytes are zero");
+  assert.deepEqual(NT.decode(sp, F(0x40, 0x44, ce[1].payload)).patch, { customEq: [4, -2, 6] });
+  assert.deepEqual(NT.Set.customEq(sp, [99, -99, 0])[1].payload.slice(0, 5), [3, 0x00, 0x00, 0xc0, 0xc0], "values clamp to 6 dB (pre-gain -6)");
+  // Ultra bass: [on, level * 2], level 1 to 5.
+  assert.deepEqual(NT.Set.bass(sp, true, 5).payload, [1, 10]); assert.deepEqual(NT.Set.bass(sp, false, 0).payload, [0, 2]);
+  assert.deepEqual(NT.decode(sp, F(0x40, 0x4e, [1, 6])).patch, { bassOn: true, bassLevel: 3 });
+  // Equaliser: the legacy form (codes 0 to 4) and the styles form (0 to 7), only the codes a model lists.
+  assert.deepEqual(NT.Set.eqPreset(sp, 2), { cmd: 0x10, dir: 0xf0, payload: [2, 0], label: "equaliser", key: "eq" });
+  assert.deepEqual(NT.Set.eqPreset(NT.SPECS.cmfbuds2, 3), { cmd: 0x1d, dir: 0xf0, payload: [3, 0], label: "equaliser", key: "eq" });
+  assert.deepEqual(NT.Set.eqPreset(sp, 9), [], "a code the model does not list is not built");
+  assert.deepEqual(NT.Set.eqPreset(NT.SPECS.nothingear2, 1), [], "a model without an equaliser has no builder");
+  // Gestures: a slot, an allowed action; Ear (1) only allows two actions per slot.
+  assert.deepEqual(NT.Set.gesture(sp, "R", "hold", "assistant").payload, [1, 3, 1, 7, 0x0b]);
+  assert.deepEqual(NT.Set.gesture(NT.SPECS.nothingear1, "L", "tap2", "next"), [], "the Ear (1) has no double-pinch setting");
+  assert.deepEqual(NT.Set.gesture(NT.SPECS.nothingear1, "L", "tap3", "next"), [], "...and its left triple pinch only takes none or previous");
+  assert.ok(NT.Set.gesture(NT.SPECS.nothingear1, "L", "tap3", "previous").payload);
+  assert.deepEqual(NT.Set.noise(NT.SPECS.cmfbuds2, "anc", "adaptive").payload, [1, 1, 0], "a level the model lacks falls back to its first");
+  assert.deepEqual(NT.Set.noise(NT.SPECS.cmfbuds2a, "off").payload, [1, 5, 0]);
+  assert.deepEqual(NT.Set.noise(NT.SPECS.nothingstick, "anc"), [], "no noise control on the Ear (stick)");
+  assert.deepEqual(NT.Set.noise(NT.SPECS.cmfbuds, "anc"), [], "read-only models build no writes");
+  ok("Nothing decoders and builders: battery, noise values, custom equaliser, ultra bass, equaliser forms, gestures");
+}
+
+// 23. Nothing allow-list: nothing outside the known reads and writes is ever sent.
+{
+  const t = createNothingDemoTransport("nothingeara");
+  const s = new NothingSession(t, "nothingeara");
+  const logs = [];
+  s.on("log", (l) => logs.push(l));
+  s.start();
+  await sleep(700);
+  const before = t.device.received.length;
+  const refused = [
+    [0x02, 0xf0, [1]], [0x44, 0xf0, [1, 3]], [0x14, 0xf0, [1]], [0x0a, 0xc0, []], [0x1c, 0xf0, [2]], [0x29, 0xf0, [2]], [0x11, 0xf0, [1]], [0x06, 0xc0, []],
+    [0xaa, 0xf0, [1]], [0x00, 0xf0, []], [0x07, 0xc0, [1]], [0x4f, 0xc0, []], [0x52, 0xf0, [1]], [0x01, 0x40, []], [0x0f, 0xe0, [1, 5, 0]],
+  ];
+  for (const [cmd, dir, payload] of refused) s.sendRaw(cmd, dir, payload);
+  await sleep(300);
+  assert.equal(t.device.received.length, before, "the simulated earbuds received nothing from the refused messages");
+  assert.equal(logs.filter((l) => l.kind === "err").length, refused.length);
+  assert.deepEqual(t.device.unexpected, []);
+  s.close(); t.close();
+  // A read-only model also refuses every write, even a documented one.
+  const t2 = createNothingDemoTransport("cmfbuds");
+  const s2 = new NothingSession(t2, "cmfbuds");
+  const logs2 = [];
+  s2.on("log", (l) => logs2.push(l));
+  s2.start(); await sleep(700);
+  const n2 = t2.device.received.length;
+  s2.send(NT.Set.noise(NT.SPECS.nothingear2, "off")); s2.send(NT.Set.inEar(NT.SPECS.nothingear2, false)); s2.send(NT.Set.latency(NT.SPECS.nothingear2, true));
+  s2.sendRaw(0x0f, 0xf0, [1, 5, 0]); s2.sendRaw(0x04, 0xf0, [1, 1, 0]); s2.sendRaw(0x1f, 0xc0, []);
+  await sleep(300);
+  assert.equal(t2.device.received.length, n2); assert.equal(logs2.filter((l) => l.kind === "err").length, 6, "all six refused: three writes built for another model, two raw writes, one read the model does not have");
+  assert.deepEqual(t2.device.unexpected, []);
+  s2.close(); t2.close();
+  ok("Nothing: find my earbuds, fit test, codec, device info, unknown ids and every write on a read-only model are refused");
+}
+
+// 24. Nothing: a full session per model, round-tripping every setting the model may change.
+{
+  const settle = async (s) => { while (s.queue.length || s.timer) await sleep(30); await sleep(380); };
+  async function exercise(id) {
+    const spec = NT.SPECS[id];
+    const t = createNothingDemoTransport(id);
+    const s = new NothingSession(t, id);
+    const logs = [];
+    s.on("log", (l) => logs.push(l));
+    s.start();
+    for (let i = 0; i < 120 && !s.state.ready; i++) await sleep(30);
+    assert.equal(s.state.ready, true, `${id} ready`);
+    assert.ok(s.state.firmware && s.state.batteryL > 0 && s.state.batteryR > 0, `${id} reports firmware and both buds`);
+    assert.equal(s.state.batteryCase, 62, `${id} reports the case`);
+    let n = 0;
+    const check = async (label, reqs, expected) => {
+      s.send(reqs); await settle(s);
+      for (const [k, v] of Object.entries(expected)) assert.deepEqual(s.state[k], v, `${id}: ${label} -> ${k}`);
+      n++;
+    };
+    if (NT.canWrite(spec, "noise")) {
+      for (const lv of spec.levels) await check(`noise cancelling ${lv}`, NT.Set.noise(spec, "anc", lv), { noise: "anc", ancLevel: lv });
+      if (spec.transparency) await check("transparency", NT.Set.noise(spec, "ambient"), { noise: "ambient" });
+      await check("off", NT.Set.noise(spec, "off"), { noise: "off" });
+    }
+    if (NT.canWrite(spec, "inEar")) { await check("in-ear off", NT.Set.inEar(spec, false), { inEar: false }); await check("in-ear on", NT.Set.inEar(spec, true), { inEar: true }); }
+    if (NT.canWrite(spec, "latency")) { await check("low latency on", NT.Set.latency(spec, true), { latency: true }); await check("low latency off", NT.Set.latency(spec, false), { latency: false }); }
+    if (NT.canWrite(spec, "eq")) for (const p of spec.presets.filter((x) => !x.custom)) await check(`preset ${p.label}`, NT.Set.eqPreset(spec, p.code), { eqPreset: p.code });
+    if (NT.canWrite(spec, "customEq")) await check("custom equaliser", NT.Set.customEq(spec, [3, -1, 5]), { customEq: [3, -1, 5], eqPreset: NT.customPreset(spec) });
+    if (NT.canWrite(spec, "bass")) { await check("ultra bass on", NT.Set.bass(spec, true, 4), { bassOn: true, bassLevel: 4 }); await check("ultra bass off", NT.Set.bass(spec, false, 4), { bassOn: false }); }
+    if (NT.canWrite(spec, "spatial")) { await check("spatial on", NT.Set.spatial(spec, true), { spatial: true }); await check("spatial off", NT.Set.spatial(spec, false), { spatial: false }); }
+    if (NT.canWrite(spec, "gestures")) {
+      for (const g of spec.gestures) {
+        const acts = NT.actionsFor(spec, g.side, g.type);
+        const pick = acts[acts.length - 1].key;
+        await check(`gesture ${g.side}${g.type} -> ${pick}`, NT.Set.gesture(spec, g.side, g.type, pick), { [NT.gestureKey(g.side, g.type)]: pick });
+      }
+    }
+    if (spec.readOnly) {
+      s.send(NT.Set.noise(NT.SPECS.nothingeara, "anc")); s.sendRaw(0x0f, 0xf0, [1, 5, 0]);
+      await sleep(200);
+      assert.ok(logs.filter((l) => l.kind === "err").length >= 1, `${id}: writes refused`);
+    } else {
+      assert.ok(!logs.some((l) => l.kind === "warn" || l.kind === "err"), `${id}: ${logs.filter((l) => l.kind === "warn" || l.kind === "err").map((l) => l.text).join("; ")}`);
+      assert.ok(n >= 2, `${id}: exercised ${n}`);
+    }
+    // a notification from the earbuds (a button press, the case opening) updates the app
+    t.device.s.noiseCode = 7; t.device.notify(0x03, [1, 7, 0]);
+    t.device.s.battery[2] = 55; t.device.notify(0x01, [1, 2, 55]);
+    await sleep(120);
+    if (NT.hasNoise(spec)) assert.equal(s.state.noise, "ambient", `${id}: noise notification`);
+    assert.equal(s.state.batteryL, 55, `${id}: battery notification`);
+    assert.deepEqual(t.device.unexpected, [], `${id}: only allow-listed messages were sent`);
+    s.close(); t.close();
+    return n;
+  }
+  const ids = Object.keys(NT.SPECS);
+  const counts = await Promise.all(ids.map(exercise));
+  ok(`simulated Nothing / CMF sessions: ${ids.length} models, ${counts.reduce((a, b) => a + b, 0)} settings round-tripped`);
+}
+
+// 25. Nothing catalogue: names, scenes, fallbacks, which models get real control.
+{
+  const expect = {
+    "Nothing ear (1)": "nothingear1", "Nothing Ear (2)": "nothingear2", "Nothing ear (a)": "nothingeara", "Nothing Ear": "nothingear2024", "Ear (2024)": "nothingear2024",
+    "Nothing Ear (stick)": "nothingstick", "Nothing Ear (open)": "nothingopen", "CMF Buds Pro 2": "cmfbudspro2", "CMF Buds Pro": "cmfbudspro", "CMF Buds 2 Plus": "cmfbuds2plus",
+    "CMF Buds 2a": "cmfbuds2a", "CMF Buds 2": "cmfbuds2", "CMF Buds": "cmfbuds", "Nothing Ear (3)": "nothing-generic", "CMF Neckband Pro": "nothing-generic",
+    "Galaxy Buds2 Pro (1234)": "galaxybuds2pro", "Pixel Buds Pro": "xm6",
+  };
+  for (const [name, id] of Object.entries(expect)) assert.equal(modelForName(name), id, name);
+  const nts = Object.values(MODELS).filter((m) => m.driver === "nothing");
+  assert.equal(nts.length, Object.keys(NT.SPECS).length);
+  for (const m of nts) {
+    assert.equal(m.status, "experimental"); assert.equal(m.preview, true); assert.equal(m.kind, "earbuds");
+    assert.deepEqual(m.uuids, [NT.UUID]); assert.ok(NT.SCENES.includes(m.scene), m.id + " scene " + m.scene);
+    assert.equal(fallbackSceneFor(m.id), "sony-wfxm5");
+    assert.equal(m.name, NT.SPECS[m.id].name); assert.equal(m.readOnly, NT.SPECS[m.id].readOnly || undefined);
+    assert.equal(m.noise.length > 0, NT.hasNoise(NT.SPECS[m.id]), m.id + " noise options");
+  }
+  assert.deepEqual(nts.filter((m) => m.readOnly).map((m) => m.id).sort(), ["cmfbuds", "cmfbudspro", "nothing-generic", "nothingear2024"]);
+  assert.deepEqual(MODELS.nothingstick.noise, []); assert.deepEqual(MODELS.nothingopen.noise, []);
+  assert.deepEqual(MODELS.cmfbuds2.noise.map((n) => n.value), ["anc", "ambient", "off"]);
+  assert.equal(MODELS.nothingear1.brand, "Nothing"); assert.equal(MODELS.cmfbuds2.brand, "CMF");
+  assert.equal(matchScore("Nothing Ear (2)"), 3); assert.equal(matchScore("Nothing Ear (3)"), 2);
+  assert.deepEqual(batteryOf("nothingeara", { batteryL: 80, batteryR: 70, batteryCase: 50, chargingR: true }), { pct: 70, charging: true, parts: { L: 80, R: 70, C: 50 } });
+  assert.equal(noiseOf("nothingeara", { noise: "ambient" }), "ambient");
+  assert.equal(NT.UUID, DRIVERS.nothing.uuids[0]);
+  ok(`Nothing / CMF catalogue (${nts.length} entries, names, scenes, read-only models)`);
+}
+
 // Device catalogue: names map to the right model and driver.
 {
   assert.equal(modelForName("WH-1000XM6"), "xm6");
@@ -813,7 +1044,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio"].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }

@@ -7,6 +7,7 @@ import { bridge, webSerialAvailable } from "../transports.js";
 import { modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf } from "../models.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../../protocol/samsung/commands.js";
 import { specOf as bwSpec } from "../../protocol/bw/commands.js";
+import { ANC_LEVELS as NT_LEVELS } from "../../protocol/nothing/commands.js";
 
 /* ------------------------------------------------------------------ toasts */
 
@@ -64,7 +65,7 @@ export function deviceCard({ openConnect }) {
     if (c.status === "connected") {
       bits.push(c.kind === "demo" ? "Simulated" : "Connected");
       if (M.driver === "sony" && s.codec) bits.push(s.codec);
-      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw" || M.driver === "huawei") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
+      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw" || M.driver === "huawei" || M.driver === "nothing") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
       if (M.driver === "soundcore" && s.ldac) bits.push("LDAC");
       if (M.status !== "verified") bits.push("Experimental");
     } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
@@ -105,6 +106,7 @@ export function noiseDock(model) {
     else if (M.driver === "soundcore" && mode === "ambient") level.textContent = s.transparency ? "Vocal mode" : "Fully transparent";
     else if (M.driver === "samsung" && mode === "ambient" && samsungSupports(samsungSpec(st.model), "ambientVolume")) level.textContent = `Level ${s.ambientVolume}${s.voiceFocus ? " · Voice focus" : ""}`;
     else if (M.driver === "jbl" && mode === "ambient" && s.ambientLevel && st.session && st.session.spec && st.session.spec.protocol === "race") level.textContent = `Level ${s.ambientLevel > 0 ? "+" : ""}${s.ambientLevel}`;
+    else if (M.driver === "nothing" && mode === "anc" && st.session && st.session.spec && st.session.spec.levels && st.session.spec.levels.length > 1) level.textContent = (NT_LEVELS.find((l) => l.value === s.ancLevel) || { label: "" }).label;
     else if (M.driver === "bw" && mode === "ambient" && bwSpec(st.model).vpt) level.textContent = `Level ${(s.vptLevel ?? 0) + 1}`;
     else level.textContent = mode === "wind" ? "Wind reduction" : opt ? opt.hint : "";
   });
@@ -239,6 +241,15 @@ const HUAWEI_OVEREAR_HOTSPOTS = {
 };
 for (const id of ["huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip"]) HOTSPOTS_BY_SCENE[id] = HUAWEI_BUDS_HOTSPOTS;
 HOTSPOTS_BY_SCENE["huawei-studio"] = HUAWEI_OVEREAR_HOTSPOTS;
+// Nothing and CMF earbuds: one map for every scene, pointing at the cards in ui/nothing-panels.js (every model renders each of these cards).
+const NOTHING_HOTSPOTS = {
+  touch: { label: "Pinch sensor", sub: "Pinch and hold controls", tab: "controls", card: "card-touch" },
+  mics: { label: "Microphones", sub: "Noise control", tab: "sound", card: "card-noise" },
+  tips: { label: "Ear tips", sub: "In-ear detection", tab: "controls", card: "card-wear" },
+  case: { label: "Charging case", sub: "Battery levels", tab: "device", card: "card-battery" },
+  driver: { label: "Driver", sub: "Sound", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+for (const id of ["nothing-ear1", "nothing-ear", "nothing-ear-a", "nothing-ear-stick", "nothing-ear-open", "cmf-buds", "cmf-buds-pro"]) HOTSPOTS_BY_SCENE[id] = NOTHING_HOTSPOTS;
 export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {
@@ -280,7 +291,7 @@ export function connectDialog() {
   const list = h("div.cd-list");
   const status = h("div.cd-status");
   const box = h("div.cd.glass", {},
-    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your Sony, soundcore, JBL, Bowers & Wilkins or Huawei headset or Samsung Galaxy Buds. It must already be paired in Windows Bluetooth settings.")),
+    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your Sony, soundcore, JBL, Bowers & Wilkins, Huawei or Nothing headset, or Samsung Galaxy Buds. It must already be paired in Windows Bluetooth settings.")),
       h("button.icon-btn", { type: "button", title: "Close", onclick: () => close() }, icon("x", 16))),
     h("div.cd-section", {}, h("div.cd-label", {}, "Paired devices", h("button.icon-btn.sm", { type: "button", title: "Refresh", onclick: () => load() }, icon("refresh", 14))), list, status),
     h("div.cd-section.alt", {},

@@ -12,11 +12,13 @@ import { samsungSoundPanel, samsungControlsPanel, samsungDevicePanel } from "./u
 import { jblSoundPanel, jblControlsPanel, jblDevicePanel } from "./ui/jbl-panels.js";
 import { bwSoundPanel, bwControlsPanel, bwDevicePanel } from "./ui/bw-panels.js";
 import { huaweiSoundPanel, huaweiControlsPanel, huaweiDevicePanel } from "./ui/huawei-panels.js";
+import { nothingSoundPanel, nothingControlsPanel, nothingDevicePanel } from "./ui/nothing-panels.js";
+import { ACTIONS as NT_ACTIONS } from "../protocol/nothing/commands.js";
 import { BUTTON_ACTIONS as JBL_ACTIONS, BUTTONS as JBL_BUTTONS } from "../protocol/jbl/commands.js";
 import { specOf as huaweiSpec, TAP_ACTIONS as HW_TAPS, HOLD_ACTIONS as HW_HOLDS } from "../protocol/huawei/commands.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../protocol/samsung/commands.js";
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
-import { MODELS, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, fallbackSceneFor } from "./models.js";
+import { MODELS, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, fallbackSceneFor } from "./models.js";
 import { bridge } from "./transports.js";
 import { homeScreen, saveThumb, thumbsToRender } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
@@ -42,6 +44,7 @@ const PANEL_BUILDERS = {
   jbl: { sound: jblSoundPanel, controls: jblControlsPanel, device: jblDevicePanel },
   bw: { sound: bwSoundPanel, controls: bwControlsPanel, device: bwDevicePanel },
   huawei: { sound: huaweiSoundPanel, controls: huaweiControlsPanel, device: huaweiDevicePanel },
+  nothing: { sound: nothingSoundPanel, controls: nothingControlsPanel, device: nothingDevicePanel },
 };
 const SIDEBAR_W = 452;
 
@@ -386,6 +389,16 @@ function gestureChip(kind, enabled, side = 1) {
     g = { icon: TAP_GLYPH[kind], label: `${side ? "Right" : "Left"} · ${picks[0]}`, action: picks[1] };
     offText = "Not available on this model";
   }
+  if (isNothing(store.model)) {
+    // Nothing / CMF: a single pinch always plays or pauses; double, triple and hold are the gestures the model lets you set.
+    const st = store.state, t = { double: "tap2", triple: "tap3", long: "hold" }[kind];
+    const side2 = side ? "R" : "L";
+    const label = { single: "Pinch", double: "Double pinch", triple: "Triple pinch", long: "Pinch and hold" }[kind];
+    const fallback = { single: "Play / pause", double: "Next track", triple: "Previous track", long: "Noise control" }[kind];
+    const key = t ? `g${side2}${t}` : null;
+    const act = key && store.known && store.known.has(key) ? NT_ACTIONS.find((a) => a.key === st[key]) : null;
+    g = { icon: TAP_GLYPH[kind], label: `${side ? "Right" : "Left"} · ${label}`, action: act ? act.label : fallback };
+  }
   if (isJbl(store.model)) {
     // JBL: the multi-function button's actions where the model lets you set them, otherwise the usual press actions.
     const st = store.state, b = { single: JBL_BUTTONS[0], double: JBL_BUTTONS[1], triple: JBL_BUTTONS[2], long: JBL_BUTTONS[3] }[kind];
@@ -430,9 +443,9 @@ subscribe((st, keys, source) => {
   const c = st.conn;
   const bat = batteryOf(st.model, s);
   stage.setLive(c.status === "connected");
-  stage.hp.setMicGlow(isJbl(st.model) ? s.noise === "ambient" || s.noise === "talk" : isHuawei(st.model) ? s.noise === "ambient" : isSamsung(st.model) ? s.noise === "ambient" : isSoundcore(st.model) ? s.ambient === "transparency" : s.s2c || (s.noiseMode === "ambient" && s.focusVoice));
+  stage.hp.setMicGlow(isJbl(st.model) ? s.noise === "ambient" || s.noise === "talk" : isHuawei(st.model) || isNothing(st.model) ? s.noise === "ambient" : isSamsung(st.model) ? s.noise === "ambient" : isSoundcore(st.model) ? s.ambient === "transparency" : s.s2c || (s.noiseMode === "ambient" && s.focusVoice));
   if (c.status === "connecting") stage.hp.setLed("pairing", "#3a8cff");
-  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) || isSamsung(st.model) || isJbl(st.model) || isBw(st.model) || isHuawei(st.model) ? "#f4f6ff" : "#3a8cff");
+  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) || isSamsung(st.model) || isJbl(st.model) || isBw(st.model) || isHuawei(st.model) || isNothing(st.model) ? "#f4f6ff" : "#3a8cff");
   else stage.hp.setLed("off");
 
   if (c.status === "connected" && c.deviceId) rememberLive(c.deviceId, st.model, s);
@@ -476,7 +489,7 @@ window.addEventListener("keydown", (e) => {
   if (home.open && k !== "escape") return; // the home screen has its own keys
   if (["1", "2", "3"].includes(k)) selectTab(TABS[+k - 1].id);
   else if (k === "n") {
-    const order = ["jbl", "huawei"].includes(modelInfo(store.model).driver) ? modelInfo(store.model).noise.map((n) => n.value) : ["anc", "ambient", "off"];
+    const order = ["jbl", "huawei", "nothing"].includes(modelInfo(store.model).driver) ? modelInfo(store.model).noise.map((n) => n.value) : ["anc", "ambient", "off"];
     if (order.length) actions.setNoiseMode(order[(order.indexOf(noiseOf(store.model, store.state)) + 1) % order.length]);
   } else if (k === "e") { setUI({ explode: !store.ui.explode }); stage.setExplode(store.ui.explode); }
   else if (k === "r") stage.resetView();

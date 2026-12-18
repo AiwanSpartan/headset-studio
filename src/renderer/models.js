@@ -13,6 +13,7 @@ import { SPECS, UUID as SAMSUNG_UUID } from "../protocol/samsung/commands.js";
 import { JBL_MODELS, UUID as JBL_UUID } from "../protocol/jbl/commands.js";
 import { BLE as BW_BLE } from "../protocol/bw/commands.js";
 import { SPECS as HUAWEI_SPECS, UUID as HUAWEI_UUID } from "../protocol/huawei/commands.js";
+import { SPECS as NOTHING_SPECS, UUID as NOTHING_UUID, hasNoise as nothingHasNoise } from "../protocol/nothing/commands.js";
 
 export const DRIVERS = {
   sony: {
@@ -93,6 +94,18 @@ export const DRIVERS = {
       { value: "off", label: "Off", icon: "off", hint: "Normal mode" },
     ],
   },
+  // Nothing and CMF earbuds: RFCOMM over Nothing's vendor service. Each model lists the modes it has (see protocol/nothing/commands.js).
+  nothing: {
+    id: "nothing",
+    label: "Nothing",
+    uuids: [NOTHING_UUID],
+    family: /^Nothing\s+Ear|^Ear\s*\(|^CMF\s+(?:Buds|Neckband)/i,
+    noise: [
+      { value: "anc", label: "Noise cancelling", icon: "anc", hint: "Blocking outside sound" },
+      { value: "ambient", label: "Transparency", icon: "ambient", hint: "Hearing your surroundings" },
+      { value: "off", label: "Off", icon: "off", hint: "No processing" },
+    ],
+  },
 };
 
 const model = (m) => ({ ...DRIVERS[m.driver], ...m, driverLabel: DRIVERS[m.driver].label });
@@ -126,6 +139,15 @@ const huawei = (id, scene, match, preview = true) => model({
   generic: HUAWEI_SPECS[id].generic || undefined,
   noise: HUAWEI_SPECS[id].features.has("anc") || !HUAWEI_SPECS[id].control ? DRIVERS.huawei.noise : [],
 });
+// One Nothing or CMF model from the protocol specs: the modes it has become its noise options (none for models without noise control).
+const nothing = (id, brand, scene, match, extra = {}) => {
+  const sp = NOTHING_SPECS[id];
+  return model({
+    id, name: sp.name, brand, kind: "earbuds", driver: "nothing", scene, match, status: "experimental", preview: true,
+    noise: DRIVERS.nothing.noise.filter((n) => (n.value === "anc" ? sp.levels.length > 0 : n.value === "ambient" ? sp.transparency : nothingHasNoise(sp))),
+    readOnly: sp.readOnly || undefined, ...extra,
+  });
+};
 
 export const MODELS = {
   xm6: model({
@@ -183,6 +205,24 @@ export const MODELS = {
   pi7s2: bw("pi7s2", "Pi7 S2", "earbuds", "bw-pi7-s2", /Pi7\s*S2/i),
   pi6: bw("pi6", "Pi6", "earbuds", "bw-pi6", /\bPi6\b/i),
   pi8: bw("pi8", "Pi8", "earbuds", "bw-pi8", /\bPi8\b/i),
+  // Nothing and CMF earbuds. Real control where Gadgetbridge or EarA documents the model's values; Ear (2024), CMF Buds and CMF Buds Pro
+  // are read-only (battery, firmware, mode), and any other Nothing earbuds (Ear (3) and later) the same. The scenes are the 3D models.
+  nothingear1: nothing("nothingear1", "Nothing", "nothing-ear1", /Ear\s*\(1\)/i),
+  nothingear2: nothing("nothingear2", "Nothing", "nothing-ear", /Ear\s*\(2\)/i),
+  nothingeara: nothing("nothingeara", "Nothing", "nothing-ear-a", /Ear\s*\(a\)/i),
+  nothingstick: nothing("nothingstick", "Nothing", "nothing-ear-stick", /Ear\s*\(stick\)/i),
+  nothingopen: nothing("nothingopen", "Nothing", "nothing-ear-open", /Ear\s*\(open\)/i),
+  nothingear2024: nothing("nothingear2024", "Nothing", "nothing-ear", /\bNothing\s+Ear\b(?!\s*\()|Ear\s*\(2024\)/i),
+  cmfbudspro2: nothing("cmfbudspro2", "CMF", "cmf-buds-pro", /CMF\s*Buds\s*Pro\s*2/i),
+  cmfbudspro: nothing("cmfbudspro", "CMF", "cmf-buds-pro", /CMF\s*Buds\s*Pro(?!\s*2)/i),
+  cmfbuds2plus: nothing("cmfbuds2plus", "CMF", "cmf-buds", /CMF\s*Buds\s*2\s*Plus/i),
+  cmfbuds2a: nothing("cmfbuds2a", "CMF", "cmf-buds", /CMF\s*Buds\s*2a\b/i),
+  cmfbuds2: nothing("cmfbuds2", "CMF", "cmf-buds", /CMF\s*Buds\s*2(?!\s*(?:Plus|a\b))/i),
+  cmfbuds: nothing("cmfbuds", "CMF", "cmf-buds", /CMF\s*Buds(?!\s*(?:Pro|2))/i),
+  "nothing-generic": model({
+    id: "nothing-generic", name: "Nothing earbuds", brand: "Nothing", kind: "earbuds", driver: "nothing", scene: "nothing-ear",
+    match: null, status: "experimental", generic: true, preview: true, noise: DRIVERS.nothing.noise, readOnly: true,
+  }),
   // Any other Bowers & Wilkins headphones: reads name, firmware and battery, changes nothing.
   "bw-generic": model({
     id: "bw-generic", name: "Bowers & Wilkins headphones", brand: "Bowers & Wilkins", kind: "headphones", driver: "bw", scene: "bw-px7-s3",
@@ -217,6 +257,7 @@ export const isSamsung = (id) => driverOf(id) === "samsung";
 export const isJbl = (id) => driverOf(id) === "jbl";
 export const isBw = (id) => driverOf(id) === "bw";
 export const isHuawei = (id) => driverOf(id) === "huawei";
+export const isNothing = (id) => driverOf(id) === "nothing";
 /** Used when a model's 3D scene has no builder yet (the stage can't show it): an existing scene of the same kind instead of nothing. */
 export const SCENE_FALLBACK = "sony-wfxm5";
 export const SCENE_FALLBACK_OVEREAR = "overear";
@@ -236,6 +277,7 @@ export function modelForName(name = "") {
   if (DRIVERS.samsung.family.test(name)) return "samsung-generic";
   if (DRIVERS.bw.family.test(name)) return "bw-generic";
   if (DRIVERS.huawei.family.test(name)) return "huawei-generic";
+  if (DRIVERS.nothing.family.test(name)) return "nothing-generic";
   if (DRIVERS.jbl.family.test(name)) return looksLikeEarbuds(name) ? "jbl-generic-buds" : "jbl-generic";
   if (DRIVERS.sony.family.test(name)) return looksLikeEarbuds(name) ? "sony-generic-buds" : "sony-generic";
   return DEFAULT_MODEL;
@@ -246,7 +288,7 @@ export function matchScore(name = "") {
   return Object.values(DRIVERS).some((d) => d.family.test(name)) ? 2 : 0;
 }
 /** For a paired device: is it likely earbuds? (icons only) */
-export const looksLikeEarbuds = (name = "") => /^(LE_)?WF-|LinkBuds|Liberty|Buds|FreeClip|Space A|Sport X|\b(Beam|Flex|Tour Pro|Endurance|Soundgear)\b|^(?:B&W |Bowers (?:&|and) Wilkins )?Pi[5-8]\b/i.test(name);
+export const looksLikeEarbuds = (name = "") => /^(LE_)?WF-|LinkBuds|Liberty|Buds|FreeClip|Space A|Sport X|\b(Beam|Flex|Tour Pro|Endurance|Soundgear)\b|^(?:B&W |Bowers (?:&|and) Wilkins )?Pi[5-8]\b|^Nothing\s+Ear|^Ear\s*\(|^CMF\s+Buds/i.test(name);
 
 const SC_TO_GENERIC = { nc: "anc", transparency: "ambient", normal: "off" };
 export const GENERIC_TO_SC = { anc: "nc", ambient: "transparency", off: "normal" };
@@ -254,15 +296,21 @@ export const GENERIC_TO_SC = { anc: "nc", ambient: "transparency", off: "normal"
 /** "anc" | "ambient" | "off" (| "wind" on Sony) for any model. */
 export function noiseOf(id, s) {
   if (isSamsung(id)) return s.noise === "adaptive" ? "anc" : s.noise || "off";
-  if (isJbl(id) || isBw(id) || isHuawei(id)) return s.noise || "off";
+  if (isJbl(id) || isBw(id) || isHuawei(id) || isNothing(id)) return s.noise || "off";
   return isSoundcore(id) ? SC_TO_GENERIC[s.ambient] || "anc" : s.noiseMode;
 }
 
 /** Is touch control on? (soundcore and Samsung have a lock; Sony has a touch panel switch.) */
-export const touchOn = (id, s) => (isSoundcore(id) || isSamsung(id) ? !s.touchLock : isJbl(id) || isBw(id) || isHuawei(id) ? true : !!s.touchPanel);
+export const touchOn = (id, s) => (isSoundcore(id) || isSamsung(id) ? !s.touchLock : isJbl(id) || isBw(id) || isHuawei(id) || isNothing(id) ? true : !!s.touchPanel);
 
 /** { pct, charging, parts } where parts lists per-bud levels for earbuds. */
 export function batteryOf(id, s) {
+  if (isNothing(id)) {
+    const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
+    const L = pct(s.batteryL), R = pct(s.batteryR), C = pct(s.batteryCase);
+    const buds = [L, R].filter((v) => v != null);
+    return { pct: buds.length ? Math.min(...buds) : null, charging: !!(s.chargingL || s.chargingR), parts: { L, R, C } };
+  }
   if (isBw(id)) {
     const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
     if (modelInfo(id).kind === "earbuds") {
@@ -307,6 +355,20 @@ export function batteryOf(id, s) {
 
 /** State in the shape the 3D effects understand (they were written for the Sony fields). */
 export function sceneState(id, s) {
+  if (isNothing(id)) {
+    return {
+      ...s,
+      noiseMode: noiseOf(id, s),
+      ambientLevel: 14,
+      focusVoice: false,
+      eqBands: new Array(9).fill(0),
+      eqBass: null,
+      dsee: false,
+      multipoint: false,
+      touchPanel: true,
+      s2c: false,
+    };
+  }
   if (isBw(id)) {
     return {
       ...s,

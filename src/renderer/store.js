@@ -13,8 +13,10 @@ import { BwSession, DEFAULT_STATE as BW_DEFAULT } from "../protocol/bw/session.j
 import { Set as BwCmd, Get as BwGet, specOf as bwSpec, supports as bwSupports } from "../protocol/bw/commands.js";
 import { HuaweiSession, DEFAULT_STATE as HW_DEFAULT } from "../protocol/huawei/session.js";
 import { Set as HwCmd, Get as HwGet, specOf as huaweiSpec, refusal as huaweiRefusal, TAP_ACTIONS as HW_TAPS, HOLD_ACTIONS as HW_HOLDS, CYCLES as HW_CYCLES, SWIPE_ACTIONS as HW_SWIPES, CANCEL_LEVELS as HW_CANCEL, AWARE_LEVELS as HW_AWARE, codeOf as hwCode } from "../protocol/huawei/commands.js";
+import { NothingSession, DEFAULT_STATE as NT_DEFAULT } from "../protocol/nothing/session.js";
+import { Set as NtCmd, Get as NtGet, specOf as nothingSpec, customPreset as nothingCustomPreset } from "../protocol/nothing/commands.js";
 import { openNative, openBle, openWebSerial, openDemo, bridge } from "./transports.js";
-import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, GENERIC_TO_SC } from "./models.js";
+import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, GENERIC_TO_SC } from "./models.js";
 import { rememberDevice, deviceId } from "./devices.js";
 
 const LAST_DEVICE = "xm6.lastDevice";
@@ -23,8 +25,8 @@ const LAST_MODEL = "studio.model";
 
 // Per-driver pieces: the session that speaks the protocol and the state it starts from.
 // Each session is built with the transport and the model id (the Samsung one needs it to pick the message layout).
-const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession, huawei: HuaweiSession };
-const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT, huawei: HW_DEFAULT };
+const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession, huawei: HuaweiSession, nothing: NothingSession };
+const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT, huawei: HW_DEFAULT, nothing: NT_DEFAULT };
 const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
 const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
 
@@ -93,6 +95,7 @@ export const actions = {
     else if (isJbl(store.model)) actions.jbl.noise(mode);
     else if (isBw(store.model)) actions.bw.noise(mode);
     else if (isHuawei(store.model)) actions.hw.noise(mode);
+    else if (isNothing(store.model)) actions.nt.noise(mode);
     else actions.setNoise({ noiseMode: mode });
   },
   setNoise(p) {
@@ -138,6 +141,7 @@ export const actions = {
     if (!connected() || isSamsung(store.model)) return; // Galaxy Buds push their status themselves
     if (isJbl(store.model)) { store.session._readAll(); return; }
     if (isHuawei(store.model)) { store.session.refresh(); return; }
+    if (isNothing(store.model)) { store.session.refresh(); return; }
     if (isSoundcore(store.model)) { store.session.send(ScGet.state()); store.session.send(ScGet.ldac()); return; }
     store.session.send(Get.init());
     store.session.state.ready = false;
@@ -148,6 +152,7 @@ export const actions = {
     if (isJbl(store.model)) { store.session._readAll(); return; }
     if (isBw(store.model)) { store.session.send(BwGet.battery()); return; }
     if (isHuawei(store.model)) { store.session.send(HwGet.battery()); return; }
+    if (isNothing(store.model)) { store.session.send(NtGet.battery()); return; }
     store.session.send(isSoundcore(store.model) ? ScGet.state() : Get.battery());
   },
   sendRaw(type, bytes) {
@@ -161,6 +166,7 @@ export const actions = {
       for (let i = 2; i + 1 < bytes.length; i += 2 + bytes[i + 1]) params.push([bytes[i], bytes.slice(i + 2, i + 2 + bytes[i + 1])]);
       store.session.sendRaw(bytes[0], bytes[1], params);
     }
+    else if (isNothing(store.model)) store.session.sendRaw(bytes[0], bytes[1], bytes.slice(2)); // command, direction (0xC0 read / 0xF0 write), then the payload
     else if (isSoundcore(store.model)) store.session.sendRaw([bytes[0], bytes[1]], bytes.slice(2));
     else store.session.sendRaw(type === 0x0e ? MT.CMD2 : MT.CMD1, bytes);
   },
@@ -334,6 +340,37 @@ export const actions = {
     quality(on) { patchState({ preferQuality: on }); actions.hw.tx(HwCmd.quality(on)); },
   },
 
+  /* ---------- Nothing / CMF ---------- */
+  // The preview (state and 3D scene) always follows what you pick; the earbuds only receive it on models whose values are documented
+  // (the session refuses every other write).
+  nt: {
+    spec: () => nothingSpec(store.model),
+    /** "anc" | "ambient" | "off". A mode the model doesn't have falls back to the first one it does. */
+    noise(mode) {
+      const M = modelInfo(store.model);
+      if (!M.noise.length) return;
+      if (!M.noise.some((n) => n.value === mode)) mode = M.noise[0].value;
+      patchState({ noise: mode });
+      send(NtCmd.noise(actions.nt.spec(), mode, store.state.ancLevel));
+    },
+    ancLevel(level) {
+      patchState({ ancLevel: level, noise: "anc" });
+      send(NtCmd.noise(actions.nt.spec(), "anc", level));
+    },
+    inEar(on) { patchState({ inEar: on }); send(NtCmd.inEar(actions.nt.spec(), on)); },
+    latency(on) { patchState({ latency: on }); send(NtCmd.latency(actions.nt.spec(), on)); },
+    eqPreset(code) { patchState({ eqPreset: code }); send(NtCmd.eqPreset(actions.nt.spec(), code)); },
+    /** bands: [bass, mid, treble] in dB. Selects the Custom preset too. */
+    customEq(bands) {
+      const sp = actions.nt.spec();
+      patchState({ customEq: [...bands], eqPreset: nothingCustomPreset(sp) ?? store.state.eqPreset });
+      send(NtCmd.customEq(sp, bands));
+    },
+    bass(on, level = store.state.bassLevel) { patchState({ bassOn: on, bassLevel: level }); send(NtCmd.bass(actions.nt.spec(), on, level)); },
+    spatial(on) { patchState({ spatial: on }); send(NtCmd.spatial(actions.nt.spec(), on)); },
+    gesture(side, type, action) { patchState({ [`g${side}${type}`]: action }); send(NtCmd.gesture(actions.nt.spec(), side, type, action)); },
+  },
+
   /* ---------- custom EQ presets (stored on this PC) ---------- */
   myPresets() {
     try { return JSON.parse(localStorage.getItem(MY_PRESETS) || "[]").filter((p) => (p.model || "xm6") === store.model); } catch { return []; }
@@ -439,6 +476,7 @@ function friendlyError(e) {
   if (m === "JBL-UNSUPPORTED") return "This JBL model isn't supported yet (its control protocol isn't documented), so the app only shows it in the demo.";
   if (m === "JBL-NEEDS-NATIVE") return "JBL headphones need the desktop app's Bluetooth LE bridge (Windows).";
   if (store.model && isJbl(store.model) && /UNREACHABLE|BUSY|GATT|access|denied|refused|timed out|failed to respond/i.test(m)) return JBL_BUSY + " If that doesn't help, check that they are on, nearby and paired with this PC.";
+  if (store.model && isNothing(store.model) && /UNREACHABLE|BUSY|refused|denied|timed out|failed to respond|10060|10061/i.test(m)) return "The earbuds didn't answer. Take them out of the case (or open the lid), and close the Nothing X app on your phone, which holds the control channel. Then check they are paired with this PC.";
   if (m === "BW-NEEDS-NATIVE") return "Bowers & Wilkins headphones need the desktop app's Bluetooth LE bridge (Windows).";
   if (/failed to respond|timed out|10060|UNREACHABLE/i.test(m) && modelInfo(store.model).driver === "bw") return "The headphones didn't answer. Make sure they're on, nearby, paired with this PC, and not connected to the Bowers & Wilkins Music app on your phone.";
   if (/failed to respond|timed out|10060|UNREACHABLE/i.test(m) && modelInfo(store.model).driver === "huawei") return "The earbuds didn't answer. Take them out of the case, make sure they are paired with this PC, and close Huawei AI Life on your phone if it is connected.";
