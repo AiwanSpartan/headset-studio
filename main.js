@@ -19,12 +19,9 @@
   }, { threshold: 0.12 });
   document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 
-  // Devices: one brand at a time behind a row of brand pills, instead of one long wall of cards.
-  // Without this script every card simply shows.
-  const grid = document.querySelector(".devices");
-  const bar = document.querySelector(".device-brands");
-  if (grid && bar) {
-    const cards = [...grid.querySelectorAll(".device:not(.device-more)")];
+  // Keep the two support sections available together for searches and without JS.
+  const devices = document.getElementById("devices");
+  if (devices) {
     // Let long comparisons span the whole row. The original disclosures
     // inside each card also work without this enhancement.
     const panel = document.createElement("div");
@@ -37,7 +34,7 @@
       active = null;
       panel.remove();
     };
-    grid.addEventListener("toggle", ({ target }) => {
+    devices.addEventListener("toggle", ({ target }) => {
       if (!target.matches(".comparison")) return;
       if (!target.open) {
         if (target === active) close();
@@ -60,84 +57,97 @@
         summary.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
       }
     }, true);
-    const brands = [];
-    for (const c of cards) {
-      const b = c.dataset.brand || "";
-      if (b && !brands.includes(b)) brands.push(b);
-    }
-    const show = (brand, focus) => {
-      close();
-      for (const card of cards) {
-        card.hidden = card.dataset.brand !== brand;
-        card.style.order = "";
-      }
-      for (const btn of bar.children) {
-        const on = btn.dataset.brand === brand;
-        btn.classList.toggle("on", on);
-        btn.setAttribute("aria-selected", on);
-        btn.tabIndex = on ? 0 : -1;
-        if (on && focus) btn.focus();
-      }
-    };
-    for (const b of brands) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.setAttribute("role", "tab");
-      btn.dataset.brand = b;
-      const n = cards.filter((c) => c.dataset.brand === b).length;
-      btn.innerHTML = `<span></span><small>${n}</small>`;
-      btn.firstChild.textContent = b;
-      btn.addEventListener("click", () => show(b));
-      bar.appendChild(btn);
-    }
-    bar.addEventListener("keydown", (e) => {
-      const i = brands.indexOf(bar.querySelector(".on")?.dataset.brand);
-      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-      if (!d) return;
-      e.preventDefault();
-      show(brands[(i + d + brands.length) % brands.length], true);
-    });
-    bar.hidden = brands.length < 2;
-    grid.classList.add("by-brand");
-    show(brands[0]);
-
-    // Filter the same cards used by the brand tabs, including models that
-    // share artwork. No fetch, duplicate IDs or second rendering path.
     const q = document.getElementById("device-q");
-    const count = document.querySelector(".device-count");
-    const more = grid.querySelector(".device-more");
-    const title = more.querySelector("b");
-    const original = title.textContent;
+    const count = devices.querySelector(".device-count");
+    const support = devices.querySelector(".support-switch");
+    const note = devices.querySelector(".support-note");
     const norm = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
     const kinds = { headphones: "headphones headset overear onear cans", earbuds: "earbuds buds inear earphones tws" };
-    const index = cards.map((card) => {
-      const name = card.querySelector("b").textContent;
-      const brand = card.querySelector("figcaption > span").textContent;
-      const hay = norm(brand.split(" · ")[0] + name + card.dataset.id) + " " + kinds[card.dataset.kind];
-      return { card, name, hay, verified: !!card.querySelector("em.ok") };
+    const sections = [...devices.querySelectorAll(".device-group")].map((section) => {
+      const heading = section.querySelector("h3");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-controls", section.id);
+      button.append(...[...heading.childNodes].map((node) => node.cloneNode(true)));
+      support.appendChild(button);
+      const grid = section.querySelector(".devices");
+      grid.classList.add("by-brand");
+      const bar = section.querySelector(".device-brands");
+      const brands = new Map();
+      const index = [...grid.querySelectorAll(".device")].map((card) => {
+        const { brand, ids, kind } = card.dataset;
+        const names = [...card.querySelectorAll("b > span")].map((node) => node.textContent);
+        const maker = card.querySelector("figcaption > span").textContent.split(" · ")[0];
+        const terms = ids.split(" ").map((id, i) => norm(maker + names[i] + id) + " " + kinds[kind]);
+        brands.set(brand, (brands.get(brand) || 0) + terms.length);
+        return { card, terms, brand };
+      });
+      const group = { section, heading, button, bar, index, brand: brands.keys().next().value };
+      for (const [brand, size] of brands) {
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.setAttribute("role", "tab");
+        tab.dataset.brand = brand;
+        tab.innerHTML = "<span></span><small></small>";
+        tab.firstChild.textContent = brand;
+        tab.lastChild.textContent = size;
+        tab.addEventListener("click", () => { group.brand = brand; search(); });
+        bar.appendChild(tab);
+      }
+      bar.addEventListener("keydown", (e) => {
+        const i = [...bar.children].indexOf(e.target);
+        const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!d || i < 0) return;
+        e.preventDefault();
+        const tab = bar.children[(i + d + brands.size) % brands.size];
+        tab.click();
+        tab.focus();
+      });
+      button.addEventListener("click", () => {
+        if (brands.has(current.brand)) group.brand = current.brand;
+        current = group;
+        search();
+      });
+      return group;
     });
+    let current = sections[0];
     const search = () => {
       close();
-      const raw = q.value.trim();
-      bar.hidden = !!raw || brands.length < 2;
-      count.hidden = !raw;
-      title.textContent = original;
-      if (!raw) {
-        show(bar.querySelector(".on").dataset.brand);
-        return;
+      const words = q.value.trim().split(/\s+/).map(norm).filter(Boolean);
+      const filtering = words.length > 0;
+      support.hidden = note.hidden = filtering;
+      count.hidden = !filtering;
+      note.textContent = current.section.id === "limited"
+        ? "Read-only and demo models. Headset Studio can’t change settings on these devices."
+        : "Highest compatibility first. Models with identical comparisons share a card.";
+      let hits = 0;
+      for (const group of sections) {
+        const { section, heading, button, bar, index, brand } = group;
+        const selected = group === current;
+        button.setAttribute("aria-pressed", String(selected));
+        heading.hidden = !filtering;
+        bar.hidden = filtering || bar.children.length < 2;
+        for (const tab of bar.children) {
+          const on = tab.dataset.brand === brand;
+          tab.classList.toggle("on", on);
+          tab.setAttribute("aria-selected", on);
+          tab.tabIndex = on ? 0 : -1;
+        }
+        let matches = 0;
+        for (const entry of index) {
+          const { card, terms } = entry;
+          const n = filtering ? terms.filter((term) => words.every((word) => term.includes(word))).length : 0;
+          matches += n;
+          card.hidden = filtering ? !n : entry.brand !== brand;
+          card.style.order = filtering ? card.dataset.rank : "";
+        }
+        section.hidden = filtering ? !matches : !selected;
+        heading.querySelector("small").textContent = filtering ? matches : button.querySelector("small").textContent;
+        hits += matches;
       }
-      const words = raw.split(/\s+/).map(norm).filter(Boolean);
-      const hits = index.filter(({ card, hay }) => {
-        card.hidden = !words.every((w) => hay.includes(w));
-        return !card.hidden;
-      });
-      const first = norm(raw);
-      hits.sort((a, b) => (norm(b.name).startsWith(first) - norm(a.name).startsWith(first)) ||
-        (b.verified - a.verified) || a.name.localeCompare(b.name));
-      hits.forEach(({ card }, i) => { card.style.order = i - hits.length; });
-      if (!hits.length) title.textContent = `No match for "${raw}"`;
-      count.textContent = hits.length ? `${hits.length} model${hits.length === 1 ? "" : "s"}` : "Can’t find your model? Request it below.";
+      count.textContent = hits ? `${hits} matching model${hits === 1 ? "" : "s"}` : "No matching models.";
     };
+    search();
     q.addEventListener("input", search);
     q.addEventListener("keydown", (e) => { if (e.key === "Escape") { q.value = ""; search(); } });
     addEventListener("keydown", (e) => {
@@ -157,6 +167,7 @@
 
   // Avoid downloading Three.js or opening a WebGL context for catalogue-only visits.
   const viewer = document.getElementById("viewer");
+  const viewerUrl = document.currentScript.dataset.viewer;
   if (viewer) {
     let timer;
     const load = () => {
@@ -164,7 +175,7 @@
       const fail = () => viewer.classList.add("failed");
       if (!window.WebGL2RenderingContext) return fail();
       const script = document.createElement("script");
-      script.src = "viewer.js";
+      script.src = viewerUrl;
       script.onerror = fail;
       document.head.appendChild(script);
       // Fetch the first scene's detail file while Three.js loads and starts.
