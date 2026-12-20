@@ -3,7 +3,9 @@
 // Exposes the same surface as the Sony Session (on/state/known/send/sendRaw/start/close).
 
 import { encode, Parser, hex, cmdKey } from "./framing.js";
-import { Get, decode, EQ_PRESETS } from "./commands.js";
+import { Get, EQ_PRESETS } from "./commands.js";
+import { scSpecOf } from "./models.js";
+import { decodeLayout } from "./layouts.js";
 
 export const DEFAULT_STATE = Object.freeze({
   connected: false,
@@ -49,13 +51,21 @@ export const DEFAULT_STATE = Object.freeze({
   touchLock: false,
   lowBatteryPrompt: true,
   ldac: false,
+  // other layouts
+  modesRaw: [0, 0x30, 0, 0, 0, 0],
+  hearIdInit: false,
+  ncCustom: 0,
+  wearingDetection: true,
+  ambientPrompt: true,
 });
 
 const RESPONSE_TIMEOUT = 1600;
 
 export class SoundcoreSession {
-  constructor(transport) {
+  constructor(transport, model) {
     this.t = transport;
+    this.spec = scSpecOf(model);
+    this.layout = this.spec.layout;
     this.parser = new Parser();
     this.queue = [];
     this.inflight = null;
@@ -78,8 +88,9 @@ export class SoundcoreSession {
 
   start() {
     this.patch({ connected: true, ready: false }, false);
+    // A demo-only model never reaches a real device (the store refuses the connection); the simulator answers for it.
     this.send(Get.state());
-    this.send(Get.ldac());
+    if (this.spec.caps.includes("ldac")) this.send(Get.ldac());
   }
 
   send(r) {
@@ -113,7 +124,7 @@ export class SoundcoreSession {
       if (p.error) { this.log("err", `${p.error}: ${hex(p.raw)}`); continue; }
       this._emit("frame", { dir: "rx", frame: p });
       let d = null;
-      try { d = decode(p.cmd, p.body); } catch (e) { this.log("err", `${cmdKey(p.cmd)}: ${e.message}`); }
+      try { d = decodeLayout(this.layout, p.cmd, p.body, this.spec); } catch (e) { this.log("err", `${cmdKey(p.cmd)}: ${e.message}`); }
       if (d) {
         this.log("rx", `${d.name}  ·  ${cmdKey(p.cmd)}  ${hex(p.body.slice(0, 24))}${p.body.length > 24 ? " …" : ""}`);
         this.patch(d.patch);

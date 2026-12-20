@@ -1,4 +1,5 @@
 // Protocol self-test: framing round trips and a full session against the simulated headset.
+import "./virtual-clock.mjs"; // first: the sessions and simulators below run on a simulated clock
 import assert from "node:assert/strict";
 import { encodeFrame, FrameParser, MT, hex } from "../src/protocol/framing.js";
 import { Set, decode, gsSlotFor } from "../src/protocol/commands.js";
@@ -7,7 +8,9 @@ import { createDemoTransport } from "../src/protocol/fake-device.js";
 import * as SC from "../src/protocol/soundcore/commands.js";
 import { encode as scEncode, Parser as ScParser, hex as scHex } from "../src/protocol/soundcore/framing.js";
 import { SoundcoreSession } from "../src/protocol/soundcore/session.js";
-import { createLibertyDemoTransport, SAMPLE_STATE } from "../src/protocol/soundcore/fake-device.js";
+import { createLibertyDemoTransport, SAMPLE_STATE, SAMPLE_A3953, SAMPLE_A3028, SAMPLE_A3027 } from "../src/protocol/soundcore/fake-device.js";
+import { SC_SPECS, scSpecOf, scHas } from "../src/protocol/soundcore/models.js";
+import { decodeA3953, decodeA3028, modes6Body, modes4Body, eqBody8, eqBodyA3953, setters as scSetters, A3953_OFF, A3028_OFF } from "../src/protocol/soundcore/layouts.js";
 import * as SM from "../src/protocol/samsung/commands.js";
 import * as SMF from "../src/protocol/samsung/framing.js";
 import * as SMD from "../src/protocol/samsung/fake-device.js";
@@ -45,6 +48,9 @@ import * as OP from "../src/protocol/opo/commands.js";
 import * as OPF from "../src/protocol/opo/framing.js";
 import { OpoSession } from "../src/protocol/opo/session.js";
 import { createOpoDemoTransport } from "../src/protocol/opo/fake-device.js";
+import { SONY_SPECS, sonySpecOf, sonyHas } from "../src/protocol/sony-models.js";
+import * as V1 from "../src/protocol/commands-v1.js";
+import { Get as SonyGet, BUTTON_MODES } from "../src/protocol/commands.js";
 import { MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, fallbackScene, batteryOf, noiseOf } from "../src/renderer/models.js";
 import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
@@ -1406,23 +1412,293 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(`Nothing / CMF catalogue (${nts.length} entries, names, scenes, read-only models)`);
 }
 
+
+// 21. More Sony models: the older MDR dialect (v1), per-model capability lists, and the "never send" rules.
+{
+  // v1 builders, checked against the layouts Gadgetbridge's SonyProtocolImplV1 sends.
+  assert.deepEqual(V1.SetV1.noise({ mode: "anc", level: 10, voice: false, wind: true }).payload, [0x68, 0x02, 0x11, 0x02, 0x02, 0x01, 0x00, 0x00]);
+  assert.deepEqual(V1.SetV1.noise({ mode: "wind", level: 10, voice: false, wind: true }).payload, [0x68, 0x02, 0x11, 0x02, 0x01, 0x01, 0x00, 0x00]);
+  assert.deepEqual(V1.SetV1.noise({ mode: "ambient", level: 14, voice: true, wind: true }).payload, [0x68, 0x02, 0x11, 0x02, 0x00, 0x01, 0x01, 0x0e]);
+  assert.deepEqual(V1.SetV1.noise({ mode: "anc", level: 3, voice: false, wind: false }).payload, [0x68, 0x02, 0x11, 0x00, 0x01, 0x01, 0x00, 0x00]);
+  assert.deepEqual(V1.SetV1.noise({ mode: "off", level: 5, voice: false, wind: false }).payload, [0x68, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x05]);
+  assert.deepEqual(V1.SetV1.eqPreset(0x16).payload, [0x58, 0x01, 0x16, 0x00]);
+  assert.deepEqual(V1.SetV1.eqBands(2, [0, 1, -1, 10, -10]).payload, [0x58, 0x01, 0xff, 0x06, 12, 10, 11, 9, 20, 0]);
+  assert.deepEqual(V1.SetV1.touch(true).payload, [0xd8, 0xd2, 0x01, 0x01]);
+  assert.deepEqual(V1.SetV1.dsee(true).payload, [0xe8, 0x02, 0x00, 0x01]);
+  assert.deepEqual(V1.SetV1.quality(true).payload, [0xe8, 0x01, 0x00, 0x00]);
+  assert.deepEqual(V1.SetV1.autoOff(V1.autoOffCodeV1("1h")).payload, [0xf8, 0x04, 0x01, 0x02, 0x02]);
+  assert.deepEqual(V1.SetV1.buttons(0x00, 0x20).payload, [0xf8, 0x06, 0x02, 0x00, 0x20]);
+  assert.deepEqual(V1.SetV1.voiceGuide(true).payload, [0x48, 0x01, 0x01, 0x01]);
+  assert.deepEqual(V1.GetV1.battery(1).payload, [0x10, 0x01]);
+  // v1 decoders
+  assert.deepEqual(decode(MT.CMD1, [0x11, 0x00, 0x50, 0x01], { protocol: "v1" }).patch, { battery: 80, charging: true });
+  assert.deepEqual(decode(MT.CMD1, [0x11, 0x01, 0x64, 0x00, 0x5a, 0x01], { protocol: "v1" }).patch, { batteryL: 100, batteryR: 90, chargingL: false, chargingR: true, battery: 90, charging: true });
+  assert.equal(decode(MT.CMD1, [0x19, 0x00, 0x10], { protocol: "v1" }).patch.codec, "LDAC");
+  const n1 = decode(MT.CMD1, [0x67, 0x02, 0x01, 0x02, 0x01, 0x01, 0x01, 0x0c], { protocol: "v1" }).patch;
+  assert.equal(n1.noiseMode, "wind"); assert.equal(n1.focusVoice, true); assert.equal(n1.ambientLevel, 12);
+  assert.equal(decode(MT.CMD1, [0x67, 0x02, 0x01, 0x00, 0x01, 0x01, 0x00, 0x00], { protocol: "v1" }).patch.noiseMode, "anc");
+  assert.equal(decode(MT.CMD1, [0x69, 0x02, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00], { protocol: "v1" }).patch.noiseMode, "off");
+  const e1 = decode(MT.CMD1, [0x57, 0x01, 0xa0, 0x06, 12, 10, 11, 9, 20, 0], { protocol: "v1" }).patch;
+  assert.equal(e1.eqPreset, 0xa0); assert.equal(e1.eqBass, 2); assert.deepEqual(e1.eqBands, [0, 1, -1, 10, -10]);
+  assert.deepEqual(decode(MT.CMD1, [0xd7, 0xd2, 0x01, 0x01], { protocol: "v1" }).patch, { touchPanel: true });
+  assert.deepEqual(decode(MT.CMD1, [0xe7, 0x02, 0x00, 0x01], { protocol: "v1" }).patch, { dsee: true });
+  assert.deepEqual(decode(MT.CMD1, [0xe7, 0x01, 0x00, 0x01], { protocol: "v1" }).patch, { preferQuality: false });
+  assert.deepEqual(decode(MT.CMD1, [0xf7, 0x04, 0x01, 0x10, 0x00], { protocol: "v1" }).patch, { autoOff: "takenOff" });
+  assert.deepEqual(decode(MT.CMD2, [0x47, 0x01, 0x01, 0x00], { protocol: "v1" }).patch, { voiceGuide: false });
+  assert.equal(decode(MT.CMD1, [0x01, 0x00, 0x40, 0x10]).patch.protocol, "v1"); // 4-byte init reply
+  // v2 earbud battery (each bud, case) and button modes
+  assert.deepEqual(decode(MT.CMD1, [0x23, 0x09, 0x50, 0x00, 0x4b, 0x01]).patch, { batteryL: 80, batteryR: 75, chargingL: false, chargingR: true, battery: 75, charging: true });
+  assert.deepEqual(decode(MT.CMD1, [0x23, 0x0a, 0x28, 0x00]).patch, { batteryCase: 40, chargingCase: false });
+  assert.deepEqual(decode(MT.CMD1, [0xf7, 0x03, 0x02, 0x35, 0x20]).patch, { buttonL: 0x00, buttonR: 0x20 });
+  assert.deepEqual(Set.buttons(0x35, 0x20).payload, [0xf8, 0x03, 0x02, 0x35, 0x20]);
+  assert.deepEqual(Set.noise({ mode: "wind", level: 0, voice: false, variant: 0x17, wind: true }).payload, [0x68, 0x17, 0x01, 0x01, 0x00, 0x03, 0x00, 0x00]);
+  assert.deepEqual(Set.noise({ mode: "anc", level: 0, voice: false, variant: 0x17, wind: false }).payload, [0x68, 0x17, 0x01, 0x01, 0x00, 0x00, 0x00]);
+
+  // Every spec names a model in the catalogue, with a consistent shape.
+  for (const [id, sp] of Object.entries(SONY_SPECS)) {
+    assert.ok(MODELS[id], id + " is in the catalogue");
+    assert.equal(MODELS[id].driver, "sony"); assert.equal(MODELS[id].status, "experimental");
+    assert.ok(["v1", "v2"].includes(sp.dialect)); assert.ok(["single", "dual", "dual2"].includes(sp.battery));
+    assert.equal(MODELS[id].kind === "earbuds", sp.battery !== "single", id + " kind matches battery");
+    assert.equal(!!MODELS[id].readOnly, !!sp.readOnly);
+    assert.ok(sp.readOnly ? sp.caps.length === 0 : sp.caps.length > 0);
+  }
+  assert.equal(sonyHas("xm6", "s2c"), true, "models without a spec keep every setting");
+  for (const id of ["xm6", "xm5", "sony-generic"]) for (const c of ["nonc", "wind", "buttons", "surround", "position"]) assert.equal(sonyHas(id, c), false, `${id} must not show ${c}`);
+  assert.equal(sonyHas("xm3", "s2c"), false); assert.equal(sonyHas("wfc510", "noise"), true); assert.equal(sonyHas("wfc510", "nonc"), true);
+  assert.deepEqual(MODELS.wfc510.noise.map((n) => n.value), ["ambient", "off"]);
+  assert.deepEqual(MODELS.wfc500.noise, []);
+  assert.equal(sonySpecOf("sony-generic"), null);
+
+  // Runs a session against a simulated model; returns the session, the bytes sent and the log.
+  const run = async (id, drive = () => {}, ms = 2200) => {
+    const t = createDemoTransport(id);
+    const s = new Session(t, id);
+    const logs = [], sent = [];
+    s.on("log", (l) => logs.push(l));
+    s.on("frame", (f) => { if (f.dir === "tx" && f.bytes) sent.push(Array.from(new FrameParser().push(f.bytes)[0].payload)); });
+    await s.start();
+    await new Promise((r) => setTimeout(r, ms));
+    await drive(s);
+    return { s, t, logs, sent };
+  };
+  const quiet = (logs) => assert.ok(!logs.some((l) => l.kind === "warn" || l.kind === "err" || l.kind === "rx-unknown"), logs.filter((l) => !["rx", "tx"].includes(l.kind)).map((l) => l.text).join("\n"));
+  // Never sent, whatever the dialect: reboot / system control (0x98), factory reset (0xf8 0x09), firmware and anything outside the lists.
+  const NEVER = (p) => p[0] === 0x98 || (p[0] === 0xf8 && p[1] === 0x09) || p[0] === 0x96 || p[0] === 0xb8;
+
+  // WH-1000XM3 (v1): every setting its table lists, read back from the simulated headset.
+  {
+    const { s, t, logs, sent } = await run("xm3", async (s) => {
+      s.send(V1.SetV1.noise({ mode: "ambient", level: 7, voice: true, wind: true }));
+      s.send(V1.SetV1.eqPreset(0x16));
+      s.send(V1.SetV1.touch(false));
+      s.send(V1.SetV1.dsee(false));
+      s.send(V1.SetV1.quality(false));
+      s.send(V1.SetV1.ncButton(0x01));
+      s.send(V1.SetV1.surround(0x02));
+      s.send(V1.SetV1.position(0x03));
+      s.send(V1.SetV1.autoOff(V1.autoOffCodeV1("30m")));
+      s.send(V1.SetV1.voiceGuide(false));
+      await new Promise((r) => setTimeout(r, 1400));
+      s.send(V1.GetV1.eq());
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    assert.equal(s.state.protocol, "v1"); assert.equal(s.state.firmware, "4.5.2"); assert.equal(s.state.codec, "AAC"); assert.equal(s.state.battery, 88);
+    assert.equal(s.state.noiseMode, "ambient"); assert.equal(s.state.ambientLevel, 7); assert.equal(s.state.focusVoice, true); assert.equal(s.state.noiseWind, true);
+    assert.equal(s.state.eqPreset, 0x16); assert.equal(s.state.touchPanel, false); assert.equal(s.state.dsee, false); assert.equal(s.state.preferQuality, false);
+    assert.equal(s.state.ncButtonFn, 1); assert.equal(s.state.surround, 2); assert.equal(s.state.soundPosition, 3); assert.equal(s.state.autoOff, "30m"); assert.equal(s.state.voiceGuide, false);
+    assert.deepEqual(s.state.autoOffOptions, [0x11, 0x00, 0x01, 0x02, 0x03]);
+    s.send(V1.SetV1.eqBands(3, [1, 2, 3, 4, 5]));
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(s.state.eqBass, 3); assert.deepEqual(s.state.eqBands, [1, 2, 3, 4, 5]);
+    quiet(logs);
+    assert.ok(sent.every((p) => V1.SENDABLE_V1.includes(p[0]) || p[0] === 0x0e), "only allow-listed v1 messages: " + sent.map((p) => p[0].toString(16)).join(","));
+    assert.ok(!sent.some(NEVER));
+    // asked only for what the XM3 has: no Speak-to-Chat, quick access, multipoint or case battery
+    assert.ok(!sent.some((p) => p[0] === 0xf6 && p[1] === 0x05) && !sent.some((p) => p[0] === 0x10 && p[1] === 0x02));
+    t.close();
+  }
+  // WF-1000XM3 (v1 earbuds): each bud, the case, button modes, pause when taken off.
+  {
+    const { s, t, logs } = await run("wfxm3", async (s) => {
+      s.send(V1.SetV1.buttons(0x20, 0x10));
+      s.send(V1.SetV1.pauseOff(false));
+      s.send(V1.SetV1.autoOff(V1.autoOffCodeV1("takenOff")));
+      await new Promise((r) => setTimeout(r, 900));
+    });
+    assert.equal(s.state.protocol, "v1"); assert.equal(s.state.batteryL, 91); assert.equal(s.state.batteryR, 90); assert.equal(s.state.batteryCase, 70); assert.equal(s.state.battery, 90);
+    assert.equal(s.state.buttonL, 0x20); assert.equal(s.state.buttonR, 0x10); assert.equal(s.state.pauseOff, false); assert.equal(s.state.autoOff, "takenOff");
+    assert.deepEqual(batteryOf("wfxm3", s.state).parts, { L: 91, R: 90, C: 70 });
+    quiet(logs); t.close();
+  }
+  // v2 models: each asks only for what its table lists, and answers in its own layout.
+  for (const id of ["xm4", "wfxm4", "wfxm5", "linkbudss", "linkbuds", "ultwear", "ch720n", "wfc700n", "wfc710n", "wfc510", "wfc500"]) {
+    const sp = sonySpecOf(id);
+    const { s, t, logs, sent } = await run(id, async (s) => {
+      if (sp.caps.includes("noise")) s.send(Set.noise({ mode: sp.caps.includes("nonc") ? "ambient" : "anc", level: 9, voice: true, variant: s.state.noiseVariant, wind: s.state.noiseWind }));
+      if (sp.caps.includes("eqFull")) s.send(Set.eqBands(1, [1, 2, 3, 4, 5], 0xa0, s.state.eqStep));
+      if (sp.caps.includes("buttons")) s.send(Set.buttons(0x20, 0x10));
+      await new Promise((r) => setTimeout(r, 900));
+    });
+    assert.equal(s.state.protocol, "v2", id); assert.equal(s.state.firmware, "3.1.5");
+    if (sp.battery !== "single") { assert.equal(s.state.batteryL, 82, id); assert.equal(s.state.batteryR, 79, id); if (sp.case) assert.equal(s.state.batteryCase, 64, id); }
+    else assert.equal(s.state.battery, 84, id);
+    if (sp.caps.includes("noise")) { assert.equal(s.state.noiseVariant, sp.ncVariant || 0x19, id); assert.equal(s.state.noiseMode, sp.caps.includes("nonc") ? "ambient" : "anc", id); assert.equal(s.state.ambientLevel, 9, id); assert.equal(s.state.focusVoice, true, id); }
+    if (sp.caps.includes("eqFull")) { assert.equal(s.state.eqBass, 1, id); assert.deepEqual(s.state.eqBands, [1, 2, 3, 4, 5], id); }
+    if (sp.caps.includes("buttons")) { assert.equal(s.state.buttonL, 0x20, id); assert.equal(s.state.buttonR, 0x10, id); }
+    quiet(logs);
+    assert.ok(!sent.some(NEVER), id);
+    // only the queries the model's table has: nothing for Speak-to-Chat, touch slots or quick access unless listed
+    assert.equal(sent.some((p) => p[0] === 0xf6 && p[1] === 0x0c), sp.caps.includes("s2c"), id + " speak-to-chat query");
+    assert.equal(sent.some((p) => p[0] === 0xd0), sp.caps.includes("touch") || sp.caps.includes("multipoint") || sp.caps.includes("captureVoice"), id + " setting slot query");
+    assert.equal(sent.some((p) => p[0] === 0xf6 && p[1] === 0x0d), sp.caps.includes("quick"), id + " quick access query");
+    t.close();
+  }
+  // Wind noise reduction round-trips on the models that have it.
+  {
+    const { s, t } = await run("xm4", async (s) => { s.send(Set.noise({ mode: "wind", level: 0, voice: false, variant: s.state.noiseVariant, wind: s.state.noiseWind })); await new Promise((r) => setTimeout(r, 500)); });
+    assert.equal(s.state.noiseMode, "wind"); assert.equal(s.state.noiseWind, true); t.close();
+  }
+  // Read-only models: handshake, firmware, codec and battery. Nothing else is ever sent.
+  for (const id of ["xb910n", "linkbudsopen", "linkbudsfit"]) {
+    const { s, t, logs, sent } = await run(id, async () => {}, 1200);
+    assert.equal(s.state.protocol, "v2");
+    assert.ok(s.state.battery != null || s.state.batteryL != null, id + " reads its battery");
+    assert.ok(sent.every((p) => [0x00, 0x04, 0x12, 0x22].includes(p[0])), id + ": " + sent.map((p) => p[0].toString(16)).join(","));
+    quiet(logs); t.close();
+    assert.ok(MODELS[id].readOnly);
+  }
+  // A v1 headset that is not in the table (or has no model id) is only read, never written.
+  {
+    const t = createDemoTransport("xm3"); const s = new Session(t); const sent = [];
+    s.on("frame", (f) => { if (f.dir === "tx" && f.bytes) sent.push(Array.from(new FrameParser().push(f.bytes)[0].payload)); });
+    await s.start(); await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(s.state.protocol, "v1"); assert.ok(sent.every((p) => p[0] === 0x00 || p[0] === 0x04), "no settings queries without a table");
+    t.close();
+  }
+  assert.ok(![0x98, 0x96, 0xb8].some((b) => V1.SENDABLE_V1.includes(b)), "the v1 allow-list has no system-control, reboot or reset message");
+  ok(`Sony: v1 dialect (XM3, WF-XM3), ${Object.keys(SONY_SPECS).length} model tables, read-only models and the never-send rules`);
+}
+
+// soundcore: per-model layouts (Liberty 4, Life Q30/Q35), demo-only models and the never-send rules.
+{
+  // A3953 (Liberty 4): OpenSCQ30's real capture decodes to the values its own test asserts.
+  const a = decodeA3953(SAMPLE_A3953);
+  assert.equal(a.firmwareL, "03.23"); assert.equal(a.firmwareR, "03.23"); assert.equal(a.serial, "395354C633CCEEE8");
+  assert.equal(a.ambient, "normal"); assert.equal(a.windNoise, true);
+  assert.deepEqual(a.cycle, { nc: true, transparency: true, normal: false });
+  assert.equal(a.wearingDetection, true); assert.equal(a.caseBattery, 5); assert.equal(a.batteryL, 5);
+  assert.equal(a.ldac, false); assert.equal(a.autoOff, true); assert.equal(a.autoOffCode, 2);
+  assert.equal(a.wearingTone, true); assert.equal(a.lowBatteryPrompt, true); assert.equal(a.ambientPrompt, true);
+  assert.equal(a.dualConnections, false); assert.equal(a.hearIdInit, false);
+  assert.deepEqual(a.eqBands, Array(8).fill(0)); assert.equal(a.eqBandsR, null); assert.equal(a.eqPreset, 0);
+  // the same capture with byte 121 = 0 / 1 is noise cancelling / transparency (OpenSCQ30's other two tests)
+  for (const [v, mode] of [[0, "nc"], [1, "transparency"]]) {
+    const b = [...SAMPLE_A3953]; b[A3953_OFF.modes] = v;
+    assert.equal(decodeA3953(b).ambient, mode);
+  }
+  assert.throws(() => decodeA3953(SAMPLE_A3953.slice(0, 50)), /too short/);
+  // sound-mode write: 6 bytes, unexposed bytes preserved, mode and wind rewritten
+  assert.deepEqual(modes6Body({ ...a, ambient: "transparency", windNoise: false }), [1, 0x30, 0, 0, 0, 1]);
+  // EQ write: [03 87], 113 bytes, "Hear ID not set up" marker 255 255, custom id fe fe, DRC copy at the end
+  const eq = eqBodyA3953(0xfefe, [60, -60, 60, -60, 60, -60, 60, -60], a.hearId, a.hearIdInit);
+  assert.equal(eq.length, 2 + 2 + 20 + 2 + 1 + 20 + 4 + 1 + 20 + 20 + 1);
+  assert.deepEqual(eq.slice(0, 2), [0xfe, 0xfe]); assert.deepEqual(eq.slice(4, 14), [180, 60, 180, 60, 180, 60, 180, 60, 120, 120]);
+  assert.deepEqual(eq.slice(24, 26), [255, 255]); assert.equal(eq[26], 0);
+  assert.deepEqual(eqBodyA3953(0xfefe, Array(8).fill(0), a.hearId, true).slice(24, 26), [0, 0]);
+  // A3028 (Life Q30): the packet from OpenSCQ30's a3028 tests
+  const q = decodeA3028(SAMPLE_A3028);
+  assert.equal(SAMPLE_A3028.length, 67);
+  assert.equal(q.ambient, "normal"); assert.equal(q.ncMode, 0); assert.equal(q.transparency, 1);
+  assert.deepEqual(q.eqBands, [-60, 60, 23, 40, 22, 60, -4, 16]); assert.equal(q.eqPreset, 0xfefe);
+  assert.equal(q.batteryL, 5); assert.equal(q.firmwareL, "02.30"); assert.equal(q.serial, "029086EC82F12AC0");
+  assert.equal(q.autoOff, true); assert.equal(q.autoOffCode, 2); assert.equal(q.touchLock, false);
+  assert.equal(decodeA3028(SAMPLE_A3028.slice(0, 60)).autoOff, undefined); // the trailing block is optional
+  const q35 = decodeA3028(SAMPLE_A3027, { wearing: true });
+  assert.equal(q35.wearingDetection, true); assert.equal(q35.firmwareL, "02.30");
+  // Q30 writes, byte-exact against OpenSCQ30's packet tests
+  const sm = scSetters("a3028").soundModes({ ambient: "normal", ncMode: 0, transparency: 1, ncCustom: 0 });
+  assert.equal(scHex(scEncode(sm.cmd, sm.body)), "08 ee 00 00 00 06 81 0e 00 02 00 01 00 8e");
+  const nc = scSetters("a3028").soundModes({ ambient: "nc", ncMode: 1, transparency: 1, ncCustom: 0 });
+  assert.equal(scHex(scEncode(nc.cmd, nc.body)), "08 ee 00 00 00 06 81 0e 00 00 01 01 00 8d");
+  const e8 = scSetters("a3028").eq(0xfefe, [-60, 60, 23, 40, 22, 60, -4, 16]);
+  assert.equal(scHex(scEncode(e8.cmd, e8.body)), "08 ee 00 00 00 02 81 14 00 fe fe 3c b4 8f a0 8e b4 74 88 e6");
+  assert.deepEqual(eqBody8(3, [0, 0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 2), [3, 0]);
+  assert.deepEqual(modes4Body({ ambient: "nc", ncMode: 9, transparency: 5, ncCustom: 99 }), [0, 3, 1, 10]); // clamped
+
+  // model table
+  assert.equal(scSpecOf("liberty").layout, "a3947"); assert.equal(scSpecOf("liberty4").layout, "a3953"); assert.equal(scSpecOf("lifeq30").layout, "a3028");
+  for (const id of ["liberty4pro", "liberty3pro", "spaceone", "spaceonepro", "spaceq45", "soundcore-generic"]) assert.ok(SC_SPECS[id].demoOnly, `${id} is demo only`);
+  for (const id of ["liberty", "liberty4", "lifeq30", "lifeq35"]) assert.ok(!SC_SPECS[id].demoOnly, `${id} has a parsed protocol`);
+  assert.ok(scHas("liberty", "buttons") && !scHas("liberty4", "buttons") && !scHas("lifeq35", "autoOff") && scHas("lifeq30", "autoOff"));
+  for (const id of Object.keys(SC_SPECS)) assert.ok(MODELS[id] && MODELS[id].driver === "soundcore", `${id} is in the catalogue`);
+  assert.equal(MODELS.liberty.demoOnly, undefined);
+  assert.equal(modelForName("soundcore Liberty 4 NC"), "liberty"); assert.equal(modelForName("soundcore Liberty 4"), "liberty4");
+  assert.equal(modelForName("Liberty 4 Pro"), "liberty4pro"); assert.equal(modelForName("Liberty 3 Pro"), "liberty3pro");
+  assert.equal(modelForName("Space One"), "spaceone"); assert.equal(modelForName("soundcore Space One Pro"), "spaceonepro");
+  assert.equal(modelForName("Soundcore Space Q45"), "spaceq45"); assert.equal(modelForName("soundcore Life Q30"), "lifeq30");
+  assert.equal(modelForName("Life Q35"), "lifeq35"); assert.equal(modelForName("soundcore Motion+"), "soundcore-generic");
+  assert.equal(MODELS.lifeq30.kind, "headphones"); assert.equal(MODELS.liberty4.scene, "sc-liberty4"); assert.equal(MODELS.lifeq35.scene, "sc-life-q30");
+
+  // simulated sessions: each parsed layout reads, then round-trips its settings
+  for (const id of ["liberty4", "lifeq30", "lifeq35", "liberty4pro", "spaceq45"]) {
+    const t = createLibertyDemoTransport(id); const s = new SoundcoreSession(t, id); const sent = [];
+    s.on("frame", (f) => { if (f.dir === "tx") sent.push(Array.from(f.bytes)); });
+    s.start(); await new Promise((r) => setTimeout(r, 400));
+    assert.ok(s.state.ready, `${id} became ready`); assert.ok(s.known.has("firmwareL"), `${id} reported firmware`);
+    s.send(scSetters(scSpecOf(id).layout).soundModes({ ...s.state, ambient: "nc" }));
+    s.send(scSetters(scSpecOf(id).layout).eq(0xfefe, [10, 20, 30, 40, 50, 60, 70, 80], s.state.hearId, s.state));
+    await new Promise((r) => setTimeout(r, 500));
+    s.send(SC.Get.state()); // re-read what the device now holds
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(s.state.ambient, "nc", `${id} mode changed`);
+    assert.deepEqual(s.state.eqBands, [10, 20, 30, 40, 50, 60, 70, 80], `${id} EQ read back`);
+    assert.equal(s.state.eqPreset, 0xfefe);
+    // only the allow-listed commands go out
+    const ok_ = ["0101", "017f", "0681", "0387", "0281"];
+    for (const pkt of sent) assert.ok(ok_.includes(scHex([pkt[5], pkt[6]]).replace(/ /g, "")), `${id} sent only allow-listed ${scHex([pkt[5], pkt[6]])}`);
+    if (!scHas(id, "ldac")) assert.ok(!sent.some((p) => p[5] === 0x01 && p[6] === 0x7f), `${id} does not ask for LDAC`);
+    s.close(); t.close();
+  }
+  { // auto power off and cycle on the Liberty 4
+    const t = createLibertyDemoTransport("liberty4"); const s = new SoundcoreSession(t, "liberty4");
+    s.start(); await new Promise((r) => setTimeout(r, 300));
+    s.send(SC.Set.autoOff(true, 3)); s.send(SC.Set.cycle({ nc: true, transparency: false, normal: true })); s.send(SC.Set.flag("ldac", true));
+    await new Promise((r) => setTimeout(r, 300)); s.send(SC.Get.state()); s.send(SC.Get.ldac());
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(s.state.autoOffCode, 3); assert.deepEqual(s.state.cycle, { nc: true, transparency: false, normal: true }); assert.equal(s.state.ldac, true);
+    s.close(); t.close();
+  }
+  { // wrong-layout packets never throw out of the session
+    const t = createLibertyDemoTransport("liberty4"); const s = new SoundcoreSession(t, "lifeq30");
+    s.start(); await new Promise((r) => setTimeout(r, 300)); assert.ok(s.state.ready); s.close(); t.close();
+  }
+  ok("soundcore: Liberty 4 and Life Q30/Q35 layouts match OpenSCQ30's captures and packets; 6 demo-only models; catalogue names");
+}
+
 // Device catalogue: names map to the right model and driver.
 {
   assert.equal(modelForName("WH-1000XM6"), "xm6");
   assert.equal(modelForName("soundcore Liberty 4 NC"), "liberty");
-  assert.equal(modelForName("LE_WH-1000XM3"), "sony-generic");
-  assert.equal(modelForName("WF-C700N"), "sony-generic-buds");
+  assert.equal(modelForName("LE_WH-1000XM3"), "xm3");
+  assert.equal(modelForName("WF-C700N"), "wfc700n");
+  assert.equal(modelForName("WH-1000XM7"), "sony-generic");
+  assert.equal(modelForName("WF-C999N"), "sony-generic-buds");
   assert.equal(modelForName("WH-1000XM5"), "xm5");
   assert.equal(modelForName("LE_WF-1000XM5"), "wfxm5");
   assert.equal(modelForName("LinkBuds S"), "linkbudss");
-  assert.equal(modelForName("LinkBuds"), "sony-generic-buds");
+  assert.equal(modelForName("LinkBuds"), "linkbuds");
+  assert.equal(modelForName("LinkBuds Open"), "linkbudsopen");
+  assert.equal(modelForName("LinkBuds Fit"), "linkbudsfit");
+  assert.equal(modelForName("LinkBuds S"), "linkbudss");
   assert.equal(matchScore("WH-1000XM6"), 3);
   assert.equal(matchScore("LinkBuds S"), 3);
-  assert.equal(matchScore("LinkBuds"), 2);
+  assert.equal(matchScore("LinkBuds"), 3);
+  assert.equal(matchScore("LinkBuds Speaker"), 2);
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES, "google-pixel-buds-pro", "google-pixel-buds-pro2", "bose-qc35", "bose-nc700", "realme-air", "realme-t-series", "realme-neckband", "oneplus-buds4", "xiaomi-redmi-buds-pro", "xiaomi-redmi-buds-lite", "xiaomi-buds-pro"].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES, "google-pixel-buds-pro", "google-pixel-buds-pro2", "bose-qc35", "bose-nc700", "realme-air", "realme-t-series", "realme-neckband", "oneplus-buds4", "xiaomi-redmi-buds-pro", "xiaomi-redmi-buds-lite", "xiaomi-buds-pro", "sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n", "sony-wfxm3", "sony-linkbuds-ring", "sony-linkbuds-open", "sony-linkbuds-fit", "sony-wfc700n", "sc-liberty4", "sc-liberty4-pro", "sc-liberty3-pro", "sc-space-one", "sc-space-q45", "sc-life-q30"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }
@@ -1752,9 +2028,11 @@ const HW_FRAMES = {
 
 // 21. Every model of the table runs a full session against the simulator and every setting round-trips.
 {
-  const settle = async (s) => { while (s.queue.length || s.pending || s.timer) await sleep(20); await sleep(260); };
+  const idle = async (s) => { while (s.queue.length || s.pending || s.timer) await sleep(5); };
+  // A confirmed change is read back 150 ms later, and some are also announced in a message of their own: let both arrive.
+  const settle = async (s) => { await idle(s); await sleep(600); await idle(s); };
   const ids = Object.keys(OP.SPECS).filter((k) => !OP.SPECS[k].generic);
-  for (const id of ids) {
+  await Promise.all(ids.map(async (id) => {
     const spec = OP.specOf(id);
     const t = createOpoDemoTransport(id);
     const s = new OpoSession(t, id);
@@ -1779,7 +2057,7 @@ const HW_FRAMES = {
     assert.deepEqual(t.device.unexpected, [], `${id} sent nothing outside the allow-list`);
     for (const c of t.device.received) assert.ok(OP.ALLOWED.has(c), `${id} sent 0x${c.toString(16)}`);
     s.close(); t.close();
-  }
+  }));
   ok(`Realme / OnePlus: full session round trip for ${ids.length} models (noise, strengths, cycle, equalizer, switches, gestures)`);
 }
 
@@ -1902,9 +2180,11 @@ const HW_FRAMES = {
 
 // 27. Every model runs a full session against the simulator and every setting round-trips.
 {
-  const settle = async (s) => { while (s.queue.length || s.pending || s.timer) await sleep(20); await sleep(260); };
+  const idle = async (s) => { while (s.queue.length || s.pending || s.timer) await sleep(5); };
+  // A confirmed change is read back 150 ms later, and some are also announced in a message of their own: let both arrive.
+  const settle = async (s) => { await idle(s); await sleep(600); await idle(s); };
   const ids = Object.keys(XM.SPECS).filter((k) => !XM.SPECS[k].generic);
-  for (const id of ids) {
+  await Promise.all(ids.map(async (id) => {
     const spec = XM.specOf(id);
     const t = createXiaomiDemoTransport(id);
     const s = new XiaomiSession(t, id);
@@ -1928,7 +2208,7 @@ const HW_FRAMES = {
     assert.deepEqual(t.device.unexpected, [], `${id} sent nothing outside the allow-list`);
     assert.ok(![XM.OP.AUTH_CHALLENGE, XM.OP.AUTH_CONFIRM].some((o) => t.device.received.includes(o)), `${id} sent no handshake message`);
     s.close(); t.close();
-  }
+  }));
   ok(`Xiaomi / Redmi: full session round trip for ${ids.length} models (noise, strengths, equalizer, gestures, switches)`);
 }
 

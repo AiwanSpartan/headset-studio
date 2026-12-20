@@ -133,6 +133,26 @@ Note: with the headset lying on a desk, it accepted noise-control and touch-pane
 reported noise control off and refused to turn the touch panel off. This is probably wear-detection
 behaviour; it still needs checking with the headset on.
 
+### More Sony models
+
+Sony models differ in two ways, and the app handles both from per-model tables (`src/protocol/sony-models.js`):
+
+- **Which settings a model has.** Each entry lists what that model supports (noise control and its variant, wind-noise mode,
+  EQ, DSEE, Speak-to-Chat, touch panel, button functions, ...), so the panels only show what the model has. These lists are
+  Gadgetbridge's per-model facts (read, not copied). XM5, XM6 and unknown Sony headsets keep the "ask the headset
+  everything" behaviour.
+- **Which message set it speaks.** WH-1000XM2, WH-1000XM3 and WF-1000XM3 answer Sony's init request with 4 bytes
+  instead of 8 and use the older message layout (`src/protocol/commands-v1.js`: battery `10`, codec `18`, noise `66/68 02`,
+  EQ `56/58 01`, DSEE `E8 02`, touch `D8 D2 01`, NC/AMB button `D8 D1 02`, ...). The layouts follow Gadgetbridge's V1
+  implementation and the MIT-licensed SonyHeadphonesClient.
+
+WH-XB910N, LinkBuds Open and LinkBuds Fit have no per-model source: they connect read-only (handshake, firmware,
+codec, battery). Nothing about these models has been tested on hardware.
+
+**Messages the app never sends** (they are not in any builder, and the tests check that no sent payload starts with them):
+reboot / system control (`98`, `96`, `B8` families), factory reset (`F8 09`), firmware update and anything that writes device identity.
+The older-dialect session only sends from an allow-list of command families (`SENDABLE_V1`).
+
 ## soundcore protocol (Liberty 4 NC)
 
 From the OpenSCQ30 project (device A3947). The EQ packet, including its DRC curve, is checked
@@ -150,6 +170,23 @@ byte-for-byte against OpenSCQ30's test vector in `npm test`.
 | LDAC, 3D surround, sound leak, gaming mode | `01 FF`, `02 86`, `10 86`, `10 85` |
 | Touch lock, touch tone, wearing tone, auto play/pause, low battery prompt | `04 86`, `01 83`, `01 8C`, `01 81`, `10 82` |
 | Auto power off, volume limit | `01 86`, `20 82` / `20 81` |
+
+### Other soundcore models
+
+soundcore models do not share one state packet: each has its own byte layout (`src/protocol/soundcore/models.js`,
+`layouts.js`). The layouts, command ids and byte-exact examples come from OpenSCQ30 and are checked in `npm test`.
+
+| Model | Layout | What the app does |
+| --- | --- | --- |
+| Liberty 4 NC (A3947) | `a3947` | Full control (verified on hardware) |
+| Liberty 4 (A3953) | `a3953` | Noise mode and wind noise (`06 81`, 6 bytes), EQ (`03 87`), noise-control cycle (`06 82`), LDAC (`01 FF`), auto power off (`01 86`); battery, firmware and serial are read. Decoded and tested against OpenSCQ30's real capture; not tried on hardware |
+| Life Q30 (A3028), Life Q35 (A3027) | `a3028` | Noise mode and sub-mode (`06 81`, 4 bytes), EQ (`02 81`), auto power off (Q30 only). Sound-mode and EQ packets match OpenSCQ30's byte-exact tests; not tried on hardware |
+| Liberty 4 Pro, Liberty 3 Pro, Space One, Space One Pro, Space Q45 | none | **Demo only.** The app refuses to open a real connection to these and sends nothing |
+| Any other soundcore name | none | **Demo only** (generic entry), nothing sent |
+
+**Messages the soundcore driver never sends:** firmware update, factory reset / reset button configuration, and
+anything that writes the serial number or other identity. The driver only sends the command ids listed above and in the table
+for the Liberty 4 NC; the tests check that a Liberty 4 or Life Q session sends nothing else.
 
 ## Samsung protocol (Galaxy Buds)
 
@@ -427,8 +464,8 @@ The code in `src/protocol/xiaomi/` is written from scratch; `npm test` round-tri
 ```text
 app/                    Electron main (main.cjs), preload, index.html
 bridge/                 Native RFCOMM bridge (C#, precompiled to HeadsetBridge.exe)
-src/protocol/           Sony framing, commands, session, simulated XM6
-src/protocol/soundcore/ soundcore framing, commands, session, simulated Liberty 4 NC
+src/protocol/           Sony framing, commands (v2), commands-v1 (older models), sony-models (per-model tables), session, simulated XM6 and older models
+src/protocol/soundcore/ soundcore framing, commands, per-model layouts (models.js, layouts.js), session, simulator
 src/protocol/samsung/   Galaxy Buds framing (CRC), commands, session, simulated Galaxy Buds (nine models)
 src/protocol/huawei/    Huawei FreeBuds framing (CRC), allow-listed commands, session, simulated earbuds (fifteen models)
 src/protocol/nothing/   Nothing / CMF RFCOMM framing (CRC-16), commands per model, allow-listed session, simulated earbuds (13 models)
@@ -500,6 +537,11 @@ double-click the case to open or close the lid.
 | Redmi Buds 3 Pro, 5 Pro, 6, 6 Pro, 6 Lite, 6 Active, 8 Active, 8 Lite, 4 Active | Xiaomi / Redmi | Demo only: control built from Gadgetbridge and BudsLink, but the earbuds need a security handshake this app does not have, so nothing is sent ([details](#xiaomi-and-redmi-protocol-redmi-buds)) |
 | Xiaomi Buds 3T Pro, 4 Pro, 5 Pro | Xiaomi / Redmi | Demo only: no verified settings |
 | Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
+| Sony WH-1000XM3, WH-1000XM2, WF-1000XM3 | Sony | Experimental: Sony's older message set (`commands-v1.js`) with per-model setting lists; not confirmed on hardware |
+| Sony LinkBuds (WF-L900), ULT WEAR (WH-ULT900N), WH-CH720N, WF-C700N, WF-C710N, WF-C510, WF-C500 | Sony | Experimental: per-model setting lists from Gadgetbridge; not confirmed on hardware |
+| Sony WH-XB910N, LinkBuds Open (WF-L910), LinkBuds Fit (WF-LS910N) | Sony | Experimental, **read-only**: name, firmware, codec and battery; no per-model source for settings |
+| soundcore Liberty 4, Life Q30, Life Q35 | soundcore | Experimental: layouts decoded from OpenSCQ30's captures; see [other soundcore models](#other-soundcore-models); not confirmed on hardware |
+| soundcore Liberty 4 Pro, Liberty 3 Pro, Space One, Space One Pro, Space Q45 | soundcore | **Demo only**: no usable protocol evidence, nothing is sent to a real device |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
 | Apple AirPods | | Not yet. Battery and status are possible; settings need a kernel driver on Windows ([notes](docs/apple-airpods.md)) |
@@ -514,8 +556,9 @@ where a project is GPL-licensed it was read for facts only and the behaviour is 
 
 | Project | Used for | Licence |
 | --- | --- | --- |
-| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing; Bowers & Wilkins P-series messages (Pi5 S2); Huawei FreeBuds service id, names and noise-control messages; Redmi Buds and Realme / OPPO earbuds | AGPL-3.0 |
-| [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) | soundcore | GPL-3.0 |
+| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing and per-model capability lists (read as facts only); Bowers & Wilkins P-series messages (Pi5 S2); Huawei FreeBuds service id, names and noise-control messages; Redmi Buds and Realme / OPPO earbuds | AGPL-3.0 |
+| [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) | soundcore (Liberty 4 NC, Liberty 4, Life Q30/Q35 layouts, command ids and test vectors) | GPL-3.0 |
+| [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) | Sony older-dialect message layouts, cross-check of the XM6 noise-control layout | MIT |
 | [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) | Samsung Galaxy Buds | GPL-3.0 |
 | [NeoHBz/JBLProtocol4](https://github.com/NeoHBz/JBLProtocol4) | JBL Protocol4 framing, tags and captures | MIT |
 | [mahmutorhan/JblTray](https://github.com/mahmutorhan/JblTray) | JBL Protocol4 cross-check (Tune 680NC) | MIT |

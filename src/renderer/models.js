@@ -18,6 +18,8 @@ import { UUID as GOOGLE_UUID } from "../protocol/google/commands.js";
 import { UUID as BOSE_UUID } from "../protocol/bose/commands.js";
 import { SPECS as XM_SPECS, UUID as XM_UUID, REAL_LINK as XM_REAL_LINK } from "../protocol/xiaomi/commands.js";
 import { SPECS as OPO_SPECS, UUID as OPO_UUID } from "../protocol/opo/commands.js";
+import { SONY_SPECS } from "../protocol/sony-models.js";
+import { SC_SPECS } from "../protocol/soundcore/models.js";
 
 export const DRIVERS = {
   sony: {
@@ -234,6 +236,26 @@ export const MODELS = {
     id: "liberty", name: "Liberty 4 NC", brand: "soundcore", kind: "earbuds", driver: "soundcore", scene: "earbuds",
     match: /Liberty 4 NC/i, status: "verified", preview: true,
   }),
+  // More soundcore models. Each has its own state-packet layout (protocol/soundcore/models.js): Liberty 4 and the Life Q30/Q35 are parsed
+  // from OpenSCQ30's captures, the others are demo only (the app refuses to open a real connection to them). None is checked on hardware.
+  ...Object.fromEntries([
+    ["liberty4", "Liberty 4", "earbuds", "sc-liberty4", /Liberty 4(?!\s*(?:NC|Pro))/i],
+    ["liberty4pro", "Liberty 4 Pro", "earbuds", "sc-liberty4-pro", /Liberty 4 Pro/i],
+    ["liberty3pro", "Liberty 3 Pro", "earbuds", "sc-liberty3-pro", /Liberty 3 Pro/i],
+    ["spaceone", "Space One", "headphones", "sc-space-one", /Space One(?!\s*Pro)/i],
+    ["spaceonepro", "Space One Pro", "headphones", "sc-space-one", /Space One Pro/i],
+    ["spaceq45", "Space Q45", "headphones", "sc-space-q45", /Space Q45/i],
+    ["lifeq30", "Life Q30", "headphones", "sc-life-q30", /Life Q30/i],
+    ["lifeq35", "Life Q35", "headphones", "sc-life-q30", /Life Q35/i],
+  ].map(([id, name, kind, scene, match]) => [id, model({
+    id, name, brand: "soundcore", kind, driver: "soundcore", scene, match, status: "experimental", preview: true,
+    demoOnly: SC_SPECS[id].demoOnly || undefined,
+  })])),
+  // Any other soundcore model: demo only, nothing is sent to a real one.
+  "soundcore-generic": model({
+    id: "soundcore-generic", name: "soundcore earbuds", brand: "soundcore", kind: "earbuds", driver: "soundcore", scene: "earbuds",
+    match: null, status: "experimental", generic: true, demoOnly: true,
+  }),
   // Same Sony protocol family (v2: XM5 generation and later). The driver reads each headset's EQ layout,
   // auto-off options and setting slots, and both noise-control variants (0x15/0x17 and the XM6's 0x19).
   // Experimental until someone confirms them on real hardware via "Report my device".
@@ -242,6 +264,28 @@ export const MODELS = {
   wfxm5: model({ id: "wfxm5", name: "WF-1000XM5", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm5", match: /WF-1000XM5/i, status: "experimental" }),
   wfxm4: model({ id: "wfxm4", name: "WF-1000XM4", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm4", match: /WF-1000XM4/i, status: "experimental" }),
   linkbudss: model({ id: "linkbudss", name: "LinkBuds S", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-linkbuds", match: /LinkBuds S\b/i, status: "experimental" }),
+  // More Sony models. Which settings each one has comes from src/protocol/sony-models.js (Gadgetbridge's per-model lists);
+  // the older ones (WH-1000XM2 / XM3, WF-1000XM3) speak Sony's older message set (commands-v1.js). Models with no per-model
+  // source (WH-XB910N, LinkBuds Open, LinkBuds Fit) are read-only: battery and firmware. All experimental, none checked on hardware.
+  ...Object.fromEntries([
+    ["xm3", "WH-1000XM3", "headphones", "sony-xm3", /WH-1000XM3/i],
+    ["xm2", "WH-1000XM2", "headphones", "sony-xm3", /WH-1000XM2/i],
+    ["ultwear", "ULT WEAR (WH-ULT900N)", "headphones", "sony-ult-wear", /ULT WEAR|WH-ULT900N/i],
+    ["ch720n", "WH-CH720N", "headphones", "sony-ch720n", /WH-CH720N/i],
+    ["xb910n", "WH-XB910N", "headphones", "sony-xb910n", /WH-XB910N/i],
+    ["wfxm3", "WF-1000XM3", "earbuds", "sony-wfxm3", /WF-1000XM3/i],
+    ["linkbuds", "LinkBuds (WF-L900)", "earbuds", "sony-linkbuds-ring", /^(?:LE_)?(?:LinkBuds|WF-L900)$/i],
+    ["linkbudsopen", "LinkBuds Open (WF-L910)", "earbuds", "sony-linkbuds-open", /LinkBuds Open|WF-L910/i],
+    ["linkbudsfit", "LinkBuds Fit (WF-LS910N)", "earbuds", "sony-linkbuds-fit", /LinkBuds Fit|WF-LS910N/i],
+    ["wfc700n", "WF-C700N", "earbuds", "sony-wfc700n", /WF-C700N/i],
+    ["wfc710n", "WF-C710N", "earbuds", "sony-wfc700n", /WF-C710N/i],
+    ["wfc510", "WF-C510", "earbuds", "sony-wfc700n", /WF-C510/i],
+    ["wfc500", "WF-C500", "earbuds", "sony-wfc700n", /WF-C500/i],
+  ].map(([id, name, kind, scene, match]) => {
+    const caps = SONY_SPECS[id].caps;
+    const noise = !caps.includes("noise") ? [] : DRIVERS.sony.noise.filter((n) => caps.includes("nonc") ? n.value !== "anc" : true);
+    return [id, model({ id, name, brand: "Sony", kind, driver: "sony", scene, match, status: "experimental", preview: true, noise, readOnly: SONY_SPECS[id].readOnly || undefined })];
+  })),
   // Any other Sony headset: settings it doesn't report stay hidden or inert.
   "sony-generic": model({
     id: "sony-generic", name: "Sony headphones", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear",
@@ -403,7 +447,7 @@ export const previewModels = () => Object.values(MODELS).filter((m) => m.preview
 export function modelForName(name = "") {
   const exact = Object.values(MODELS).find((m) => m.match && m.match.test(name));
   if (exact) return exact.id;
-  if (DRIVERS.soundcore.family.test(name)) return "liberty";
+  if (DRIVERS.soundcore.family.test(name)) return "soundcore-generic";
   if (DRIVERS.samsung.family.test(name)) return "samsung-generic";
   if (DRIVERS.bw.family.test(name)) return "bw-generic";
   if (DRIVERS.huawei.family.test(name)) return "huawei-generic";
@@ -500,9 +544,17 @@ export function batteryOf(id, s) {
   }
   if (isSoundcore(id)) {
     const lv = (v) => (v == null ? null : Math.max(0, Math.min(5, v)) * 20);
+    if (modelInfo(id).kind === "headphones") return { pct: lv(s.batteryL), charging: !!s.chargingL, parts: null };
     const L = lv(s.batteryL), R = lv(s.batteryR), C = lv(s.caseBattery);
     const buds = [L, R].filter((v) => v != null);
     return { pct: buds.length ? Math.min(...buds) : null, charging: !!(s.chargingL || s.chargingR), parts: { L, R, C } };
+  }
+  // Sony earbuds that report each bud (and the case); everything else reports one level.
+  if (modelInfo(id).kind === "earbuds" && (s.batteryL != null || s.batteryR != null || s.batteryCase != null)) {
+    const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
+    const L = pct(s.batteryL), R = pct(s.batteryR), C = pct(s.batteryCase);
+    const buds = [L, R].filter((v) => v != null);
+    return { pct: buds.length ? Math.min(...buds) : pct(s.battery), charging: !!(s.chargingL || s.chargingR || s.charging), parts: { L, R, C } };
   }
   return { pct: s.battery, charging: !!s.charging, parts: null };
 }

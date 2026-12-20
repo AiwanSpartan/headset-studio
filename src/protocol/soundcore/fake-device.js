@@ -4,6 +4,8 @@
 
 import { Parser, encodeInbound, OUT_HDR } from "./framing.js";
 import { CMD } from "./commands.js";
+import { scSpecOf } from "./models.js";
+import { A3953_OFF, A3028_OFF } from "./layouts.js";
 
 // Known-good A3947 state body (OpenSCQ30 a3947.rs tests). Firmware 05.88, case 2/5, NC manual 5.
 export const SAMPLE_STATE = [
@@ -22,13 +24,38 @@ const OFF = { bat: 2, eqPreset: 37, eqL: 39, eqR: 49, hearEnabled: 60, buttons: 
 const FLAG_OFF = { "0183": OFF.touchTone, "0181": OFF.autoPlay, "018c": OFF.wearTone, "0486": OFF.touchLock,
   "0286": OFF.surround, "1085": OFF.gaming, "1086": OFF.soundLeak, "1082": OFF.lowBat };
 
+// Known-good A3953 (Liberty 4) state body, a real capture from OpenSCQ30's tests. Firmware 03.23, ambient mode Normal, 30 min auto-off.
+export const SAMPLE_A3953 = [
+  1, 1, 5, 5, 0, 0, 48, 51, 46, 50, 51, 48, 51, 46, 50, 51, 51, 57, 53, 51, 53, 52, 67, 54, 51, 51, 67, 67, 69, 69, 69, 56,
+  0, 0, 120, 120, 120, 120, 120, 120, 120, 120, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 60, 60, 60,
+  60, 60, 60, 60, 60, 0, 0, 60, 60, 60, 60, 60, 60, 60, 60, 0, 0, 0, 0, 0, 0, 0, 60, 60, 60, 60, 60, 60, 60, 60, 0, 0, 60,
+  60, 60, 60, 60, 60, 60, 60, 0, 0, 0, 0, 18, 17, 102, 17, 102, 17, 52, 17, 52, 17, 36, 17, 36, 17, 82, 17, 83, 3, 2, 48,
+  0, 0, 1, 1, 0, 0, 0, 0, 255, 255, 1, 1, 0, 5, 0, 0, 0, 1, 2, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 120, 255, 50, 0, 255, 255,
+];
+
+// Known-good A3028 (Life Q30) state body (OpenSCQ30 a3028.rs): battery 5/5, custom EQ, Normal mode, firmware 02.30,
+// plus the optional trailing block (touch on, auto power off 30 min). The Q35 (A3027) swaps that block for a wearing-detection flag.
+const Q30_CORE = [
+  5, 0, 0xfe, 0xfe, 0x3c, 0xb4, 0x8f, 0xa0, 0x8e, 0xb4, 0x74, 0x88, // battery, charging, preset, 8 bands
+  ...Array(23).fill(0), // gender, age range, basic Hear ID
+  2, 0, 1, 0, // sound modes: Normal, Transport, vocal transparency, custom level 0
+  0x30, 0x32, 0x2e, 0x33, 0x30, // firmware "02.30"
+  0x30, 0x32, 0x39, 0x30, 0x38, 0x36, 0x45, 0x43, 0x38, 0x32, 0x46, 0x31, 0x32, 0x41, 0x43, 0x30, // serial
+];
+export const SAMPLE_A3028 = [...Q30_CORE, 0, 1, 0, 1, 2, 1, 1];
+export const SAMPLE_A3027 = [...Q30_CORE, 1, 1];
+
+const SAMPLES = { a3947: SAMPLE_STATE, a3953: SAMPLE_A3953, a3028: SAMPLE_A3028 };
+
 export class FakeLiberty {
-  constructor(emit) {
+  constructor(emit, model) {
     this.emit = emit;
     this.parser = new Parser(OUT_HDR);
-    this.state = [...SAMPLE_STATE];
+    this.spec = scSpecOf(model);
+    this.layout = this.spec.layout;
+    this.state = [...(this.spec.code === "A3027" ? SAMPLE_A3027 : SAMPLES[this.layout])];
     this.ldac = 0;
-    this.drain = setInterval(() => {
+    this.drain = this.layout !== "a3947" ? null : setInterval(() => {
       const b = this.state;
       if (b[OFF.bat] > 1 && Math.random() < 0.35) b[OFF.bat] -= 1;
       if (b[OFF.bat + 1] > 1 && Math.random() < 0.35) b[OFF.bat + 1] -= 1;
@@ -45,10 +72,45 @@ export class FakeLiberty {
     }
   }
 
+  /** The two newer layouts: the same command ids, different byte positions. */
+  handleOther(k, cmd, body) {
+    const b = this.state;
+    const a = this.layout === "a3953";
+    if (k === "017f") return this.reply(cmd, [b[A3953_OFF.ldac]]);
+    if (k === "01ff") { b[A3953_OFF.ldac] = body[0] ? 1 : 0; return this.reply(cmd, []); }
+    if (k === "0681") {
+      const at = a ? A3953_OFF.modes : A3028_OFF.modes;
+      const n = a ? 6 : 4;
+      b.splice(at, n, ...body.slice(0, n));
+      this.reply(cmd, []);
+      return this.reply(CMD.soundModesUpdate, body.slice(0, n));
+    }
+    if (a && k === "0682") { b[A3953_OFF.cycle] = (b[A3953_OFF.cycle] & 0xf0) | (body[0] & 0x0f); return this.reply(cmd, []); }
+    if (a && k === "0387") {
+      b[A3953_OFF.eqPreset] = body[0]; b[A3953_OFF.eqPreset + 1] = body[1];
+      b.splice(A3953_OFF.eqL, 10, ...body.slice(4, 14));
+      b.splice(A3953_OFF.eqR, 10, ...body.slice(14, 24));
+      b[A3953_OFF.hearEnabled] = body[26];
+      return this.reply(cmd, []);
+    }
+    if (!a && k === "0281") {
+      b[A3028_OFF.eqPreset] = body[0]; b[A3028_OFF.eqPreset + 1] = body[1];
+      b.splice(A3028_OFF.eqBands, 8, ...body.slice(2, 10));
+      return this.reply(cmd, []);
+    }
+    if (k === "0186") {
+      const at = a ? A3953_OFF.autoOff : A3028_OFF.extras + 3;
+      if (a || b.length >= A3028_OFF.extras + 5) { b[at] = body[0]; b[at + 1] = body[1]; }
+      return this.reply(cmd, []);
+    }
+    this.reply(cmd, []);
+  }
+
   handle(cmd, body) {
     const k = ((cmd[0] << 8) | cmd[1]).toString(16).padStart(4, "0");
     const b = this.state;
     if (k === "0101") return this.reply(cmd, b);
+    if (this.layout !== "a3947") return this.handleOther(k, cmd, body);
     if (k === "017f") return this.reply(cmd, [this.ldac]);
     if (k === "01ff") { this.ldac = body[0]; return this.reply(cmd, []); }
     if (k === "0681") {
@@ -77,12 +139,12 @@ export class FakeLiberty {
     this.reply(cmd, []);
   }
 
-  close() { clearInterval(this.drain); }
+  close() { if (this.drain) clearInterval(this.drain); }
 }
 
-export function createLibertyDemoTransport() {
+export function createLibertyDemoTransport(model) {
   let dataCb = () => {};
-  const dev = new FakeLiberty((bytes) => dataCb(bytes));
+  const dev = new FakeLiberty((bytes) => dataCb(bytes), model);
   return {
     kind: "demo",
     service: "simulated",

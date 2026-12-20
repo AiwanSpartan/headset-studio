@@ -5,7 +5,9 @@
 //  - handshake: send [00 00]; the reply (0x01...) tells protocol v1 (4 bytes) or v2 (8 bytes)
 
 import { MT, encodeFrame, FrameParser, hex } from "./framing.js";
-import { Get, INITIAL_QUERIES, decode } from "./commands.js";
+import { Get, INITIAL_QUERIES, decode, queriesV2 } from "./commands.js";
+import { queriesV1, V1_EQ_PRESETS } from "./commands-v1.js";
+import { sonySpecOf } from "./sony-models.js";
 
 export const DEFAULT_STATE = Object.freeze({
   connected: false,
@@ -15,6 +17,17 @@ export const DEFAULT_STATE = Object.freeze({
   codec: null,
   battery: null,
   charging: false,
+  batteryL: null,        // earbuds: each bud and the case, when the model reports them
+  batteryR: null,
+  batteryCase: null,
+  chargingL: false,
+  chargingR: false,
+  chargingCase: false,
+  buttonL: 0x00,         // earbuds: left / right button mode
+  buttonR: 0x00,
+  surround: 0,           // older headphones: virtual surround mode and sound position
+  soundPosition: 0,
+  ncButtonFn: 0,         // WH-1000XM3: what the NC/AMB button does
   noiseMode: "anc",
   ambientLevel: 10,
   focusVoice: false,
@@ -51,8 +64,11 @@ export const DEFAULT_STATE = Object.freeze({
 const ACK_TIMEOUT = 1500;
 
 export class Session {
-  constructor(transport) {
+  /** `model` is the models.js id: it picks the capability list (sony-models.js). Without one, everything is asked for. */
+  constructor(transport, model) {
     this.t = transport;
+    this.model = model || null;
+    this.spec = model ? sonySpecOf(model) : null;
     this.parser = new FrameParser();
     this.seq = 0;
     this.queue = [];
@@ -61,6 +77,8 @@ export class Session {
     this.listeners = { state: [], log: [], frame: [] };
     this.state = { ...DEFAULT_STATE, eqBands: [...DEFAULT_STATE.eqBands] };
     this.known = new Set(); // which state keys the headset actually reported
+    if (this.spec && this.spec.ncVariant) this.state.noiseVariant = this.spec.ncVariant;
+    if (this.spec && this.spec.caps.includes("wind")) this.state.noiseWind = true;
     this.t.onData((bytes) => this._onBytes(bytes));
   }
 
@@ -88,9 +106,23 @@ export class Session {
   _afterInit() {
     if (this.state.ready) return;
     clearTimeout(this.initTimer);
+    // The init reply names the dialect. With no reply, trust the model's own table (else v2, as before).
+    if (!this.state.protocol && this.spec && this.spec.dialect === "v1") this.patch({ protocol: "v1" }, false);
     this.patch({ ready: true }, false);
-    if (this.state.protocol === "v1") this.log("warn", "This headset uses Sony's older protocol (v1). The app speaks v2, so many settings may not respond.");
-    for (const g of INITIAL_QUERIES) this.send(g());
+    const spec = this.spec;
+    if (this.state.protocol === "v1") {
+      if (!spec) {
+        this.log("warn", "This headset uses Sony's older protocol (v1) and this model has no settings table, so the app only reads its battery and firmware.");
+        for (const g of [Get.firmware]) this.send(g());
+        return;
+      }
+      // v1 has no capability queries: the model table supplies the lists the panels need.
+      this.patch({ eqPresetIds: [...V1_EQ_PRESETS], eqStep: 21, ...(spec.autoOffOptions ? { autoOffOptions: [...spec.autoOffOptions] } : {}), eqBands: [0, 0, 0, 0, 0], eqBass: 0 }, false);
+      for (const g of queriesV1(spec)) this.send(g());
+      return;
+    }
+    const list = spec && !spec.readOnly ? queriesV2(spec) : spec ? [Get.firmware, Get.codec, ...(spec.battery === "single" ? [Get.battery] : [() => Get.batteryBuds(spec.battery), ...(spec.case ? [Get.batteryCase] : [])])] : INITIAL_QUERIES;
+    for (const g of list) this.send(g());
   }
 
   /** Queue one request (or an array). Requests with the same key replace queued ones, so slider drags coalesce. */

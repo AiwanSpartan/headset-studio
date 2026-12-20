@@ -3,8 +3,12 @@
 import { DEFAULT_STATE, Session } from "../protocol/session.js";
 import { Set as Cmd, Get, gsSlotFor } from "../protocol/commands.js";
 import { MT } from "../protocol/framing.js";
+import { SetV1, GetV1, autoOffCodeV1 } from "../protocol/commands-v1.js";
+import { sonySpecOf } from "../protocol/sony-models.js";
 import { DEFAULT_STATE as SC_DEFAULT, SoundcoreSession } from "../protocol/soundcore/session.js";
 import { Set as ScCmd, Get as ScGet } from "../protocol/soundcore/commands.js";
+import { setters as scSetters } from "../protocol/soundcore/layouts.js";
+import { scSpecOf } from "../protocol/soundcore/models.js";
 import { SamsungSession, DEFAULT_STATE as SM_DEFAULT } from "../protocol/samsung/session.js";
 import { Set as SmCmd, specOf as samsungSpec } from "../protocol/samsung/commands.js";
 import { JblSession, DEFAULT_STATE as JBL_DEFAULT } from "../protocol/jbl/session.js";
@@ -81,6 +85,8 @@ function setConn(p) {
   emit(["conn"], "conn");
 }
 
+/** Is the connected Sony headset speaking the older message set? */
+const v1 = () => store.state.protocol === "v1";
 const connected = () => store.conn.status === "connected" && store.session;
 function send(req) { if (connected()) store.session.send(req); }
 
@@ -113,10 +119,12 @@ export const actions = {
   setNoise(p) {
     patchState(p);
     const s = store.state;
-    send(Cmd.noise({ mode: s.noiseMode === "wind" ? "anc" : s.noiseMode, level: s.ambientLevel, voice: s.focusVoice, variant: s.noiseVariant, wind: s.noiseWind, autoAmbient: s.autoAmbient, sensitivity: s.ambientSensitivity }));
+    if (v1()) { send(SetV1.noise({ mode: s.noiseMode === "wind" && !s.noiseWind ? "anc" : s.noiseMode, level: s.ambientLevel, voice: s.focusVoice, wind: s.noiseWind })); return; }
+    send(Cmd.noise({ mode: s.noiseMode === "wind" && !s.noiseWind ? "anc" : s.noiseMode, level: s.ambientLevel, voice: s.focusVoice, variant: s.noiseVariant, wind: s.noiseWind, autoAmbient: s.autoAmbient, sensitivity: s.ambientSensitivity }));
   },
   setEqPreset(code) {
     patchState({ eqPreset: code });
+    if (v1()) { send(SetV1.eqPreset(code)); send(GetV1.eq()); return; }
     send(Cmd.eqPreset(code));
     send(Get.eq()); // read back the preset's curve
   },
@@ -124,11 +132,17 @@ export const actions = {
     // Keep a user slot (Custom 1-3) selected if one is active, otherwise switch to Manual.
     const preset = force ?? (store.state.eqPreset >= 0xa0 ? store.state.eqPreset : 0xa0);
     patchState({ eqBass: bass, eqBands: [...bands], eqPreset: preset });
+    if (v1()) { send(SetV1.eqBands(bass, bands)); return; }
     send(Cmd.eqBands(bass, bands, preset, store.state.eqStep));
   },
   toggle(key, value) {
     patchState({ [key]: value });
     if (key === "preferQuality" && connected()) log("info", "Switching codec: the headphones reconnect in a few seconds");
+    if (v1()) {
+      const m1 = { dsee: SetV1.dsee, preferQuality: SetV1.quality, pauseOff: SetV1.pauseOff, touchPanel: SetV1.touch, voiceGuide: SetV1.voiceGuide };
+      if (m1[key]) send(m1[key](value)); else log("warn", `This headset has no ${key} setting`);
+      return;
+    }
     const map = {
       dsee: Cmd.dsee, preferQuality: Cmd.quality, pauseOff: Cmd.pauseOff, touchPanel: Cmd.touchPanel,
       captureVoice: Cmd.captureVoice, multipoint: Cmd.multipoint, s2c: Cmd.s2c, voiceGuide: Cmd.voiceGuide,
@@ -142,13 +156,25 @@ export const actions = {
     }
     if (map[key]) send(map[key](value));
   },
-  setAutoOff(key) { patchState({ autoOff: key }); send(Cmd.autoOff(key)); },
+  setAutoOff(key) { patchState({ autoOff: key }); send(v1() ? SetV1.autoOff(autoOffCodeV1(key)) : Cmd.autoOff(key)); },
+  /** Earbud buttons: left and right mode codes (BUTTON_MODES). "Noise control" is 0x35 on models with wind reduction or no NC. */
+  setButtons(left, right) {
+    patchState({ buttonL: left, buttonR: right });
+    if (v1()) { send(SetV1.buttons(left, right)); return; }
+    const spec = sonySpecOf(store.model);
+    const nc = spec && (spec.caps.includes("wind") || spec.caps.includes("nonc")) ? 0x35 : 0x00;
+    const enc = (b) => (b === 0x00 ? nc : b);
+    send(Cmd.buttons(enc(left), enc(right)));
+  },
+  setSurround(code) { patchState({ surround: code }); send(SetV1.surround(code)); },
+  setPosition(code) { patchState({ soundPosition: code }); send(SetV1.position(code)); },
+  setNcButtonFn(code) { patchState({ ncButtonFn: code }); send(SetV1.ncButton(code)); },
   setS2CConfig(sens, timeout) { patchState({ s2cSensitivity: sens, s2cTimeout: timeout }); send(Cmd.s2cConfig(sens, timeout)); },
   setNcButton(code) { patchState({ ncButton: code }); send(Cmd.ncButton(code, store.state.ncButtonByte)); },
   setQuickAccess(dbl, tri) { patchState({ quickDouble: dbl, quickTriple: tri }); send(Cmd.quickAccess(dbl, tri)); },
   setAssistant(code) { patchState({ assistant: code }); send(Cmd.assistant(code)); },
   setVoiceGuideVolume(v) { patchState({ voiceGuideVolume: v }); send(Cmd.voiceGuideVolume(v)); },
-  powerOff() { send(Cmd.powerOff()); log("info", "Power off sent"); },
+  powerOff() { send(v1() ? SetV1.powerOff() : Cmd.powerOff()); log("info", "Power off sent"); },
   refreshAll() {
     if (!connected() || isSamsung(store.model) || isOpo(store.model) || isXiaomi(store.model)) return; // Galaxy Buds, Realme / OnePlus and Xiaomi earbuds push their status themselves
     if (isGoogle(store.model) || isBose(store.model)) { store.session.refresh(); return; }
@@ -170,7 +196,11 @@ export const actions = {
     if (isBw(store.model)) { store.session.send(BwGet.battery()); return; }
     if (isHuawei(store.model)) { store.session.send(HwGet.battery()); return; }
     if (isNothing(store.model)) { store.session.send(NtGet.battery()); return; }
-    store.session.send(isSoundcore(store.model) ? ScGet.state() : Get.battery());
+    if (isSoundcore(store.model)) { store.session.send(ScGet.state()); return; }
+    const spec = sonySpecOf(store.model);
+    if (v1() && spec) { store.session.send(spec.battery === "single" ? [GetV1.battery(0)] : [GetV1.battery(1), ...(spec.case ? [GetV1.battery(2)] : [])]); return; }
+    if (spec && spec.battery !== "single") { store.session.send([Get.batteryBuds(spec.battery), ...(spec.case ? [Get.batteryCase()] : [])]); return; }
+    store.session.send(Get.battery());
   },
   sendRaw(type, bytes) {
     if (!connected()) { log("err", "Not connected"); return; }
@@ -194,14 +224,15 @@ export const actions = {
 
   /* ---------- soundcore Liberty 4 NC ---------- */
   sc: {
-    soundModes(p) { patchState(p); send(ScCmd.soundModes(store.state)); },
+    layout: () => scSpecOf(store.model).layout,
+    soundModes(p) { patchState(p); send(scSetters(actions.sc.layout()).soundModes(store.state)); },
     /** bands: 8 values in tenths of a dB. presetId EQ_CUSTOM for a hand-drawn curve. */
     eq(presetId, bands) {
       const s = store.state;
       // Picking a preset or drawing a curve replaces HearID, as in the soundcore app.
       const hearId = s.hearId ? { ...s.hearId, enabled: false } : null;
       patchState({ eqPreset: presetId, eqBands: [...bands], hearId });
-      send(ScCmd.eq(presetId, bands, hearId));
+      send(scSetters(actions.sc.layout()).eq(presetId, bands, hearId, store.state));
     },
     flag(key, v) {
       patchState({ [key]: v });
@@ -544,6 +575,8 @@ export const actions = {
     try {
       if (M.driver === "jbl" && target.kind !== "demo" && !M.link) throw new Error("JBL-UNSUPPORTED");
       if (M.driver === "xiaomi" && target.kind !== "demo" && !M.link) throw new Error("XIAOMI-UNSUPPORTED");
+      // soundcore models without a parsed protocol only run in the demo: nothing is ever sent to a real one.
+      if (M.driver === "soundcore" && target.kind !== "demo" && scSpecOf(model).demoOnly) throw new Error("SC-UNSUPPORTED");
       if (M.driver === "jbl" && target.kind === "native" && M.link === "ble") t = await openBle(target.address, (info) => { setConn({ info }); log("info", info); }, { ...M.ble, name: target.name });
       else if (M.driver === "jbl" && target.kind === "webserial" && M.link === "ble") throw new Error("JBL-NEEDS-NATIVE");
       // Bowers & Wilkins: replies come on `response`, requests go to `request` (the optional second "notification"
@@ -616,6 +649,7 @@ function friendlyError(e) {
   const m = String(e && e.message || e);
   if (m === "JBL-UNSUPPORTED") return "This JBL model isn't supported yet (its control protocol isn't documented), so the app only shows it in the demo.";
   if (m === "XIAOMI-UNSUPPORTED") return "Xiaomi and Redmi earbuds only answer after a security handshake this app doesn't have yet, so they are shown in the demo only. Nothing is sent to your earbuds.";
+  if (m === "SC-UNSUPPORTED") return "This soundcore model isn't supported yet (its control protocol isn't documented well enough), so the app only shows it in the demo.";
   if (m === "JBL-NEEDS-NATIVE") return "JBL headphones need the desktop app's Bluetooth LE bridge (Windows).";
   if (store.model && isJbl(store.model) && /UNREACHABLE|BUSY|GATT|access|denied|refused|timed out|failed to respond/i.test(m)) return JBL_BUSY + " If that doesn't help, check that they are on, nearby and paired with this PC.";
   if (store.model && isNothing(store.model) && /UNREACHABLE|BUSY|refused|denied|timed out|failed to respond|10060|10061/i.test(m)) return "The earbuds didn't answer. Take them out of the case (or open the lid), and close the Nothing X app on your phone, which holds the control channel. Then check they are paired with this PC.";

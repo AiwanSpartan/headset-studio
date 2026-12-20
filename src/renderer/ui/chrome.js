@@ -180,6 +180,28 @@ const SONY_BUDS_HOTSPOTS = {
   driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
 };
 for (const id of ["sony-wfxm5", "sony-wfxm4", "sony-linkbuds"]) HOTSPOTS_BY_SCENE[id] = SONY_BUDS_HOTSPOTS;
+// The other Sony earbuds: not every model has Speak-to-Chat, so the microphones point at noise control (shown by every model that has it).
+const SONY_BUDS_MORE_HOTSPOTS = { ...SONY_BUDS_HOTSPOTS, mics: { label: "Microphones", sub: "Noise control & ambient sound", tab: "sound", card: "card-noise" } };
+for (const id of ["sony-wfxm3", "sony-linkbuds-ring", "sony-linkbuds-open", "sony-linkbuds-fit", "sony-wfc700n"]) HOTSPOTS_BY_SCENE[id] = SONY_BUDS_MORE_HOTSPOTS;
+// The other Sony headphones (WH-1000XM3, ULT WEAR, CH720N, XB910N) use the over-ear labels, with the microphones leading to noise control.
+const SONY_OVEREAR_MORE_HOTSPOTS = { ...HOTSPOTS_BY_SCENE.overear, mics: { label: "Microphones", sub: "Noise cancelling & ambient sound", tab: "sound", card: "card-noise" } };
+for (const id of ["sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n"]) HOTSPOTS_BY_SCENE[id] = SONY_OVEREAR_MORE_HOTSPOTS;
+// soundcore models other than the Liberty 4 NC (the plain "earbuds" scene): cards are in ui/liberty-panels.js and are shown per model.
+const SC_BUDS_HOTSPOTS = {
+  touch: { label: "Touch control", sub: "Noise control cycle", tab: "controls", card: "card-cycle" },
+  mics: { label: "Microphones", sub: "Noise cancelling & transparency", tab: "sound", card: "card-noise" },
+  tips: { label: "Ear tips", sub: "Equalizer", tab: "sound", card: "card-eq" },
+  case: { label: "Charging case", sub: "Battery levels", tab: "device", card: "card-battery" },
+  driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+const SC_OVEREAR_HOTSPOTS = {
+  mics: { label: "Microphones", sub: "Noise cancelling & transparency", tab: "sound", card: "card-noise" },
+  cushion: { label: "Ear pads", sub: "Battery", tab: "device", card: "card-battery" },
+  headband: { label: "Headband", sub: "Connection & info", tab: "device", card: "card-conn" },
+  driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+for (const id of ["sc-liberty4", "sc-liberty4-pro", "sc-liberty3-pro"]) HOTSPOTS_BY_SCENE[id] = SC_BUDS_HOTSPOTS;
+for (const id of ["sc-space-one", "sc-space-q45", "sc-life-q30"]) HOTSPOTS_BY_SCENE[id] = SC_OVEREAR_HOTSPOTS;
 // Samsung Galaxy Buds: one map for all nine scenes, pointing at the cards in ui/samsung-panels.js. Every Galaxy Buds model has
 // these four cards (the mics and ear tips both lead to the sound tab, where noise control and the equalizer live).
 const SAMSUNG_HOTSPOTS = {

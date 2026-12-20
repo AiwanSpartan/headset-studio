@@ -4,6 +4,7 @@
 // that the in-app log helps confirm.
 
 import { MT } from "./framing.js";
+import { decodeV1 } from "./commands-v1.js";
 
 const C1 = MT.CMD1;
 const C2 = MT.CMD2;
@@ -89,6 +90,15 @@ export const VOICE_ASSISTANT = [
   { code: 0xff, label: "Don't use" },
 ];
 
+/** What a left or right earbud button can do. "Ambient sound control" is 0x00 on most models and 0x35 on some. */
+export const BUTTON_MODES = [
+  { code: 0x00, label: "Noise control" },
+  { code: 0x20, label: "Playback" },
+  { code: 0x10, label: "Volume" },
+  { code: 0xff, label: "Off" },
+];
+const asBtn = (b) => (b === 0x35 ? 0x00 : b);
+
 export const S2C_SENSITIVITY = [
   { code: 0x00, label: "Auto" },
   { code: 0x01, label: "High" },
@@ -110,9 +120,16 @@ export const Get = {
   firmware: () => req(C1, [0x04, 0x02], "get firmware"),
   codec: () => req(C1, [0x12, 0x02], "get codec"),
   battery: () => req(C1, [0x22, 0x00], "get battery"),
+  /** Earbuds: each bud ("dual" = type 0x09, "dual2" = type 0x01) and the case (type 0x0a). */
+  batteryBuds: (kind) => req(C1, [0x22, kind === "dual2" ? 0x01 : 0x09], "get battery (earbuds)", "get battery buds"),
+  batteryCase: () => req(C1, [0x22, 0x0a], "get battery (case)", "get battery case"),
   // The XM6 answers type 0x19 (NC/ASM with auto-ambient); XM5-era sets answer 0x15. Ask both.
   noise: () => req(C1, [0x66, 0x15], "get noise control"),
   noiseNa: () => req(C1, [0x66, 0x19], "get noise control (0x19)"),
+  noise17: () => req(C1, [0x66, 0x17], "get noise control (0x17)"),
+  noise22: () => req(C1, [0x66, 0x22], "get noise control (0x22)"),
+  /** Left / right earbud button modes. */
+  buttons: () => req(C1, [0xf6, 0x03], "get earbud buttons"),
   eq: () => req(C1, [0x56, 0x00], "get equalizer"),
   // Which presets, how many bands and how many steps per band the headset supports.
   eqCapability: () => req(C1, [0x50, 0x00], "get equalizer capability"),
@@ -144,6 +161,35 @@ export const INITIAL_QUERIES = [
   Get.voiceGuide, Get.voiceGuideVolume,
 ];
 
+/**
+ * The v2 requests for a model with a capability spec (src/protocol/sony-models.js): only what the model has.
+ * The caller handles models without a spec through INITIAL_QUERIES.
+ */
+export function queriesV2(spec) {
+  const has = (c) => spec.caps.includes(c);
+  const q = [Get.firmware, Get.codec];
+  if (spec.battery === "single") q.push(Get.battery);
+  else { q.push(() => Get.batteryBuds(spec.battery)); if (spec.case) q.push(Get.batteryCase); }
+  if (has("eqFull") || has("eqSimple")) q.push(Get.eqCapability, Get.eq);
+  if (has("autoOff")) q.push(Get.autoOffCapability, Get.autoOff);
+  if (has("noise")) {
+    const v = spec.ncVariant;
+    q.push(v === 0x17 ? Get.noise17 : Get.noise);
+    if (has("nonc")) q.push(Get.noise22);
+  }
+  if (has("dsee")) q.push(Get.dsee);
+  if (has("quality")) q.push(Get.quality);
+  if (has("touch") || has("multipoint") || has("captureVoice")) q.push(...GS_SLOTS.map((slot) => () => Get.gsCapability(slot)), ...GS_SLOTS.map((slot) => () => Get.gs(slot)));
+  if (has("pauseOff")) q.push(Get.pauseOff);
+  if (has("s2c")) q.push(Get.s2c, Get.s2cConfig);
+  if (has("ncButton")) q.push(Get.ncButton);
+  if (has("buttons")) q.push(Get.buttons);
+  if (has("quick")) q.push(Get.quickAccess);
+  if (has("assistant")) q.push(Get.assistant);
+  if (has("voiceGuide")) q.push(Get.voiceGuide, Get.voiceGuideVolume);
+  return q;
+}
+
 const onOff = (on) => (on ? 0x00 : 0x01); // most v2 toggles are inverted: 0 = enabled
 
 export const Set = {
@@ -156,7 +202,8 @@ export const Set = {
       return req(C1, p, `noise ${mode} lvl ${level}${voice ? " voice" : ""}${autoAmbient ? " auto" : ""}`, "noise");
     }
     const p = [0x68, variant, 0x01, mode === "off" ? 0x00 : 0x01, mode === "ambient" ? 0x01 : 0x00];
-    if (wind) p.push(0x02);
+    // 0x17 with a wind byte: 0x02 = normal, 0x03 = wind noise reduction (decoded the same way below).
+    if (wind) p.push(mode === "wind" ? 0x03 : 0x02);
     p.push(voice ? 0x01 : 0x00, Math.max(0, Math.min(20, level | 0)));
     return req(C1, p, `noise ${mode} lvl ${level}${voice ? " voice" : ""}`, "noise");
   },
@@ -194,6 +241,8 @@ export const Set = {
   assistant: (code) => req(C1, [0xf8, 0x04, code], `voice assistant 0x${code.toString(16)}`, "assistant"),
   voiceGuide: (on) => req(C2, [0x48, 0x01, onOff(on)], `voice guidance ${on}`, "voiceGuide"),
   voiceGuideVolume: (v) => req(C2, [0x48, 0x20, (Math.max(-2, Math.min(2, v)) & 0xff), 0x00], `voice guidance volume ${v}`, "voiceGuideVolume"),
+  /** Earbud button modes (left, right): see BUTTON_MODES. The "ambient sound control" code differs on some models (0x35). */
+  buttons: (left, right) => req(C1, [0xf8, 0x03, 0x02, left, right], `earbud buttons 0x${left.toString(16)}/0x${right.toString(16)}`, "buttons"),
   powerOff: () => req(C1, [0x24, 0x03, 0x01], "power off", "powerOff"),
 };
 
@@ -210,6 +259,8 @@ const s8 = (b) => (b > 127 ? b - 256 : b);
 export function decode(type, p, ctx = {}) {
   if (!p || !p.length) return null;
   const op = p[0];
+  // The older MDR dialect (4-byte init reply) has its own message layouts; init and firmware are shared.
+  if (ctx.protocol === "v1" && !(type === C1 && (op === 0x01 || op === 0x05))) return decodeV1(type, p, ctx);
 
   if (type === C2) {
     if ((op === 0x47 || op === 0x49) && p.length >= 3) {
@@ -234,10 +285,17 @@ export function decode(type, p, ctx = {}) {
       if (p.length === 3 && p[1] === 0x02) return { name: "codec", patch: { codec: CODECS[p[2]] || `0x${p[2].toString(16)}` } };
       return null;
 
-    case 0x23: case 0x25: // battery: 23 00 level charging
+    case 0x23: case 0x25: { // battery: 23 00 level charging | 23 01 or 09 L c R c (each bud) | 23 0a level charging (case)
       if (p.length >= 4 && p[1] === 0x00) return { name: "battery", patch: { battery: p[2], charging: p[3] === 1 } };
-      if (p.length >= 6 && (p[1] === 0x01 || p[1] === 0x09)) return { name: "battery", patch: { battery: Math.max(p[2], p[4]), charging: p[3] === 1 || p[5] === 1 } };
+      if (p.length >= 6 && (p[1] === 0x01 || p[1] === 0x09)) {
+        const L = p[2] || null, R = p[4] || null;
+        const lows = [L, R].filter((v) => v != null);
+        return { name: "battery (earbuds)", patch: { batteryL: L, batteryR: R, chargingL: p[3] === 1, chargingR: p[5] === 1,
+          ...(lows.length ? { battery: Math.min(...lows) } : {}), charging: p[3] === 1 || p[5] === 1 } };
+      }
+      if (p.length >= 4 && p[1] === 0x0a) return { name: "battery (case)", patch: { batteryCase: p[2], chargingCase: p[3] === 1 } };
       return null;
+    }
 
     case 0x51: { // EQ capability: 51 type bands steps count [id nameLen name...]...
       if (p.length < 5) return null;
@@ -302,6 +360,7 @@ export function decode(type, p, ctx = {}) {
       if (p[1] === 0x04 && p.length === 3) return { name: "voice assistant", patch: { assistant: p[2] } };
       if (p[1] === 0x0c && p.length === 4) { const v = bool01(p[2]); if (v !== null) return { name: "speak-to-chat", patch: { s2c: !v } }; }
       if (p[1] === 0x0d && p.length === 5) return { name: "quick access", patch: { quickDouble: p[3], quickTriple: p[4] } };
+      if (p[1] === 0x03 && p.length === 5) return { name: "earbud buttons", patch: { buttonL: asBtn(p[3]), buttonR: asBtn(p[4]) } };
       return null;
     }
 

@@ -26,6 +26,7 @@ import { specOf as samsungSpec, supports as samsungSupports } from "../protocol/
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
 import { MODELS, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, isOpo, isXiaomi, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, fallbackSceneFor } from "./models.js";
 import { bridge } from "./transports.js";
+import { sonySpecOf } from "../protocol/sony-models.js";
 import { homeScreen, saveThumb, thumbsToRender } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
 import { updateDevice } from "./devices.js";
@@ -492,7 +493,7 @@ subscribe((st, keys, source) => {
   // Visual reactions to specific setting changes.
   if (source !== "ui" && keys.includes("touchPanel") && s.touchPanel) stage.touchFeedback("tap");
   if (source !== "ui" && keys.includes("touchLock") && !s.touchLock) stage.touchFeedback("single", 1);
-  if (source === "device" && keys.includes("protocol") && s.protocol === "v1")
+  if (source === "device" && keys.includes("protocol") && s.protocol === "v1" && !sonySpecOf(store.model)) // models with their own table are supported
     toast("This headset uses Sony's older protocol, so some settings may not work. Device → Report my device helps add support.", "warn", 7000);
   if (keys.includes("eqBass") && s.eqBass > 0) stage.hp.thump(Math.min(1, s.eqBass / 10));
 });
