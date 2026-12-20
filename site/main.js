@@ -21,20 +21,55 @@
 
   // Devices: one brand at a time behind a row of brand pills, instead of one long wall of cards.
   // Without this script every card simply shows.
-  const grid = document.querySelector(".devices:not(.device-results)");
+  const grid = document.querySelector(".devices");
   const bar = document.querySelector(".device-brands");
   if (grid && bar) {
     const cards = [...grid.querySelectorAll(".device:not(.device-more)")];
+    // Let long comparisons span the whole row. The original disclosures
+    // inside each card also work without this enhancement.
+    const panel = document.createElement("div");
+    panel.id = "device-comparison";
+    let active;
+    const close = () => {
+      if (!active) return;
+      active.open = false;
+      active.querySelector("summary").removeAttribute("aria-controls");
+      active = null;
+      panel.remove();
+    };
+    grid.addEventListener("toggle", ({ target }) => {
+      if (!target.matches(".comparison")) return;
+      if (!target.open) {
+        if (target === active) close();
+        return;
+      }
+      close();
+      active = target;
+      const card = target.closest(".device");
+      const summary = target.querySelector("summary");
+      summary.setAttribute("aria-controls", panel.id);
+      panel.replaceChildren(target.querySelector(".comparison-body").cloneNode(true));
+      panel.style.order = card.style.order;
+      card.after(panel);
+      const dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.textContent = "Close";
+      dismiss.onclick = () => { close(); summary.focus(); };
+      panel.querySelector("header").prepend(dismiss);
+      if (panel.getBoundingClientRect().top > innerHeight * 0.55) {
+        summary.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      }
+    }, true);
     const brands = [];
     for (const c of cards) {
       const b = c.dataset.brand || "";
       if (b && !brands.includes(b)) brands.push(b);
     }
     const show = (brand, focus) => {
-      for (const c of cards) {
-        const on = c.dataset.brand === brand;
-        c.hidden = !on;
-        if (on) { c.classList.add("in"); c.style.animation = "none"; void c.offsetWidth; c.style.animation = ""; }
+      close();
+      for (const card of cards) {
+        card.hidden = card.dataset.brand !== brand;
+        card.style.order = "";
       }
       for (const btn of bar.children) {
         const on = btn.dataset.brand === brand;
@@ -65,65 +100,45 @@
     bar.hidden = brands.length < 2;
     grid.classList.add("by-brand");
     show(brands[0]);
-  }
 
-  // Device search: looks through the whole catalogue (catalogue.json, written by scripts/build-site.mjs),
-  // so a model that shares a 3D model with a sibling (Tune 770NC, Galaxy Buds2 Pro...) is still found.
-  const q = document.getElementById("device-q");
-  const results = document.querySelector(".device-results");
-  const count = document.querySelector(".device-count");
-  if (q && results && grid) {
-    let catalogue = null;
-    const load = () => catalogue || (catalogue = fetch("catalogue.json").then((r) => r.json()).catch(() => []));
-    const norm = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
-    const KIND_WORDS = { headphones: "headphones headset overear onear cans", earbuds: "earbuds buds inear earphones tws" };
-    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-    const card = (m) => {
-      const f = el("figure", "device in");
-      const p = el("div", "plinth");
-      const img = el("img"); img.src = `img/model-${m.s}.webp`; img.alt = ""; img.loading = "lazy";
-      p.appendChild(img);
-      const cap = el("figcaption");
-      cap.append(el("b", null, m.n), el("span", null, `${m.b} · ${m.k === "earbuds" ? "Earbuds" : "Headphones"}`));
-      const badge = el("em", m.v ? "ok" : m.d ? "demo" : null, m.v ? "Verified" : m.d ? "Demo only" : "Experimental");
-      cap.appendChild(badge);
-      f.append(p, cap);
-      return f;
-    };
+    // Filter the same cards used by the brand tabs, including models that
+    // share artwork. No fetch, duplicate IDs or second rendering path.
+    const q = document.getElementById("device-q");
+    const count = document.querySelector(".device-count");
     const more = grid.querySelector(".device-more");
-    let token = 0;
-    const search = async () => {
+    const title = more.querySelector("b");
+    const original = title.textContent;
+    const norm = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
+    const kinds = { headphones: "headphones headset overear onear cans", earbuds: "earbuds buds inear earphones tws" };
+    const index = cards.map((card) => {
+      const name = card.querySelector("b").textContent;
+      const brand = card.querySelector("figcaption > span").textContent;
+      const hay = norm(brand.split(" · ")[0] + name + card.dataset.id) + " " + kinds[card.dataset.kind];
+      return { card, name, hay, verified: !!card.querySelector("em.ok") };
+    });
+    const search = () => {
+      close();
       const raw = q.value.trim();
-      const my = ++token;
+      bar.hidden = !!raw || brands.length < 2;
+      count.hidden = !raw;
+      title.textContent = original;
       if (!raw) {
-        results.hidden = true; count.hidden = true;
-        grid.hidden = false; if (bar) bar.hidden = bar.children.length < 2;
+        show(bar.querySelector(".on").dataset.brand);
         return;
       }
-      const list = await load();
-      if (my !== token) return;
       const words = raw.split(/\s+/).map(norm).filter(Boolean);
-      const hits = list.filter((m) => {
-        const hay = norm(`${m.b} ${m.n} ${m.id}`) + " " + KIND_WORDS[m.k];
-        return words.every((w) => hay.includes(w));
+      const hits = index.filter(({ card, hay }) => {
+        card.hidden = !words.every((w) => hay.includes(w));
+        return !card.hidden;
       });
-      // Best first: names that start with what was typed, then verified, then alphabetical.
       const first = norm(raw);
-      hits.sort((a, b) => (norm(b.n).startsWith(first) - norm(a.n).startsWith(first)) || (b.v - a.v) || a.n.localeCompare(b.n));
-      grid.hidden = true; if (bar) bar.hidden = true;
-      results.replaceChildren(...hits.slice(0, 24).map(card));
-      if (more) {
-        const m = more.cloneNode(true);
-        m.classList.add("in");
-        if (!hits.length) m.querySelector("b").textContent = `No match for "${raw}"`;
-        results.appendChild(m);
-      }
-      results.hidden = false;
-      count.hidden = false;
-      count.textContent = hits.length ? `${hits.length} supported model${hits.length === 1 ? "" : "s"}${hits.length > 24 ? " (showing 24)" : ""}` : "Not supported yet. Ask for it below: many models share a protocol and are quick to add.";
+      hits.sort((a, b) => (norm(b.name).startsWith(first) - norm(a.name).startsWith(first)) ||
+        (b.verified - a.verified) || a.name.localeCompare(b.name));
+      hits.forEach(({ card }, i) => { card.style.order = i - hits.length; });
+      if (!hits.length) title.textContent = `No match for "${raw}"`;
+      count.textContent = hits.length ? `${hits.length} model${hits.length === 1 ? "" : "s"}` : "Can’t find your model? Request it below.";
     };
     q.addEventListener("input", search);
-    q.addEventListener("focus", load, { once: true });
     q.addEventListener("keydown", (e) => { if (e.key === "Escape") { q.value = ""; search(); } });
     addEventListener("keydown", (e) => {
       if (e.key === "/" && !/^(input|textarea|select)$/i.test(document.activeElement?.tagName || "") && !e.ctrlKey && !e.metaKey) {
@@ -140,7 +155,30 @@
   addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
-  // No WebGL: show a note instead of the viewer.
-  const c = document.createElement("canvas");
-  if (!(c.getContext("webgl2") || c.getContext("webgl"))) document.getElementById("viewer")?.classList.add("failed");
+  // Avoid downloading Three.js or opening a WebGL context for catalogue-only visits.
+  const viewer = document.getElementById("viewer");
+  if (viewer) {
+    let timer;
+    const load = () => {
+      near.disconnect();
+      const fail = () => viewer.classList.add("failed");
+      if (!window.WebGL2RenderingContext) return fail();
+      const script = document.createElement("script");
+      script.src = "viewer.js";
+      script.onerror = fail;
+      document.head.appendChild(script);
+      // Fetch the first scene's detail file while Three.js loads and starts.
+      if (!navigator.connection?.saveData) {
+        const detail = document.createElement("link");
+        Object.assign(detail, { rel: "preload", as: "fetch", crossOrigin: "anonymous", href: "models/xm5.glb" });
+        document.head.appendChild(detail);
+      }
+    };
+    const near = new IntersectionObserver(([entry]) => {
+      clearTimeout(timer);
+      // Scrolling straight to a lower section passes the viewer briefly.
+      if (entry.isIntersecting) timer = setTimeout(load, location.hash && location.hash !== "#try" ? 350 : 0);
+    }, { rootMargin: "400px" });
+    near.observe(viewer);
+  }
 })();

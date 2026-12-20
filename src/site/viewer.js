@@ -3,7 +3,7 @@
 import { SHOWCASE } from "./showcase.js";
 import { createStage, STAGE_SCENES } from "../renderer/scene/stage.js";
 import { createGlbHeadphones, XM4_CREDIT, XM4_FINISHES } from "../renderer/scene/xm-glb.js";
-import { createMeshWorker } from "../renderer/scene/mesh-worker-client.js";
+import { loadMesh } from "./load-mesh.js";
 import { MODELS, sceneState } from "../renderer/models.js";
 import { DEFAULT_STATE } from "../protocol/session.js";
 import { DEFAULT_STATE as SC_DEFAULT } from "../protocol/soundcore/session.js";
@@ -30,7 +30,6 @@ const GESTURES = {
   "swipe-forward": "Swipe forward", "swipe-back": "Swipe back", single: "Single tap", double: "Double tap", triple: "Triple tap", long: "Press and hold",
 };
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 500 }) : setTimeout(r, 60)));
 const t0 = performance.now();
 const log = DEBUG ? (...a) => console.log("[viewer]", Math.round(performance.now() - t0), ...a) : () => {};
@@ -39,6 +38,7 @@ function init(root) {
   const canvasBox = root.querySelector(".viewer-canvas");
   const brandsEl = root.querySelector(".viewer-brands");
   const tabs = root.querySelector(".viewer-tabs");
+  const comparison = document.querySelector(".viewer-comparison");
   const info = root.querySelector(".viewer-info");
   const chip = root.querySelector(".viewer-chip");
   const status = root.querySelector(".viewer-status");
@@ -69,6 +69,8 @@ function init(root) {
     info.innerHTML = `<b>${p[0]}</b><span>${p[1]}</span>`;
     info.classList.add("on");
   };
+  let visible = true;
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(root);
   let chipTimer = 0;
   const stage = createStage(canvasBox, {
     model: MODELS[model].scene,
@@ -77,6 +79,7 @@ function init(root) {
     maxPixelRatio: 1.5,
     transition: true,
     precompile: true,
+    isVisible: () => visible,
     onHover: (part) => { canvasBox.title = part && PARTS[part] ? PARTS[part][0] : ""; },
     onPick: (part) => { showInfo(part); if (part) stage.focus(part); },
     onGesture: (g) => {
@@ -88,12 +91,6 @@ function init(root) {
   });
   log("stage created");
   if (reduced) stage.setAutoRotate(false);
-
-  // Don't do background work while someone is dragging the model.
-  let dragging = false;
-  canvasBox.addEventListener("pointerdown", () => { dragging = true; });
-  addEventListener("pointerup", () => { dragging = false; });
-  addEventListener("pointercancel", () => { dragging = false; });
 
   /* ---------------- device picker ---------------- */
   const makeBtn = (label, dataset) => {
@@ -112,6 +109,13 @@ function init(root) {
   };
   const syncPicker = () => {
     const g = groupOf(model);
+    const details = document.querySelector(`.device[data-id="${model}"] .comparison`)?.cloneNode(true);
+    if (details && comparison) {
+      details.open = !!comparison.querySelector("details[open]");
+      details.querySelector("summary").removeAttribute("aria-controls");
+      details.querySelector(".control-count").prepend(MODELS[model].name + " · ");
+      comparison.replaceChildren(details);
+    }
     if (tabs.dataset.brand !== g.brand) fillModels(g);
     for (const b of brandsEl.children) {
       const on = b.dataset.brand === g.brand;
@@ -162,20 +166,17 @@ function init(root) {
   });
 
   /* ---------------- getting models ready ---------------- */
-  const meshes = createMeshWorker(all.map((id) => MODELS[id].scene), new URL("mesh-worker.js", location.href));
   // A scene is "ready" once its geometry exists and its shaders and textures are on the GPU, so showing it
   // never stalls a frame. The scene the stage starts on is ready from the start.
   const initialScene = MODELS[model].scene;
   const warmDone = new Set([initialScene]);
   const preparing = new Map();
-  // The first scene is already on the stage. It must remain selectable while the
-  // worker is still booting and has not yet told us which scenes it owns.
-  const isReady = (scene) => warmDone.has(scene) && (scene === initialScene || meshes.ready(scene));
+  const isReady = (scene) => warmDone.has(scene);
   const prepare = (scene) => {
     if (isReady(scene)) return Promise.resolve();
     if (!preparing.has(scene)) {
       preparing.set(scene, (async () => {
-        await meshes.get(scene);
+        await loadMesh(scene);
         try { await stage.warm(scene); } catch (e) { console.warn("warm", scene, e); }
         warmDone.add(scene);
         log("ready", scene);
@@ -184,7 +185,29 @@ function init(root) {
     return preparing.get(scene);
   };
 
-  // The "Building model…" overlay shows only while the *selected* model isn't ready.
+  // Give an intentional hover or keyboard focus a head start. Avoid
+  // speculative downloads on slow or metered connections.
+  const connection = navigator.connection;
+  if (!connection?.saveData && !/2g/.test(connection?.effectiveType)) {
+    let timer;
+    const cancel = () => clearTimeout(timer);
+    const anticipate = (e) => {
+      cancel();
+      const b = e.target.closest("button");
+      if (!b || e.pointerType === "touch") return;
+      const { id, brand } = b.dataset;
+      const next = id || lastOf[brand] || groups.find((g) => g.brand === brand)?.ids[0];
+      if (!next || next === model) return;
+      timer = setTimeout(() => {
+        if (visible && !preparing.size) prepare(MODELS[next].scene).catch(console.warn);
+      }, 160);
+    };
+    const picker = root.querySelector(".viewer-picker");
+    picker.addEventListener("pointerover", anticipate);
+    picker.addEventListener("focusin", anticipate);
+    for (const event of ["pointerout", "focusout", "click"]) picker.addEventListener(event, cancel);
+  }
+
   let token = 0;
   function select(id) {
     if (!MODELS[id] || id === model) return;
@@ -195,6 +218,7 @@ function init(root) {
     syncPicker();
     info.classList.remove("on");
     const scene = MODELS[id].scene;
+    loadDetail(scene);
     if (isReady(scene)) {
       root.classList.remove("building");
       stage.setModel(scene);
@@ -236,53 +260,36 @@ function init(root) {
   });
   root.querySelector("[data-reset]").addEventListener("click", () => stage.resetView());
 
-  // The detailed over-ear models load in the background; built-in ones show until then. Each is prepared
-  // before it replaces the built-in one, so the swap doesn't stall.
-  const load = (file, scene, opts) => fetch(file)
-    .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    .then((buf) => createGlbHeadphones(buf, { dracoPath: "draco/", ...opts }))
-    .then(async (api) => {
-      log("glb parsed", scene);
+  // Keep the built-in model interactive during the optional detail upgrade.
+  const detailed = new Set();
+  async function loadDetail(scene) {
+    if (detailed.has(scene) || !["overear", "overear-xm4"].includes(scene)) return;
+    detailed.add(scene);
+    const xm4 = scene === "overear-xm4";
+    try {
+      const response = await fetch(xm4 ? "models/xm4.glb" : "models/xm5.glb");
+      if (!response.ok) throw new Error(response.status);
+      const opts = xm4 ? { credit: XM4_CREDIT, finishes: XM4_FINISHES } : { finish: "black" };
+      const api = await createGlbHeadphones(await response.arrayBuffer(), { dracoPath: "draco/", ...opts });
       await idle();
       await stage.warm(scene, api);
       stage.upgradeModel(scene, api);
       warmDone.add(scene);
       log("glb installed", scene);
-    });
-  status.textContent = "Loading detailed models…";
-  // One after the other, so only one model's setup work lands on the page at a time.
-  (async () => {
-    for (const [file, scene, opts] of [
-      ["models/xm5.glb", "overear", { finish: "black" }],
-      ["models/xm4.glb", "overear-xm4", { credit: XM4_CREDIT, finishes: XM4_FINISHES }],
-    ]) {
-      if (!all.some((id) => MODELS[id].scene === scene)) continue;
-      try { await load(file, scene, opts); } catch (e) { console.warn("model", file, e); }
-      await idle();
+    } catch (error) {
+      detailed.delete(scene);
+      console.warn("Detailed model", scene, error);
     }
-    status.textContent = "Drag to turn · click a part · tap the touch panel";
-    // Then get every other model ready in the background, one at a time, nearest the current brand first.
-    const scenes = [...new Set([...groupOf(model).ids, ...all].map((id) => MODELS[id].scene))];
-    for (const scene of scenes) {
-      while (dragging) await sleep(150);
-      await prepare(scene);
-      await idle();
-    }
-    log("all ready");
-  })();
+  }
+  status.textContent = "Drag to turn · click a part · tap the touch panel";
+  loadDetail(initialScene);
 
   if (DEBUG) window.__viewer = { stage, select, createGlbHeadphones, prepare, isReady, root };
   log("init done");
 }
 
-// Start when the viewer comes near the screen, so the page itself loads fast.
+// main.js loads this bundle as the viewer approaches the screen.
 const root = document.getElementById("viewer");
 if (root) {
-  const io = new IntersectionObserver((entries) => {
-    if (entries.some((e) => e.isIntersecting)) {
-      io.disconnect();
-      try { init(root); } catch (e) { root.classList.add("failed"); console.error(e); }
-    }
-  }, { rootMargin: "400px" });
-  io.observe(root);
+  try { init(root); } catch (e) { root.classList.add("failed"); console.error(e); }
 }

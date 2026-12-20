@@ -3,7 +3,7 @@
 // looks like the real thing. Nothing here is sent on its own: every control goes through actions.jbl (src/renderer/store.js).
 import { h, icon } from "./dom.js";
 import { card, toggle, segmented, selectRow, slider, note, bind } from "./controls.js";
-import { specOf, demoSpec, SPATIAL_MODES, AUTO_OFF_MINUTES, BUTTONS, BUTTON_ACTIONS, ANC_BUTTON_ACTIONS, TAG, BALANCE_P4, BALANCE_RACE, AMBIENT_LEVEL_RANGE } from "../../protocol/jbl/commands.js";
+import { specOf, demoSpec, staticHas, SPATIAL_MODES, AUTO_OFF_MINUTES, BUTTONS, BUTTON_ACTIONS, ANC_BUTTON_ACTIONS, TAG, BALANCE_P4, BALANCE_RACE, AMBIENT_LEVEL_RANGE } from "../../protocol/jbl/commands.js";
 import { modelInfo } from "../models.js";
 import { actions } from "../store.js";
 
@@ -20,25 +20,6 @@ const MODE_TEXT = {
   talk: "Lowers the music and lets voices through (TalkThru).",
   off: "No noise control. The headphones play as they are.",
 };
-
-/** Which settings a model has before it has said so itself (the protocol table, for the preview and the demo). */
-function staticHas(spec, feature) {
-  const race = spec.protocol === "race", earbuds = spec.kind === "earbuds", hasNoise = spec.modes.length > 0;
-  switch (feature) {
-    case "noise": return hasNoise;
-    case "ambientLevel": return race && !earbuds && hasNoise;
-    case "voiceAware": return race ? !earbuds : true;
-    case "spatial": return !race && hasNoise && !/^(vibe|wave)/.test(spec.id);
-    case "balance": return !earbuds;
-    case "prompts": return !earbuds;
-    case "autoOff": return true;
-    case "volumeLimit": return race && !earbuds;
-    case "inEar": return race && earbuds;
-    case "buttons": return !!spec.buttons;
-    case "ancButton": return !!spec.buttons;
-    default: return false;
-  }
-}
 
 function setup(ctx) {
   const M = modelInfo(ctx.store.model);

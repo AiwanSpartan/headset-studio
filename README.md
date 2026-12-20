@@ -46,6 +46,21 @@ and 2 are left alone), so they work on both headsets.
 Only one app at a time can hold a device's control channel. If Sony's or soundcore's own Windows app
 (or a second copy of this one) is connected, the app reports that the channel is busy.
 
+## Website
+
+Run `npm run build:site` to refresh the static files in `site/` and `npm run test:site` to check the
+comparisons and meshes. Serve that folder over HTTP to preview the viewer. The build reuses the app’s
+incremental mesh bake. The viewer fetches compressed meshes on demand, with local generation as a fallback.
+
+The device grid and viewer use the same comparisons. `src/site/desktop-settings.js` maps each model’s
+capabilities to adjustable controls. `src/site/phone-settings.js` lists the reviewed phone features and
+sources separately. Add a phone profile when adding a model. Mark shared family evidence as an estimate
+and leave the phone list empty when there is no compatible companion app.
+
+The phone-only percentage counts missing features divided by the phone checklist size. Studio-only
+percentages use the Windows list as their denominator. Each setting or tool counts once. Undocumented
+controls, firmware differences and read-only information don’t establish exclusivity.
+
 ## Connection
 
 | Path | How it works | Status |

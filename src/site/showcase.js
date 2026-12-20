@@ -1,5 +1,4 @@
-// Which models the website shows, per brand pill: one per 3D model. The live viewer and the device cards
-// (written into site/index.html by scripts/build-site.mjs) both read this list; the search covers every model.
+// The live viewer's picks per brand. The device grid puts these first, then includes every sibling.
 // A model whose 3D scene or cut-out picture isn't there yet is left out, so this list may run ahead of them.
 export const SHOWCASE = [
   {

@@ -6,9 +6,11 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:site": "node scripts/build-site.mjs",
     "watch": "node scripts/build.mjs --watch",
     "start": "node scripts/build.mjs && electron .",
     "test": "node scripts/test-protocol.mjs",
+    "test:site": "node scripts/test-site.mjs",
     "bake": "node scripts/bake-meshes.mjs",
     "build:bridge": "node scripts/build-bridge.mjs",
     "dist": "node scripts/build-bridge.mjs && node scripts/bake-meshes.mjs && node scripts/build.mjs && electron-builder --win nsis --publish never",

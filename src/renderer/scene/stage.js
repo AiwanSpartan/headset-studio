@@ -65,7 +65,7 @@ export const STAGE_SCENES = new Set([
   "huawei-studio",
 ]);
 
-export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true, maxPixelRatio = 2, transition = false, precompile = false }) {
+export function createStage(container, { model = "overear", getState, onPick, onHover, onGesture, sidebarWidth = () => 0, zoom = true, maxPixelRatio = 2, transition = false, precompile = false, isVisible = () => true }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -391,7 +391,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
 
   function frame(now) {
     requestAnimationFrame(frame);
-    if (document.hidden) { last = now; return; }
+    if (document.hidden || !isVisible()) { last = now; return; }
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     clock += dt;

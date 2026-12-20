@@ -89,6 +89,25 @@ export const JBL_MODELS = [
 
 export const SPECS = Object.fromEntries(JBL_MODELS.map((m) => [m.id, m]));
 export const specOf = (id) => SPECS[id] || SPECS["jbl-generic"];
+
+/** Which settings a model has before it has said so itself (the protocol table, for the preview and the demo). */
+export function staticHas(spec, feature) {
+  const race = spec.protocol === "race", earbuds = spec.kind === "earbuds", hasNoise = spec.modes.length > 0;
+  switch (feature) {
+    case "noise": return hasNoise;
+    case "ambientLevel": return race && !earbuds && hasNoise;
+    case "voiceAware": return race ? !earbuds : true;
+    case "spatial": return !race && hasNoise && !/^(vibe|wave)/.test(spec.id);
+    case "balance": return !earbuds;
+    case "prompts": return !earbuds;
+    case "autoOff": return true;
+    case "volumeLimit": return race && !earbuds;
+    case "inEar": return race && earbuds;
+    case "buttons": return !!spec.buttons;
+    case "ancButton": return !!spec.buttons;
+    default: return false;
+  }
+}
 /** A model with no documented protocol still has a demo: it behaves like Protocol4 there. Real links get nothing sent. */
 export const demoSpec = (spec) => (spec.protocol ? spec : { ...spec, protocol: "p4", modes: NC4, asc: spec.kind === BUDS, buttons: spec.kind !== BUDS, demoOnly: true });
 /** The transport a model's protocol needs: BLE GATT (Protocol4), RFCOMM (RACE), or none (demo only). */
