@@ -1,5 +1,6 @@
 // The website's live 3D viewer: the app's own stage and models, running in the browser.
 // Built into site/viewer.js by scripts/build-site.mjs.
+import { SHOWCASE } from "./showcase.js";
 import { createStage, STAGE_SCENES } from "../renderer/scene/stage.js";
 import { createGlbHeadphones, XM4_CREDIT, XM4_FINISHES } from "../renderer/scene/xm-glb.js";
 import { createMeshWorker } from "../renderer/scene/mesh-worker-client.js";
@@ -9,19 +10,6 @@ import { DEFAULT_STATE as SC_DEFAULT } from "../protocol/soundcore/session.js";
 
 // The devices the picker offers: a brand row, then that brand's models. To add one, add its id here (the key
 // of its MODELS entry). An id with no MODELS entry yet is skipped, so this list can run ahead of the catalogue.
-const DEVICES = [
-  { brand: "Sony", ids: ["xm6", "xm5", "xm4", "wfxm5", "wfxm4", "linkbudss"] },
-  { brand: "soundcore", ids: ["liberty"] },
-  {
-    brand: "Samsung",
-    ids: ["galaxybuds", "galaxybudsplus", "galaxybudslive", "galaxybudspro", "galaxybuds2", "galaxybuds2pro", "galaxybudsfe", "galaxybuds3", "galaxybuds3pro"],
-  },
-  {
-    brand: "JBL",
-    ids: ["tourone-m3", "live-780nc", "tune-780nc", "tune-680nc", "tour-pro-3", "live-beam-4", "live-buds-4", "live-flex-4", "tune-beam-3", "tune-buds-3", "tune-flex-3"],
-  },
-  { brand: "Bowers & Wilkins", ids: ["px7s2", "px7s3", "px8", "pi5s2", "pi7s2", "pi6", "pi8"] },
-];
 // The state a driver's models start from. Any driver not listed uses the Sony shape the 3D effects were written for.
 const DRIVER_DEFAULTS = { soundcore: SC_DEFAULT };
 const DEBUG = location.search.includes("debug");
@@ -57,8 +45,8 @@ function init(root) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // The picker's data: brands that have at least one catalogue model with a stage builder.
-  // This lets DEVICES safely get ahead of scenes added on another branch.
-  const groups = DEVICES.map((g) => ({
+  // This lets SHOWCASE safely get ahead of scenes added on another branch.
+  const groups = SHOWCASE.map((g) => ({
     brand: g.brand,
     ids: g.ids.filter((id) => MODELS[id] && STAGE_SCENES.has(MODELS[id].scene)),
   })).filter((g) => g.ids.length);
