@@ -9,19 +9,22 @@ import { bridge } from "../transports.js";
 const THUMB_KEY = (scene) => `studio.thumb.${scene}`;
 const THUMB_REV_KEY = "studio.thumb.rev";
 // Bump when a scene's visible geometry or its thumbnail presentation changes.
-export const THUMB_REV = 4;
+export const THUMB_REV = 5;
+const SHIPPED = typeof __THUMBS__ !== "undefined" ? __THUMBS__ : []; // scenes whose picture comes with the app
 const SEL_KEY = "studio.homeSel";
 /** Save a rendered picture of a 3D scene ("overear", "earbuds", ...) for the carousel. */
 export function saveThumb(scene, url) { try { if (url) localStorage.setItem(THUMB_KEY(scene), url); } catch {} }
-/** Scenes that need a picture this launch. A revision change intentionally refreshes every scene. */
-export function thumbsToRender(scenes) {
+/** Scenes that need a picture drawn this launch: the ones that don't ship with one (or whose finish was changed: `own`). */
+export function thumbsToRender(scenes, own = []) {
+  scenes = scenes.filter((scene) => own.includes(scene) || !SHIPPED.includes(scene));
   try {
     const stale = Number(localStorage.getItem(THUMB_REV_KEY)) !== THUMB_REV;
     localStorage.setItem(THUMB_REV_KEY, String(THUMB_REV));
+    if (stale) for (const key of Object.keys(localStorage)) if (key.startsWith(THUMB_KEY("")) && key !== THUMB_REV_KEY) localStorage.removeItem(key);
     return stale ? scenes : scenes.filter((scene) => !localStorage.getItem(THUMB_KEY(scene)));
   } catch { return scenes; }
 }
-const thumbOf = (model) => localStorage.getItem(THUMB_KEY(sceneOf(model)));
+const thumbOf = (model) => { const s = sceneOf(model); return localStorage.getItem(THUMB_KEY(s)) || (SHIPPED.includes(s) ? `../dist/thumbs/${s}.webp` : null); };
 const kindLabel = (M) => (M.kind === "earbuds" ? "Wireless earbuds" : "Over-ear headphones");
 const pad = (n) => String(n).padStart(2, "0");
 

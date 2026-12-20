@@ -103,7 +103,7 @@ stage = createStage(stageEl, {
 // a scene on this thread after its transferred geometries have landed in the cache.
 // Workers draw only the home-screen pictures that aren't saved yet.
 const BAKED = typeof __BAKED__ !== "undefined" ? __BAKED__ : []; // scenes whose meshes ship with the app
-const missingThumbs = new Set(thumbsToRender(allScenes()));
+const missingThumbs = new Set(thumbsToRender(allScenes(), (localStorage.getItem("studio.finish") || "black") !== "black" ? ["overear"] : []));
 const meshes = createMeshWorker(allScenes(), new URL("../dist/mesh-worker.js", document.baseURI), {
   thumbnails: (scene) => missingThumbs.has(scene),
   cache: typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : null, // meshes kept between launches of this build

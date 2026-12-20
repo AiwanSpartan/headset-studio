@@ -484,6 +484,9 @@ export function createStage(container, { model = "overear", getState, onPick, on
   const warmed = new WeakSet();
   let warmRT = null;
   const tick = () => new Promise((r) => setTimeout(r, 0));
+  // Let the page breathe only when this slice of work has really taken a while (each timer costs a few ms by itself).
+  let sliceFrom = 0;
+  const breathe = async () => { if (performance.now() - sliceFrom > 8) { await tick(); sliceFrom = performance.now(); } };
   async function warm(id, api) {
     const m = api || built[id] || (builders[id] ? (built[id] = builders[id]()) : null);
     if (!m || warmed.has(m)) return;
@@ -494,10 +497,15 @@ export function createStage(container, { model = "overear", getState, onPick, on
     // compile against the same kind of target the composer uses.
     for (const part of m.root.children.length ? [...m.root.children] : [m.root]) {
       renderer.setRenderTarget(warmRT);
-      let ready;
-      try { ready = renderer.compileAsync(part, camera, scene); } finally { renderer.setRenderTarget(null); }
-      await ready;
-      await tick();
+      // Most parts reuse shaders that earlier models already linked: only wait when there is a new one.
+      const programs = renderer.info.programs.length;
+      let ready = null;
+      try {
+        renderer.compile(part, camera, scene);
+        if (renderer.info.programs.length > programs) ready = renderer.compileAsync(part, camera, scene);
+      } finally { renderer.setRenderTarget(null); }
+      if (ready) await ready;
+      await breathe();
     }
     if (shown) return;
     // Geometry and textures: draw the parts in small batches, so no single frame has to upload everything.
@@ -524,7 +532,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
         renderer.setRenderTarget(warmRT);
         try { renderer.render(scene, camera); } finally { renderer.setRenderTarget(prev); }
         for (const l of batch) l.o.visible = false;
-        if (i < leaves.length) await tick();
+        if (i < leaves.length) await breathe();
       }
     } finally {
       for (const l of leaves) { l.o.visible = l.visible; l.o.frustumCulled = l.culled; }
