@@ -21,6 +21,8 @@ const MODE_TEXT = {
   off: "No noise control. The earbuds play as they are.",
 };
 const PREVIEW = "The app has no confirmed settings for this model yet, so it only reads the battery, name and firmware. Changes you make here only move the 3D preview; nothing is sent to the earbuds.";
+// The captions say "earbuds"; the FreeBuds Studio is an over-ear, so its captions say "headphones".
+const worded = (M, text) => (M.kind === "earbuds" ? text : text.replace("earbud microphones", "headphone microphones").replace(/take an earbud out/g, "take the headphones off").replace(/put it back\b/g, "put them back on").replace(/earbuds/g, "headphones"));
 const opts = (list) => list.map((a) => ({ value: a.key, label: a.label }));
 const sideName = (side) => (side === "L" ? "Left earbud" : "Right earbud");
 
@@ -40,7 +42,7 @@ export function huaweiSoundPanel(ctx) {
       set: (v) => hw.noise(v),
       size: "lg",
     }),
-    (() => { const p = h("p.mode-text"); bind((s) => (p.textContent = MODE_TEXT[s.noise] || "")); return p; })(),
+    (() => { const p = h("p.mode-text"); bind((s) => (p.textContent = worded(M, MODE_TEXT[s.noise] || ""))); return p; })(),
   ];
   if (has("ancLevels")) {
     const levels = CANCEL_LEVELS.filter((l) => l.key !== "dynamic" || has("ancDynamic"));
@@ -55,7 +57,7 @@ export function huaweiSoundPanel(ctx) {
       segmented({ options: opts(AWARE_LEVELS), get: (s) => s.awareLevel, set: (v) => hw.awareLevel(v) }),
     ), (s) => s.noise === "ambient"));
   }
-  if (!has("anc")) kids.push(note(PREVIEW));
+  if (!has("anc")) kids.push(note(worded(M, PREVIEW)));
   cards.push(card("Noise control", "anc", { id: "card-noise" }, ...kids));
 
   /* Equalizer */
@@ -85,7 +87,7 @@ export function huaweiSoundPanel(ctx) {
       h("div.row-head", {}, h("div.row-icon", {}, icon("sound", 17)), h("div.row-text", {}, h("span", {}, "Bluetooth priority"), h("small", {}, "Best sound quality uses a higher-bitrate link, so it can drop out more easily"))),
       segmented({ options: QUALITY.map((q) => ({ value: q.value, label: q.label })), get: (s) => !!s.preferQuality, set: (v) => hw.quality(v) }),
     ));
-    extras.push(note("Changing this can make the earbuds reconnect for a moment."));
+    extras.push(note(worded(M, "Changing this can make the earbuds reconnect for a moment.")));
   }
   if (has("latency")) {
     extras.push(toggle({
@@ -101,6 +103,7 @@ export function huaweiSoundPanel(ctx) {
 /* ------------------------------------------------------------------ Controls */
 
 export function huaweiControlsPanel(ctx) {
+  const M = modelInfo(ctx.store.model);
   const spec = specOf(ctx.store.model);
   const has = (f) => supports(spec, f);
   const out = [];
@@ -110,7 +113,7 @@ export function huaweiControlsPanel(ctx) {
     const kids = [];
     if (has("autoPause")) {
       kids.push(toggle({
-        label: "Pause when removed", sub: "Pauses the music when you take an earbud out and resumes it when you put it back",
+        label: "Pause when removed", sub: worded(M, "Pauses the music when you take an earbud out and resumes it when you put it back"),
         iconName: "ear", get: (s) => s.autoPause, set: (v) => hw.autoPause(v),
       }));
     }
@@ -178,12 +181,12 @@ export function huaweiDevicePanel(ctx) {
   const out = [
     card(null, null, { id: "card-battery", class: "hero" },
       h("div.batt-trio", {}, ...rings),
-      h("div.batt-foot", {}, (() => { const t = h("span"); bind((s, st) => (t.textContent = on(st) ? "Battery as the earbuds report it" : "Connect to read the battery levels")); return t; })()),
+      h("div.batt-foot", {}, (() => { const t = h("span"); bind((s, st) => (t.textContent = on(st) ? worded(M, "Battery as the earbuds report it") : "Connect to read the battery levels")); return t; })()),
     ),
     card("Connection", "bt", { id: "card-conn" },
       h("div.kvs", {},
         info("Status", (s, st) => ({ connected: "Connected", connecting: "Connecting…", idle: "Not connected" })[st.conn.status]),
-        info("Link", (s, st) => ({ native: "Native RFCOMM (Windows)", webserial: "Web Serial", demo: "Demo earbuds" })[st.conn.kind] || null),
+        info("Link", (s, st) => ({ native: "Native RFCOMM (Windows)", webserial: "Web Serial", demo: worded(M, "Demo earbuds") })[st.conn.kind] || null),
         info("Name", (s, st) => (on(st) ? s.deviceName : null)),
         info("Firmware", (s, st) => (on(st) ? s.firmware : null)),
       ),
@@ -191,8 +194,8 @@ export function huaweiDevicePanel(ctx) {
     card("About this model", "info", { id: "card-support" },
       note(spec.control
         ? `Settings for this model come from ${spec.source}. They are experimental: this app has not confirmed them on a real pair yet.`
-        : PREVIEW),
-      note("Only one app can control the earbuds at a time. If Huawei AI Life is connected on your phone and nothing answers, close it first."),
+        : worded(M, PREVIEW)),
+      note(worded(M, "Only one app can control the earbuds at a time. If Huawei AI Life is connected on your phone and nothing answers, close it first.")),
     ),
   ];
   return h("div.panel", {}, ...out);
