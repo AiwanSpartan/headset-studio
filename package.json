@@ -1,6 +1,6 @@
 {
   "name": "headset-studio",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "Unofficial desktop controller for the Sony WH-1000XM6 and soundcore Liberty 4 NC, with an interactive 3D interface",
   "main": "app/main.cjs",
   "private": true,
