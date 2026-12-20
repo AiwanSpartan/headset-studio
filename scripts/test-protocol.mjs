@@ -29,6 +29,14 @@ import * as NT from "../src/protocol/nothing/commands.js";
 import * as NTF from "../src/protocol/nothing/framing.js";
 import { createNothingDemoTransport } from "../src/protocol/nothing/fake-device.js";
 import { NothingSession } from "../src/protocol/nothing/session.js";
+import * as GF from "../src/protocol/google/framing.js";
+import * as GC from "../src/protocol/google/commands.js";
+import { GoogleSession } from "../src/protocol/google/session.js";
+import { createGoogleDemoTransport } from "../src/protocol/google/fake-device.js";
+import * as BF from "../src/protocol/bose/framing.js";
+import * as BO from "../src/protocol/bose/commands.js";
+import { BoseSession } from "../src/protocol/bose/session.js";
+import { createBoseDemoTransport } from "../src/protocol/bose/fake-device.js";
 import { MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, fallbackScene, batteryOf, noiseOf } from "../src/renderer/models.js";
 import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
@@ -786,7 +794,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   assert.equal(MODELS["bw-generic"].driver, "bw");
   assert.ok(matchScore("Px7 S3") >= 2 && matchScore("Pi5 S2") === 3);
-  assert.equal(modelForName("Pixel Buds Pro"), "xm6", "Pixel Buds are not Pi earbuds");
+  assert.equal(modelForName("Pixel Buds Pro"), "pixelbudspro", "Pixel Buds are not Pi earbuds");
   // Real control only where there is evidence.
   assert.deepEqual(Object.keys(BW.SPECS).filter((k) => BW.SPECS[k].writes.size).sort(), ["pi5s2", "px7s3", "px8"]);
   // Stand-ins while a scene is not built: earbuds get an earbud scene, headphones an over-ear one.
@@ -799,6 +807,368 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(noiseOf("px7s3", { noise: "ambient" }), "ambient");
   assert.deepEqual(BW.BLE.names, ["LE_BWHP"]);
   ok("Bowers & Wilkins catalogue (9 models + generic, scenes, per-kind fallback, BLE descriptor)");
+}
+
+// 21. Google Pixel Buds: framing against pbpctrl's own test vectors, then the RPC layer.
+{
+  // pbpctrl libmaestro hdlc tests: CRC-32, address varint, frames with escaping.
+  assert.equal(GF.crc32(Buffer.from("test test test")), 0x235b6a02);
+  assert.equal(GF.crc32(Buffer.from("1234321")), 0xd981751c);
+  assert.deepEqual(GF.encodeAddress(0x01234), [0x68, 0x49]);
+  assert.deepEqual(GF.encodeAddress(0x87654), [0xa8, 0xd8, 0x43]);
+  assert.deepEqual(GF.encodeAddress(0), [0x01]);
+  assert.deepEqual(GF.encodeAddress(0x80), [0x00, 0x03]);
+  assert.deepEqual(GF.encodeAddress(0xffffffff), [0xfe, 0xfe, 0xfe, 0xfe, 0x1f]);
+  assert.deepEqual(GF.decodeAddress([0x10, 0x21]), [0x0808, 2]);
+  assert.deepEqual(Array.from(GF.encodeFrame(0x010203, [])), [0x7e, 0x06, 0x08, 0x09, 0x03, 0x8b, 0x3b, 0xf7, 0x42, 0x7e]);
+  const withData = [0x7e, 0x06, 0x08, 0x09, 0x03, 0x05, 0x06, 0x07, 0x7d, 0x5d, 0x7d, 0x5e, 0x7f, 0xff, 0xe6, 0x2d, 0x17, 0xc6, 0x7e];
+  assert.deepEqual(Array.from(GF.encodeFrame(0x010203, [0x05, 0x06, 0x07, 0x7d, 0x7e, 0x7f, 0xff])), withData);
+  // Decoding: whole, split anywhere, glued together, damaged.
+  const p = new GF.HdlcParser();
+  const want = { address: 0x010203, control: 3, data: Uint8Array.from([0x05, 0x06, 0x07, 0x7d, 0x7e, 0x7f, 0xff]) };
+  assert.deepEqual(p.push(withData), [want]);
+  const got = [];
+  for (let i = 0; i < withData.length; i++) got.push(...p.push([withData[i]]));
+  assert.deepEqual(got, [want], "one byte at a time");
+  assert.deepEqual(p.push([...withData, ...withData]), [want, want], "two frames in one read");
+  const bad = withData.slice(); bad[12] ^= 0x01;
+  assert.equal(p.push(bad)[0].error, "bad checksum");
+  assert.deepEqual(p.push(withData), [want], "recovers after a damaged frame");
+  // Pigweed's name hashes (pbpctrl's id tests).
+  assert.equal(GF.idHash("maestro_pw.Maestro"), 0x7ede71ea);
+  assert.equal(GF.idHash("GetSoftwareInfo"), 0x7199fa44);
+  assert.equal(GF.idHash("SubscribeToSettingsChanges"), 0x2821adf5);
+  assert.equal(GF.addressFor(18), 2688); // peers MaestroA (10) -> case (2): (10 << 6) | (2 << 10)
+  assert.equal(GF.addressFor(19), (10 << 6) | (3 << 10));
+  // RpcPacket: zero fields are left out; round trip.
+  const pkt = { type: 0, channel: 19, service: GC.SERVICE_ID, method: GC.METHOD.getSoftwareInfo, payload: new Uint8Array(0), status: 0, call: 0 };
+  const enc = GF.encodePacket(pkt);
+  assert.deepEqual(Array.from(enc.slice(0, 2)), [0x10, 19], "channel_id is field 2 (tag 0x10); the zero type is not written");
+  assert.deepEqual(GF.decodePacket(enc), pkt);
+  assert.deepEqual(GF.decodePacket(GF.encodePacket({ ...pkt, type: 1, status: 5, call: 0xffffffff, payload: Uint8Array.from([1, 2, 3]) })), { ...pkt, type: 1, status: 5, call: 0xffffffff, payload: Uint8Array.from([1, 2, 3]) });
+  ok("Google framing: pbpctrl's CRC, address, escape and name-hash vectors; chunked and damaged frames");
+}
+
+// 22. Google messages: byte-exact settings, allow-list.
+{
+  const nums = (r) => Array.from(r.payload);
+  // WriteSettingMsg { setting = 4: SettingValue { current_ancr_state = 13: Aware (3) } }
+  assert.deepEqual(nums(GC.Set.noise("ambient")), [0x22, 0x02, 0x68, 0x03]);
+  assert.deepEqual(nums(GC.Set.noise("off")), [0x22, 0x02, 0x68, 0x01]);
+  assert.deepEqual(nums(GC.Set.noise("adaptive")), [0x22, 0x02, 0x68, 0x04]);
+  // multipoint (field 11, bool) on and off: oneof members are written even when false
+  assert.deepEqual(nums(GC.Set.bool("multipoint", true)), [0x22, 0x02, 0x58, 0x01]);
+  assert.deepEqual(nums(GC.Set.bool("multipoint", false)), [0x22, 0x02, 0x58, 0x00]);
+  // ReadSettingMsg { settings_id = 4: CURRENT_ANCR_STATE (13) }
+  assert.deepEqual(nums(GC.Get.setting(13)), [0x20, 0x0d]);
+  // 5-band EQ: floats, zero bands left out
+  assert.deepEqual(nums(GC.Set.eq({ lowBass: 0, bass: 2.5, mid: 0, treble: -1.5, upperTreble: 0 })), [0x22, 0x0d, 0x82, 0x01, 0x0a, 0x15, 0x00, 0x00, 0x20, 0x40, 0x25, 0x00, 0x00, 0xc0, 0xbf]);
+  assert.deepEqual(nums(GC.Set.eq({ bass: 99 })).slice(-4), [0x00, 0x00, 0xc0, 0x40], "clamped to +6 dB");
+  // balance: pbpctrl's VolumeAsymmetry conversion
+  for (let i = 0; i <= 200; i++) assert.equal(GC.balanceToRaw(GC.rawToBalance(i)), i);
+  assert.equal(GC.balanceToRaw(0), 0); assert.equal(GC.balanceToRaw(1), 1); assert.equal(GC.balanceToRaw(-1), 2); assert.equal(GC.balanceToRaw(100), 199);
+  // hold gestures: left -> assistant (6), right -> noise control (5)
+  const hold = GC.Set.holdGesture("assistant", "anc");
+  assert.deepEqual(nums(hold), [0x22, 0x0e, 0x3a, 0x0c, 0x0a, 0x04, 0x22, 0x02, 0x08, 0x06, 0x12, 0x04, 0x22, 0x02, 0x08, 0x05]);
+  assert.deepEqual(GC.decodeSetting(hold.payload).patch, { holdLeft: "assistant", holdRight: "anc" }, "a write and a reply share one layout");
+  assert.deepEqual(GC.decodeSetting(GC.Set.noise("adaptive").payload).patch, { noise: "adaptive" });
+  assert.deepEqual(GC.decodeSetting(GC.Set.balance(-35).payload).patch, { balance: -35 });
+  assert.deepEqual(GC.decodeSetting(GC.Set.ancLoop({ active: true, off: false, aware: true, adaptive: false }).payload).patch, { loopActive: true, loopOff: false, loopAware: true, loopAdaptive: false });
+  assert.throws(() => GC.Set.ancLoop({ active: true, off: false, aware: false, adaptive: false }), /two modes/);
+  // Decoding a runtime packet and a software info packet
+  const rt = GF.pbBytes(6, [...GF.pbBytes(1, [...GF.pbVarint(1, 72), ...GF.pbVarint(2, 1)]), ...GF.pbBytes(2, [...GF.pbVarint(1, 88), ...GF.pbVarint(2, 2)]), ...GF.pbBytes(3, GF.pbVarint(1, 85))]);
+  assert.deepEqual(GC.decodeRuntime(Uint8Array.from(rt)), { batteryCase: 72, chargingCase: false, batteryL: 88, chargingL: true, batteryR: 85, chargingR: false });
+  // Allow-list
+  const spec = GC.SPECS["pixel-buds-pro"];
+  const pk = (r) => ({ ...r, status: 0 });
+  assert.equal(GC.guard(pk(GC.Get.software()), spec), null);
+  assert.equal(GC.guard(pk(GC.Set.noise("anc")), spec), null);
+  assert.equal(GC.guard(pk(GC.cancel("subscribeSettings")), spec), null);
+  assert.match(GC.guard(pk(GC.cancel("writeSetting")), spec), /subscriptions/);
+  const raw = (method, payload) => ({ type: 0, service: GC.SERVICE_ID, method: GC.METHOD[method], payload: Uint8Array.from(payload) });
+  assert.match(GC.guard(raw("getHardwareInfo", []), spec), /never sent/);
+  assert.match(GC.guard(raw("setWallClock", []), spec), /never sent/);
+  assert.match(GC.guard(raw("subscribeOobe", []), spec), /never sent/);
+  assert.match(GC.guard(raw("writeSetting", [0x22, 0x02, 0x08, 0x01]), spec), /firmware updates/, "auto OTA is refused");
+  assert.match(GC.guard(raw("writeSetting", [0x22, 0x02, 0x28, 0x01]), spec), /diagnostics/, "diagnostics is refused");
+  assert.match(GC.guard(raw("writeSetting", [0x22, 0x02, 0x18, 0x01]), spec), /setup/, "the setup flag is refused");
+  assert.match(GC.guard(raw("readSetting", [0x20, 0x01]), spec), /firmware updates/);
+  assert.match(GC.guard(raw("writeSetting", [0x22, 0x04, 0x58, 0x01, 0x20, 0x01]), spec), /exactly one/);
+  assert.match(GC.guard({ ...pk(GC.Set.noise("anc")), service: 1234 }, spec), /not the Maestro/);
+  assert.match(GC.guard(pk(GC.Set.noise("anc")), GC.SPECS["google-generic"]), /read-only/);
+  assert.match(GC.guard({ ...pk(GC.Get.software()), method: 0x1234 }, spec), /unknown call/);
+  ok("Google messages: byte-exact settings, balance and EQ encodings, update / diagnostics / identity calls refused");
+}
+
+// 23. Google sessions against the simulated earbuds: channel search, every setting round-trips, refusals.
+{
+  const settle = async (s) => { while (s.queue.length || s.timer || s.inflight) await sleep(30); await sleep(380); };
+  async function exercise(id) {
+    const spec = GC.SPECS[id];
+    const t = createGoogleDemoTransport(id);
+    const s = new GoogleSession(t, id);
+    const logs = [];
+    s.on("log", (l) => logs.push(l));
+    s.start();
+    for (let i = 0; i < 150 && !s.state.ready; i++) await sleep(30);
+    assert.equal(s.state.ready, true, `${id} ready`);
+    assert.equal(s.channel, 19, "found the channel the earbuds announced on");
+    assert.ok(s.state.firmware && s.state.batteryL > 0 && s.state.batteryR > 0 && s.state.batteryCase > 0, `${id} reports firmware and all three batteries`);
+    assert.equal(s.state.chargingR, true);
+    let n = 0;
+    const check = async (label, reqs, expected) => {
+      s.send(reqs); await settle(s);
+      for (const [k, v] of Object.entries(expected)) assert.deepEqual(s.state[k], v, `${id}: ${label} -> ${k}`);
+      n++;
+    };
+    for (const m of spec.modes) await check(`noise ${m}`, GC.Set.noise(m), { noise: m });
+    for (const k of ["ohd", "gestures", "multipoint", "volumeEq", "mono", "speech"]) {
+      await check(`${k} off`, GC.Set.bool(k, false), { [k]: false });
+      await check(`${k} on`, GC.Set.bool(k, true), { [k]: true });
+    }
+    await check("hold gestures", GC.Set.holdGesture("assistant", "anc"), { holdLeft: "assistant", holdRight: "anc" });
+    await check("hold gestures back", GC.Set.holdGesture("anc", "assistant"), { holdLeft: "anc", holdRight: "assistant" });
+    await check("noise loop", GC.Set.ancLoop({ active: true, off: false, aware: true, adaptive: false }), { loopActive: true, loopOff: false, loopAware: true, loopAdaptive: false });
+    await check("equalizer", GC.Set.eq({ lowBass: -6, bass: 2.5, mid: 0, treble: -1.5, upperTreble: 6 }), { eq: { lowBass: -6, bass: 2.5, mid: 0, treble: -1.5, upperTreble: 6 } });
+    await check("balance left", GC.Set.balance(-35), { balance: -35 });
+    await check("balance right", GC.Set.balance(100), { balance: 100 });
+    await check("balance centre", GC.Set.balance(0), { balance: 0 });
+    if (!spec.modes.includes("adaptive")) {
+      // The earbuds refuse a noise mode they do not have (the app never offers it, but the device is the judge).
+      s.send(GC.Set.noise("adaptive")); await settle(s);
+      assert.equal(s.state.noise, "off", "the refused mode is read back as it really is");
+      assert.ok(logs.some((l) => l.kind === "warn" && /refused/.test(l.text)));
+    }
+    // A battery notification from the earbuds updates the app
+    t.device.setBattery("left", 41, true); await sleep(120);
+    assert.equal(s.state.batteryL, 41); assert.equal(s.state.chargingL, true);
+    // Things the app must never send, even when asked
+    for (const bad of [GC.Get.software(), { type: 0, service: GC.SERVICE_ID, method: GC.METHOD.getHardwareInfo, payload: new Uint8Array(0), label: "hw" }, { type: 0, service: GC.SERVICE_ID, method: GC.METHOD.writeSetting, payload: Uint8Array.from([0x22, 0x02, 0x08, 0x01]), label: "ota" }]) s.send(bad);
+    s.sendRaw("writeSetting", [0x22, 0x02, 0x28, 0x01]);
+    await settle(s);
+    assert.ok(logs.filter((l) => l.kind === "err").length >= 3, `${id}: forbidden messages refused`);
+    assert.deepEqual(t.device.unexpected, [], `${id}: only allow-listed calls were sent`);
+    assert.ok(!t.device.received.includes("getHardwareInfo"));
+    s.close(); t.close();
+    return n;
+  }
+  const ids = ["pixel-buds-pro", "pixel-buds-pro2"];
+  const counts = await Promise.all(ids.map(exercise));
+  ok(`simulated Google sessions: ${ids.length} models, ${counts.reduce((a, b) => a + b, 0)} settings round-tripped`);
+
+  // The generic model only reads battery and versions: a write never leaves the app.
+  const t = createGoogleDemoTransport("google-generic");
+  const s = new GoogleSession(t, "google-generic");
+  const logs = []; s.on("log", (l) => logs.push(l));
+  s.start(); for (let i = 0; i < 100 && !s.state.ready; i++) await sleep(30);
+  assert.equal(s.state.ready, true);
+  for (let i = 0; i < 50 && !(s.state.batteryL > 0); i++) await sleep(30);
+  assert.ok(s.state.batteryL > 0 && s.state.firmware, JSON.stringify(s.state));
+  s.send(GC.Set.noise("off")); await sleep(300);
+  assert.ok(logs.some((l) => l.kind === "err" && /read-only/.test(l.text)));
+  assert.deepEqual(t.device.received.filter((m) => m !== "getSoftwareInfo" && m !== "subscribeRuntimeInfo" && m !== "subscribeSettings" && !m.startsWith("cancel")), [], "generic sends no settings reads or writes");
+  s.close(); t.close();
+
+  // Channel search: the earbuds stay silent at first (a late announcement is lost); the session then asks on each candidate channel
+  // and only channel 24 answers.
+  const t3 = createGoogleDemoTransport("pixel-buds-pro", { channel: 24 });
+  t3.device.close(); // drop the announcement
+  const s3 = new GoogleSession(t3, "pixel-buds-pro");
+  const sent = []; s3.on("frame", (f) => f.dir === "tx" && sent.push(f.bytes));
+  s3.start();
+  await sleep(2700);
+  assert.ok(sent.length >= GF.PROBE_CHANNELS.length, "one read per candidate channel");
+  const back = [];
+  const rp = new GF.RpcParser();
+  for (const b of sent.slice(0, GF.PROBE_CHANNELS.length)) back.push(...rp.push(b));
+  assert.equal(s3.channel, 24, "channel 24 answered, so the session settled on it");
+  assert.deepEqual(back.map((m) => m.packet.channel), GF.PROBE_CHANNELS);
+  assert.ok(back.every((m) => m.packet.method === GC.METHOD.getSoftwareInfo && m.packet.type === 0));
+  s3.close();
+  ok("Google: gives up waiting for the announcement and asks on every candidate channel; generic model never changes anything");
+}
+
+// 24. Google catalogue
+{
+  const names = { "Pixel Buds Pro": "pixelbudspro", "Pixel Buds Pro 2": "pixelbudspro2", "Google Pixel Buds Pro (Aiwan)": "pixelbudspro", "Pixel Buds A-Series": "google-generic", "Pixel Buds": "google-generic" };
+  for (const [n, id] of Object.entries(names)) assert.equal(modelForName(n), id, n);
+  assert.equal(MODELS.pixelbudspro.scene, "google-pixel-buds-pro"); assert.equal(MODELS.pixelbudspro2.scene, "google-pixel-buds-pro2");
+  for (const id of ["pixelbudspro", "pixelbudspro2", "google-generic"]) {
+    const m = MODELS[id];
+    assert.equal(m.driver, "google"); assert.equal(m.status, "experimental"); assert.equal(m.kind, "earbuds"); assert.equal(m.brand, "Google");
+    assert.deepEqual(m.uuids, [GC.UUID.maestro]);
+  }
+  assert.deepEqual(MODELS.pixelbudspro2.noise.map((n) => n.value), ["anc", "ambient", "adaptive", "off"]);
+  assert.deepEqual(MODELS.pixelbudspro.noise.map((n) => n.value), ["anc", "ambient", "off"]);
+  assert.deepEqual(MODELS["google-generic"].noise, []);
+  assert.equal(fallbackScene("pixelbudspro"), "sony-wfxm5", "earbud stand-in while the Pixel Buds scenes are not built");
+  assert.deepEqual(batteryOf("pixelbudspro", { batteryL: 80, batteryR: 70, batteryCase: 50, chargingR: true }), { pct: 70, charging: true, parts: { L: 80, R: 70, C: 50 } });
+  assert.equal(noiseOf("pixelbudspro2", { noise: "adaptive" }), "adaptive");
+  assert.ok(matchScore("Pixel Buds Pro") === 3 && matchScore("Pixel Buds A-Series") === 2);
+  assert.equal(modelForName("Px7 S3"), "px7s3");
+  ok("Google catalogue (Pro, Pro 2, generic; scenes, service, noise modes)");
+}
+
+// 25. Bose messages: byte-exact against based-connect and bosectl, allow-list.
+{
+  const nums = (arr) => arr.map((r) => Array.from(BF.encode(r.fblock, r.func, r.op, r.payload)));
+  const qc35 = BO.SPECS.qc35, nc700 = BO.SPECS.nc700, gen = BO.SPECS["bose-generic"];
+  // based-connect: set_noise_cancelling = 01 06 02 01 xx (high 01, low 03, off 00); get firmware = 00 05 01 00; battery 02 02 01 00
+  assert.deepEqual(nums(BO.Set.noise(qc35, "anc")), [[0x01, 0x06, 0x02, 0x01, 0x01]]);
+  assert.deepEqual(nums(BO.Set.noise(qc35, "low")), [[0x01, 0x06, 0x02, 0x01, 0x03]]);
+  assert.deepEqual(nums(BO.Set.noise(qc35, "off")), [[0x01, 0x06, 0x02, 0x01, 0x00]]);
+  assert.deepEqual(nums([BO.Get.one("firmware")]), [[0x00, 0x05, 0x01, 0x00]]);
+  assert.deepEqual(nums([BO.Get.one("battery")]), [[0x02, 0x02, 0x01, 0x00]]);
+  assert.deepEqual(nums([BO.Get.one("init")]), [[0x00, 0x01, 0x01, 0x00]]);
+  // based-connect: auto-off 01 04 02 01 xx (minutes); prompts 01 03 02 01 xx with 0x20 = prompts on, low bits = language
+  assert.deepEqual(nums(BO.Set.autoOff(40)), [[0x01, 0x04, 0x02, 0x01, 40]]);
+  assert.deepEqual(nums(BO.Set.prompts(true, 1)), [[0x01, 0x03, 0x02, 0x01, 0x21]]);
+  assert.deepEqual(nums(BO.Set.prompts(false, 4)), [[0x01, 0x03, 0x02, 0x01, 0x04]]);
+  // bosectl test_nc700: [1.5] SETGET payload [level, 1]; notifications [9.2] 01 00 05 02 37
+  assert.deepEqual(nums(BO.Set.cnc(5)), [[0x01, 0x05, 0x02, 0x02, 0x05, 0x01]]);
+  assert.deepEqual(nums(BO.Set.noise(nc700, "off")), [[0x01, 0x05, 0x02, 0x02, 0x0a, 0x01]]);
+  assert.deepEqual(nums(BO.Set.noise(nc700, "anc")), [[0x01, 0x05, 0x02, 0x02, 0x00, 0x01]]);
+  assert.deepEqual(nums(BO.Set.notifications()), [[0x09, 0x02, 0x02, 0x05, 0x01, 0x00, 0x05, 0x02, 0x37]]);
+  assert.deepEqual(BO.Set.noise(gen, "anc"), [], "a model with no evidence gets no write");
+  assert.throws(() => BO.Set.autoOff(7), /auto-off/);
+  // Real replies (bosectl test_nc700 on firmware 1.8.2, based-connect's acks)
+  const dec = (b, f, hex) => BO.decode({ fblock: b, func: f, payload: Uint8Array.from(Buffer.from(hex, "hex")) });
+  assert.deepEqual(dec(2, 2, "4202d800").patch, { battery: 66 });
+  assert.deepEqual(dec(1, 2, "004e4320373030").patch, { deviceName: "NC 700" });
+  assert.deepEqual(dec(1, 5, "0b0001").patch, { cnc: 0, cncMax: 10, noise: "anc" });
+  assert.deepEqual(dec(1, 5, "0b0501").patch, { cnc: 5, cncMax: 10, noise: "low" });
+  assert.deepEqual(dec(1, 5, "0b0a01").patch, { cnc: 10, cncMax: 10, noise: "off" });
+  assert.equal(dec(0, 5, Buffer.from("1.8.2-11524+e0f7590").toString("hex")).patch.firmware, "1.8.2-11524+e0f7590");
+  assert.deepEqual(dec(1, 6, "030b").patch, { anrRaw: 3, noise: "low" });
+  assert.deepEqual(dec(1, 3, "21").patch, { promptsOn: true, promptLang: 1 });
+  assert.deepEqual(dec(1, 11, "0f0203").patch, { sidetone: 2 });
+  assert.deepEqual(dec(1, 4, "14").patch, { autoOff: 20 });
+  assert.equal(BO.decode({ fblock: 31, func: 3, payload: new Uint8Array(0) }), null);
+  // Framing: a stream with two packets glued together and a stray byte
+  const P = new BF.Parser();
+  const out = P.push([0x02, 0x02, 0x03, 0x01, 0x52, 0x01, 0x06, 0x03, 0x02, 0x01, 0x0b]);
+  assert.equal(out.length, 2); assert.deepEqual(Array.from(out[1].payload), [1, 0x0b]);
+  assert.equal(P.push([0xff, 0x55, 0x02]).length, 0, "an unfinished packet waits");
+  // Allow-list
+  const g = (b, f, op, payload = []) => BO.guard({ fblock: b, func: f, op, payload }, qc35);
+  assert.equal(g(1, 6, 2, [1]), null);
+  assert.match(g(1, 6, 2, [2]), /bad noise/, "wind is never written");
+  assert.match(g(1, 2, 2, [0, 0x41]), /renaming/);
+  assert.match(g(4, 8, 2, [1]), /pairing mode/);
+  assert.match(g(4, 1, 5, [1, 2, 3, 4, 5, 6]), /paired-device/);
+  assert.match(g(4, 2, 2, []), /paired-device/);
+  assert.match(g(5, 1, 2, [0]), /firmware update/);
+  assert.match(g(31, 3, 5, [1]), /only reads and SETGET/, "START is never sent");
+  assert.match(g(1, 5, 2, [1, 1]), /not changed on this model/, "the QC35 has no CNC level");
+  assert.match(g(1, 4, 2, [7]), /bad auto-off/);
+  assert.match(g(3, 3, 1), /not a message this app sends/);
+  assert.match(BO.guard({ fblock: 1, func: 3, op: 2, payload: [0x21] }, nc700), /not changed on this model/);
+  assert.match(BO.guard({ fblock: 1, func: 5, op: 2, payload: [11, 1] }, nc700), /bad noise cancelling level/);
+  assert.match(BO.guard({ fblock: 9, func: 2, op: 2, payload: [1, 2, 3] }, nc700), /notification/);
+  assert.match(BO.guard({ fblock: 1, func: 6, op: 1, payload: [] }, nc700), /not read on this model/);
+  assert.match(BO.guard({ fblock: 1, func: 6, op: 2, payload: [1] }, gen), /not changed/);
+  ok("Bose messages: based-connect and bosectl bytes, real 700 replies, writes the model has no evidence for refused");
+}
+
+// 26. Bose sessions against the simulated headphones.
+{
+  const settle = async (s) => { while (s.queue.length || s.timer || s.inflight) await sleep(30); await sleep(150); };
+  async function exercise(id) {
+    const spec = BO.SPECS[id];
+    const t = createBoseDemoTransport(id);
+    const s = new BoseSession(t, id);
+    const logs = [];
+    s.on("log", (l) => logs.push(l));
+    s.start();
+    for (let i = 0; i < 150 && !s.state.ready; i++) await sleep(30);
+    assert.equal(s.state.ready, true, `${id} ready`);
+    assert.ok(s.state.firmware && s.state.deviceName && s.state.battery > 0, `${id} reports firmware, name and battery`);
+    let n = 0;
+    const check = async (label, reqs, expected) => {
+      s.send(reqs); await settle(s);
+      for (const [k, v] of Object.entries(expected)) assert.deepEqual(s.state[k], v, `${id}: ${label} -> ${k}`);
+      n++;
+    };
+    if (BO.supports(spec, "noise")) for (const m of ["low", "off", "anc"]) await check(`noise ${m}`, BO.Set.noise(spec, m), { noise: m });
+    if (id === "nc700") {
+      assert.equal(t.device.s.notify, true, "the 700's notification set-up was sent first");
+      for (const step of [3, 10, 0]) await check(`level ${step}`, BO.Set.cnc(step), { cnc: step });
+      await check("level clamps", BO.Set.cnc(99), { cnc: 10 });
+    }
+    if (id === "qc35") {
+      assert.equal(t.device.s.inited, true, "the QC35 handshake was sent first");
+      await check("prompts off", BO.Set.prompts(false, s.state.promptLang), { promptsOn: false });
+      await check("prompts on", BO.Set.prompts(true, s.state.promptLang), { promptsOn: true });
+      for (const v of [3, 2, 1, 0]) await check(`self voice ${v}`, BO.Set.sidetone(v), { sidetone: v });
+      for (const o of BO.AUTO_OFF) await check(`auto-off ${o.value}`, BO.Set.autoOff(o.value), { autoOff: o.value });
+    }
+    // Forbidden messages never leave the app
+    s.sendRaw(1, 2, 2, [0, 0x41, 0x42]); s.sendRaw(4, 8, 2, [1]); s.sendRaw(5, 1, 2, [1]); s.sendRaw(31, 3, 5, [1]);
+    await sleep(150);
+    assert.equal(logs.filter((l) => l.kind === "err").length, 4);
+    assert.ok(!logs.some((l) => l.kind === "warn"), `${id}: ${logs.filter((l) => l.kind === "warn").map((l) => l.text).join("; ")}`);
+    assert.deepEqual(t.device.unexpected, [], `${id}: only allow-listed messages were sent`);
+    s.close(); t.close();
+    return n;
+  }
+  const ids = ["qc35", "nc700"];
+  const counts = await Promise.all(ids.map(exercise));
+  ok(`simulated Bose sessions: ${ids.length} models, ${counts.reduce((a, b) => a + b, 0)} settings round-tripped`);
+
+  // A model with no evidence reads and changes nothing
+  const t = createBoseDemoTransport("bose-generic");
+  const s = new BoseSession(t, "bose-generic");
+  const logs = []; s.on("log", (l) => logs.push(l));
+  s.start(); for (let i = 0; i < 100 && !s.state.ready; i++) await sleep(30);
+  assert.ok(s.state.battery > 0 && s.state.firmware);
+  s.send(BO.Set.cnc(5)); s.send({ fblock: 1, func: 6, op: 2, payload: [1], label: "forced" }); await sleep(150);
+  assert.equal(logs.filter((l) => l.kind === "err").length, 2);
+  assert.deepEqual(t.device.received.sort(), ["0.5", "1.2", "2.2"], "generic only reads firmware, name and battery");
+  s.close(); t.close();
+
+  // The QC35 says nothing until its handshake; a session that skipped it would hear silence (the fake enforces this).
+  const quiet = createBoseDemoTransport("qc35");
+  const heard = []; quiet.onData((b) => heard.push(b));
+  quiet.send(BF.encode(0, 5, 1)); await sleep(100);
+  assert.equal(heard.length, 0, "silent before the handshake");
+  quiet.send(BF.encode(0, 1, 1)); await sleep(100);
+  assert.equal(heard.length, 1, "answers after the handshake");
+  quiet.close();
+
+  // A device that answers nothing: the session says so and carries on
+  const mute = { kind: "demo", send() {}, onData() {}, close() {} };
+  const s2 = new BoseSession(mute, "nc700");
+  const l2 = []; s2.on("log", (l) => l2.push(l));
+  s2.start(); await sleep(2700 * 6);
+  assert.ok(l2.some((l) => /No reply/.test(l.text)), "timeouts are reported");
+  s2.close();
+  ok("Bose: unsupported models read only; silence before the QC35 handshake; unanswered requests time out");
+}
+
+// 27. Bose catalogue
+{
+  const names = {
+    "Bose QC35 II": "qc35ii", "Bose QuietComfort 35 II": "qc35ii", "LE-Bose QuietComfort 35": "qc35", "Bose QC35": "qc35",
+    "Bose NC 700": "nc700", "LE-NC 700": "nc700", "Bose Noise Cancelling Headphones 700": "nc700",
+    "Bose QuietComfort Ultra Headphones": "bose-generic", "Bose QuietComfort 45": "bose-generic", "Bose": "bose-generic",
+  };
+  for (const [n, id] of Object.entries(names)) assert.equal(modelForName(n), id, n);
+  for (const id of ["qc35", "qc35ii"]) assert.equal(MODELS[id].scene, "bose-qc35");
+  assert.equal(MODELS.nc700.scene, "bose-nc700");
+  for (const id of ["qc35", "qc35ii", "nc700", "bose-generic"]) {
+    const m = MODELS[id];
+    assert.equal(m.driver, "bose"); assert.equal(m.status, "experimental"); assert.equal(m.kind, "headphones"); assert.equal(m.brand, "Bose");
+    assert.ok(m.uuids.includes(BO.UUID.spp) && m.uuids.includes(BO.UUID.bmap));
+  }
+  assert.deepEqual(MODELS["bose-generic"].uuids, [BO.UUID.bmap, BO.UUID.spp], "newer models use the BMAP record first");
+  assert.deepEqual(MODELS.qc35.noise.map((n) => n.value), ["anc", "low", "off"]);
+  assert.deepEqual(MODELS["bose-generic"].noise, []);
+  assert.deepEqual(Object.keys(BO.SPECS).filter((k) => BO.SPECS[k].writes.size).sort(), ["nc700", "qc35"], "real control only where there is evidence");
+  assert.equal(fallbackScene("nc700"), "overear");
+  assert.deepEqual(batteryOf("nc700", { battery: 66 }), { pct: 66, charging: false, parts: null });
+  assert.equal(noiseOf("qc35", { noise: "low" }), "low");
+  assert.ok(matchScore("Bose QC35 II") === 3 && matchScore("Bose QuietComfort Ultra Headphones") === 2);
+  ok("Bose catalogue (QC35, QC35 II, 700, generic; scenes, services, noise modes)");
 }
 
 // 21. Nothing / CMF framing: the Ear (2) captures from bharadwaj-raju's write-up, the checksum, resynchronising.
@@ -1005,7 +1375,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     "Nothing ear (1)": "nothingear1", "Nothing Ear (2)": "nothingear2", "Nothing ear (a)": "nothingeara", "Nothing Ear": "nothingear2024", "Ear (2024)": "nothingear2024",
     "Nothing Ear (stick)": "nothingstick", "Nothing Ear (open)": "nothingopen", "CMF Buds Pro 2": "cmfbudspro2", "CMF Buds Pro": "cmfbudspro", "CMF Buds 2 Plus": "cmfbuds2plus",
     "CMF Buds 2a": "cmfbuds2a", "CMF Buds 2": "cmfbuds2", "CMF Buds": "cmfbuds", "Nothing Ear (3)": "nothing-generic", "CMF Neckband Pro": "nothing-generic",
-    "Galaxy Buds2 Pro (1234)": "galaxybuds2pro", "Pixel Buds Pro": "xm6",
+    "Galaxy Buds2 Pro (1234)": "galaxybuds2pro", "Pixel Buds Pro": "pixelbudspro",
   };
   for (const [name, id] of Object.entries(expect)) assert.equal(modelForName(name), id, name);
   const nts = Object.values(MODELS).filter((m) => m.driver === "nothing");
@@ -1044,7 +1414,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES, "google-pixel-buds-pro", "google-pixel-buds-pro2", "bose-qc35", "bose-nc700"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }
@@ -1327,7 +1697,7 @@ const HW_FRAMES = {
   assert.deepEqual(Object.keys(HW.SPECS).filter((k) => !HW.SPECS[k].control).sort(), ["huawei-freebuds5", "huawei-generic"]);
   for (const [id, sp] of Object.entries(HW.SPECS)) assert.ok(sp.source || !sp.control, `${id} names its source`);
   assert.ok(matchScore("HUAWEI FreeBuds Pro 3") === 3 && matchScore("HUAWEI FreeBuds 7i") === 2);
-  assert.equal(modelForName("Pixel Buds Pro"), "xm6", "Pixel Buds are not FreeBuds");
+  assert.equal(modelForName("Pixel Buds Pro"), "pixelbudspro", "Pixel Buds are not FreeBuds");
   assert.equal(fallbackScene("huawei-freebuds5i"), "sony-wfxm5");
   assert.equal(fallbackScene("huawei-freebudsstudio"), "overear");
   assert.deepEqual(batteryOf("huawei-pro3", { batteryL: 80, batteryR: 70, batteryCase: 50, chargingR: true }), { pct: 70, charging: true, parts: { L: 80, R: 70, C: 50 } });

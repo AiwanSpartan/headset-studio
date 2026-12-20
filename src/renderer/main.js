@@ -14,11 +14,13 @@ import { bwSoundPanel, bwControlsPanel, bwDevicePanel } from "./ui/bw-panels.js"
 import { huaweiSoundPanel, huaweiControlsPanel, huaweiDevicePanel } from "./ui/huawei-panels.js";
 import { nothingSoundPanel, nothingControlsPanel, nothingDevicePanel } from "./ui/nothing-panels.js";
 import { ACTIONS as NT_ACTIONS } from "../protocol/nothing/commands.js";
+import { googleSoundPanel, googleControlsPanel, googleDevicePanel } from "./ui/google-panels.js";
+import { boseSoundPanel, boseControlsPanel, boseDevicePanel } from "./ui/bose-panels.js";
 import { BUTTON_ACTIONS as JBL_ACTIONS, BUTTONS as JBL_BUTTONS } from "../protocol/jbl/commands.js";
 import { specOf as huaweiSpec, TAP_ACTIONS as HW_TAPS, HOLD_ACTIONS as HW_HOLDS } from "../protocol/huawei/commands.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../protocol/samsung/commands.js";
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
-import { MODELS, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, fallbackSceneFor } from "./models.js";
+import { MODELS, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, fallbackSceneFor } from "./models.js";
 import { bridge } from "./transports.js";
 import { homeScreen, saveThumb, thumbsToRender } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
@@ -45,6 +47,8 @@ const PANEL_BUILDERS = {
   bw: { sound: bwSoundPanel, controls: bwControlsPanel, device: bwDevicePanel },
   huawei: { sound: huaweiSoundPanel, controls: huaweiControlsPanel, device: huaweiDevicePanel },
   nothing: { sound: nothingSoundPanel, controls: nothingControlsPanel, device: nothingDevicePanel },
+  google: { sound: googleSoundPanel, controls: googleControlsPanel, device: googleDevicePanel },
+  bose: { sound: boseSoundPanel, controls: boseControlsPanel, device: boseDevicePanel },
 };
 const SIDEBAR_W = 452;
 
@@ -357,7 +361,7 @@ function selectHotspot(part) {
 let chipTimer = 0;
 const TAP_GLYPH = { single: "•", double: "◉", triple: "⁂", long: "✋" };
 function gestureChip(kind, enabled, side = 1) {
-  if (isBw(store.model)) return; // no touch gestures to show for Bowers & Wilkins yet
+  if (isBw(store.model) || isGoogle(store.model) || isBose(store.model)) return; // no touch gestures to show for these yet
   let g = GESTURES[kind];
   if (isSoundcore(store.model)) {
     const slot = BUTTONS.findIndex((b) => b.gesture === kind && b.side === side);
@@ -445,7 +449,7 @@ subscribe((st, keys, source) => {
   stage.setLive(c.status === "connected");
   stage.hp.setMicGlow(isJbl(st.model) ? s.noise === "ambient" || s.noise === "talk" : isHuawei(st.model) || isNothing(st.model) ? s.noise === "ambient" : isSamsung(st.model) ? s.noise === "ambient" : isSoundcore(st.model) ? s.ambient === "transparency" : s.s2c || (s.noiseMode === "ambient" && s.focusVoice));
   if (c.status === "connecting") stage.hp.setLed("pairing", "#3a8cff");
-  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) || isSamsung(st.model) || isJbl(st.model) || isBw(st.model) || isHuawei(st.model) || isNothing(st.model) ? "#f4f6ff" : "#3a8cff");
+  else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) || isSamsung(st.model) || isJbl(st.model) || isBw(st.model) || isHuawei(st.model) || isNothing(st.model) || isGoogle(st.model) || isBose(st.model) ? "#f4f6ff" : "#3a8cff");
   else stage.hp.setLed("off");
 
   if (c.status === "connected" && c.deviceId) rememberLive(c.deviceId, st.model, s);
@@ -489,7 +493,7 @@ window.addEventListener("keydown", (e) => {
   if (home.open && k !== "escape") return; // the home screen has its own keys
   if (["1", "2", "3"].includes(k)) selectTab(TABS[+k - 1].id);
   else if (k === "n") {
-    const order = ["jbl", "huawei", "nothing"].includes(modelInfo(store.model).driver) ? modelInfo(store.model).noise.map((n) => n.value) : ["anc", "ambient", "off"];
+    const order = ["jbl", "huawei", "nothing", "google", "bose"].includes(modelInfo(store.model).driver) ? modelInfo(store.model).noise.map((n) => n.value) : ["anc", "ambient", "off"];
     if (order.length) actions.setNoiseMode(order[(order.indexOf(noiseOf(store.model, store.state)) + 1) % order.length]);
   } else if (k === "e") { setUI({ explode: !store.ui.explode }); stage.setExplode(store.ui.explode); }
   else if (k === "r") stage.resetView();

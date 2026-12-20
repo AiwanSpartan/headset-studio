@@ -65,7 +65,7 @@ export function deviceCard({ openConnect }) {
     if (c.status === "connected") {
       bits.push(c.kind === "demo" ? "Simulated" : "Connected");
       if (M.driver === "sony" && s.codec) bits.push(s.codec);
-      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw" || M.driver === "huawei" || M.driver === "nothing") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
+      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw" || M.driver === "huawei" || M.driver === "nothing" || M.driver === "google") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
       if (M.driver === "soundcore" && s.ldac) bits.push("LDAC");
       if (M.status !== "verified") bits.push("Experimental");
     } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
@@ -250,6 +250,23 @@ const NOTHING_HOTSPOTS = {
   driver: { label: "Driver", sub: "Sound", tab: "sound", card: "card-eq", explodeOnly: true },
 };
 for (const id of ["nothing-ear1", "nothing-ear", "nothing-ear-a", "nothing-ear-stick", "nothing-ear-open", "cmf-buds", "cmf-buds-pro"]) HOTSPOTS_BY_SCENE[id] = NOTHING_HOTSPOTS;
+// Google Pixel Buds and Bose headphones; cards are in ui/google-panels.js and ui/bose-panels.js.
+const GOOGLE_BUDS_HOTSPOTS = {
+  touch: { label: "Touch pad", sub: "Touch controls", tab: "controls", card: "card-touch" },
+  mics: { label: "Microphones", sub: "Noise control", tab: "sound", card: "card-noise" },
+  tips: { label: "Ear tips", sub: "On-head detection", tab: "controls", card: "card-wear" },
+  case: { label: "Charging case", sub: "Battery levels", tab: "device", card: "card-battery" },
+  driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+const BOSE_OVEREAR_HOTSPOTS = {
+  controls: { label: "Noise button", sub: "Noise cancelling", tab: "sound", card: "card-noise" },
+  mics: { label: "Microphones", sub: "Noise cancelling", tab: "sound", card: "card-noise" },
+  cushion: { label: "Ear pads", sub: "Voice prompts and auto-off", tab: "controls", card: "card-controls" },
+  headband: { label: "Headband", sub: "Connection & info", tab: "device", card: "card-conn" },
+  driver: { label: "Drive unit", sub: "Noise cancelling", tab: "sound", card: "card-noise", explodeOnly: true },
+};
+for (const id of ["google-pixel-buds-pro", "google-pixel-buds-pro2"]) HOTSPOTS_BY_SCENE[id] = GOOGLE_BUDS_HOTSPOTS;
+for (const id of ["bose-qc35", "bose-nc700"]) HOTSPOTS_BY_SCENE[id] = BOSE_OVEREAR_HOTSPOTS;
 export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {

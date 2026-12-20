@@ -308,6 +308,70 @@ Deliberately not sent (the session checks every outgoing message against an allo
 test (`F0 14`, `C0 0A`), the LDAC and codec switches (`F0 1C`, `F0 29`; the earbuds reconnect), personalised noise cancelling (`F0 11`), the device info read (`C0 06`, it carries the serial number),
 and anything else not on the list, which includes every firmware, reset, reboot and debug message.
 
+## Google Pixel Buds protocol (Pixel Buds Pro and Pro 2)
+
+The Pixel Buds Pro speak "Maestro", a [Pigweed](https://pigweed.dev) `pw_rpc` service, over RFCOMM. The message layout, setting ids and
+the HDLC details come from [pbpctrl](https://github.com/qzed/pbpctrl) (MIT / Apache-2.0, tested there on the Pixel Buds Pro). The
+code in `src/protocol/google/` is written from scratch; `npm test` checks the CRC, the HDLC address, the escaping and the name
+hashes against pbpctrl's test vectors.
+
+- RFCOMM service UUID `25e97ff7-24ce-4c4c-8951-f764a708f7b5`.
+- Frame: `7E | address (varint) | 03 | data | CRC-32 (LE) | 7E`, with `7D` / `7E` escaped as `7D, byte ^ 20`. The data is a pw_rpc
+  `RpcPacket` protobuf (type, channel, service id, method id, payload, status, call id); ids are the 65599 hash of the names.
+- The earbuds announce themselves on their own channel (`GetSoftwareInfo`, call id `0xffffffff`). The app waits for that, then asks on
+  every candidate channel (18, 19, 21, 23, 24, 26) and settles on the first one that answers.
+- One call at a time: after the channel is known it subscribes to runtime info (battery, wear state) and to setting changes, reads each
+  setting the model supports, and reads a setting back after every write.
+
+| Setting | Setting id | Models |
+| --- | --- | --- |
+| Battery (left, right, case) and in-case state | runtime-info stream | every model (reads only) |
+| Software versions | `GetSoftwareInfo` | every model (reads only) |
+| Noise control: off, active, transparency (Pro 2 also adaptive) | `13` | Pro, Pro 2 |
+| Conversation detection (speech detection) | `22` | Pro, Pro 2 |
+| Five-band equaliser, -6 to +6 dB | `16` | Pro, Pro 2 |
+| Volume EQ | `15` | Pro, Pro 2 |
+| Balance | `17` | Pro, Pro 2 |
+| Mono audio | `19` | Pro, Pro 2 |
+| Touch gestures; hold gesture per bud (noise control or assistant); noise-control cycle | `4`, `7`, `12` | Pro, Pro 2 |
+| On-head detection, multipoint | `2`, `11` | Pro, Pro 2 |
+
+Only the Pixel Buds Pro and Pro 2 are changed (pbpctrl lists the Pro 2 as recognised but it is not confirmed there). Pixel Buds
+A-Series and any other Pixel Buds are matched by name and only read battery and software versions. The driver keeps an explicit
+allow-list of calls and setting ids and refuses everything else, even through `sendRaw`.
+Deliberately not sent: automatic-update (OTA) and diagnostics settings (`1`, `5`), the setup / out-of-box settings (`3`, `6`),
+the other undocumented settings (`14`, `21`), `GetHardwareInfo` (it returns serial numbers), `SetWallClock`, the out-of-box stream and the
+multipoint, eartip and dosimeter services. Not confirmed on any real earbuds by this app.
+
+## Bose protocol (QuietComfort 35 and Noise Cancelling Headphones 700)
+
+Bose headphones speak BMAP, a small binary protocol, over RFCOMM. The QC35 and the 700 use the standard serial-port record
+(channel 8); newer models announce a Bose-specific service (`00000000-deca-fade-deca-deafdecacaff`, channel 2). Message bytes come from
+[based-connect](https://github.com/Denton-L/based-connect) (GPL-3.0, read for facts only; tested there on the QC35) and
+[bosectl](https://github.com/aaronsb/bosectl) (MIT; tested there on the 700). The code in `src/protocol/bose/` is written from scratch;
+`npm test` checks the bytes against those two projects, including the real 700 replies.
+
+- Packet: `function block | function | operator (low 4 bits) | length | payload`. Operators: get `1`, set-get `2`, status `3`, error `4`,
+  start `5`, result `6`. The parser skips bytes until it finds a plausible header.
+- The app tries the serial-port record first and the BMAP service second (Windows picks the RFCOMM channel from the service UUID).
+- One request at a time, 2.5 s to answer. The QC35 stays silent until a `00 01` handshake read; the 700 answers writes only after it is
+  sent the notification set-up (`09 02`).
+
+| Setting | Block.function | Models |
+| --- | --- | --- |
+| Firmware, name, battery (`02 02`) | `00.05`, `01.02`, `02.02` | every model (reads only) |
+| Noise cancelling: high `1`, low `3`, off `0` | `01.06` | QC35, QC35 II |
+| Noise cancelling level 0-10 (0 is strongest) | `01.05` | Noise Cancelling Headphones 700 |
+| Self voice (sidetone) off / low / medium / high | `01.0B` | QC35, QC35 II |
+| Voice prompts on / off | `01.03` | QC35, QC35 II |
+| Auto-off 5 / 20 / 40 / 60 / 180 minutes or never | `01.04` | QC35, QC35 II |
+
+Only those models are changed. Newer QuietComfort and other Bose names are matched by name and only read name, firmware and battery;
+their values are undocumented. The driver keeps an explicit allow-list and refuses everything else, even through `sendRaw`.
+The QC35's "wind" noise-cancelling value (`2`) is never written. Deliberately not sent: renaming, the paired-device list and pairing mode
+(`04.xx`), firmware update (`05.xx`), the start operator, and button or equaliser writes. Auto-off comes from based-connect alone. A Bose headset
+talks to one app at a time, so close the Bose Music app first. Not confirmed on any real headphones by this app.
+
 ## Code map
 
 ```text
@@ -320,11 +384,15 @@ src/protocol/huawei/    Huawei FreeBuds framing (CRC), allow-listed commands, se
 src/protocol/nothing/   Nothing / CMF RFCOMM framing (CRC-16), commands per model, allow-listed session, simulated earbuds (13 models)
 src/protocol/jbl/       JBL Protocol4 (BLE) and Airoha RACE framing, commands, allow-listed session, simulated headphones
 src/protocol/bw/        Bowers & Wilkins RPC over Bluetooth LE: MessagePack framing, allow-listed commands, session, simulated Px/Pi (nine models)
+src/protocol/google/    Pixel Buds: HDLC + Pigweed RPC framing, Maestro commands, allow-listed session, simulated Pixel Buds Pro / Pro 2
+src/protocol/bose/      Bose BMAP framing, allow-listed commands (QC35, Noise Cancelling Headphones 700), session, simulated headphones
 src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   models.js             device catalogue: drivers (protocol families) and models (products)
   ui/jbl-panels.js      JBL Sound / Controls / Device panels
   ui/huawei-panels.js   Huawei FreeBuds Sound / Controls / Device panels
   ui/nothing-panels.js  Nothing / CMF Sound / Controls / Device panels
+  ui/google-panels.js   Pixel Buds Sound / Controls / Device panels
+  ui/bose-panels.js     Bose Sound / Controls / Device panels
   ui/report.js          "Report my device" (capability report → GitHub issue)
   ui/eq-profiles.js     "Sound for" EQ profiles
   scene/xm-glb.js       glTF over-ear model: recolouring, part grouping, explode, touch overlay
@@ -368,6 +436,11 @@ double-click the case to open or close the lid.
 | Huawei FreeBuds 5 and other FreeBuds | Huawei | Demo only: no documented control protocol, the app reads only the battery and name |
 | Nothing Ear (1), Ear (2), Ear (a), Ear (stick), Ear (open), CMF Buds 2 / 2 Plus / 2a, CMF Buds Pro 2 | Nothing | Experimental: noise control, equalizer, bass, gestures and more where the model has them, from Gadgetbridge and EarA. Not yet confirmed on hardware ([details](#nothing-and-cmf-protocol-ear-ear-a-cmf-buds-and-others)) |
 | Nothing Ear (2024), CMF Buds, CMF Buds Pro, other Nothing and CMF earbuds | Nothing | Experimental: demo, and read-only (battery, firmware, current mode) once connected |
+| Google Pixel Buds Pro, Pixel Buds Pro 2 | Google | Experimental: noise control, equaliser, balance, gestures and more from pbpctrl, not yet confirmed on hardware ([details](#google-pixel-buds-protocol-pixel-buds-pro-and-pro-2)). The Pro 2 is untested even upstream |
+| Other Google Pixel Buds | Google | Demo, and read-only (battery, software versions) once connected |
+| Bose QuietComfort 35 / 35 II | Bose | Experimental: noise cancelling, self voice, voice prompts and auto-off from based-connect and bosectl, not yet confirmed on hardware ([details](#bose-protocol-quietcomfort-35-and-noise-cancelling-headphones-700)) |
+| Bose Noise Cancelling Headphones 700 | Bose | Experimental: noise cancelling level from bosectl, not yet confirmed on hardware |
+| Other Bose headphones (QC45, QC Ultra and newer) | Bose | Demo, and read-only (name, firmware, battery) once connected |
 | Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
@@ -396,6 +469,9 @@ where a project is GPL-licensed it was read for facts only and the behaviour is 
 | [oneydef/EarA](https://github.com/oneydef/EarA) | Nothing / CMF commands, equalizer forms, model names (tested on an Ear (a)) | GPL-3.0-or-later |
 | [bharadwaj-raju: Nothing Ear (2) on Linux](https://bharadwaj-raju.github.io/posts/nothing-ear-2-on-linux) | Ear (2) frame captures used as test vectors (no licence stated: facts only, no code used) | article |
 | [herenickname/HeadBridge](https://github.com/herenickname/HeadBridge) | Bowers & Wilkins Px7 S3 and Px8 values (notes) | MIT |
+| [pbpctrl](https://github.com/qzed/pbpctrl) | Google Pixel Buds: Maestro service, HDLC framing, setting ids | MIT / Apache-2.0 |
+| [bosectl](https://github.com/aaronsb/bosectl) | Bose 700 noise cancelling and notification handshake | MIT |
+| [based-connect](https://github.com/Denton-L/based-connect) | Bose QC35 BMAP framing, noise cancelling, auto-off (read for facts only) | GPL-3.0 |
 | [imkarthikk.com Px7 S2e write-up](https://imkarthikk.com/blog/unbrick-bowers-wilkins-px7-s2e) | Bowers & Wilkins framing cross-check | article |
 
 ## License and trademarks
@@ -406,8 +482,8 @@ protocol research from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadget
 [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0), and the projects listed under Credits; thanks to all of them.
 
 Headset Studio is an independent project. It is not affiliated with, endorsed by or sponsored by Sony
-Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL), Bowers & Wilkins, Huawei Technologies, Nothing Technology (Nothing, CMF) or Apple Inc. Sony, WH-1000XM6, soundcore,
-Liberty, Samsung, Galaxy Buds, JBL, Bowers & Wilkins, Px, Pi, Huawei, FreeBuds, Nothing, Ear and CMF are
+Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL), Bowers & Wilkins, Huawei Technologies, Nothing Technology (Nothing, CMF), Google LLC, Bose Corporation or Apple Inc. Sony, WH-1000XM6, soundcore,
+Liberty, Samsung, Galaxy Buds, JBL, Bowers & Wilkins, Px, Pi, Huawei, FreeBuds, Nothing, Ear, CMF, Google, Pixel Buds, Bose and QuietComfort are
 trademarks of their owners and are used here only to say which devices the app works with.
 The app changes headset settings over Bluetooth using reverse-engineered protocols; it never touches
 firmware. Use it at your own risk.

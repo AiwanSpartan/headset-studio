@@ -103,7 +103,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     h("div.hm-bottom", {},
       h("div.hm-row", {}, rail, h("div.hm-nav", {}, counter, prev, next)),
       h("footer.hm-foot", {},
-        "Headset Studio is free, open-source software (GPL-3.0), not affiliated with Sony, soundcore/Anker, Samsung, JBL/Harman, Bowers & Wilkins, Huawei, Nothing/CMF or Apple. Product names are trademarks of their owners. ",
+        "Headset Studio is free, open-source software (GPL-3.0), not affiliated with Sony, soundcore/Anker, Samsung, JBL/Harman, Bowers & Wilkins, Huawei, Nothing/CMF, Google, Bose or Apple. Product names are trademarks of their owners. ",
         h("button.home-link", { type: "button", onclick: () => onReport && onReport() }, "Headset not listed or not working? Report it."))));
 
   let paired = null; // addresses Windows has paired, when the bridge can tell us

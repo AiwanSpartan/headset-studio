@@ -15,8 +15,12 @@ import { HuaweiSession, DEFAULT_STATE as HW_DEFAULT } from "../protocol/huawei/s
 import { Set as HwCmd, Get as HwGet, specOf as huaweiSpec, refusal as huaweiRefusal, TAP_ACTIONS as HW_TAPS, HOLD_ACTIONS as HW_HOLDS, CYCLES as HW_CYCLES, SWIPE_ACTIONS as HW_SWIPES, CANCEL_LEVELS as HW_CANCEL, AWARE_LEVELS as HW_AWARE, codeOf as hwCode } from "../protocol/huawei/commands.js";
 import { NothingSession, DEFAULT_STATE as NT_DEFAULT } from "../protocol/nothing/session.js";
 import { Set as NtCmd, Get as NtGet, specOf as nothingSpec, customPreset as nothingCustomPreset } from "../protocol/nothing/commands.js";
+import { GoogleSession, DEFAULT_STATE as GOOGLE_DEFAULT } from "../protocol/google/session.js";
+import { Set as GoogleCmd, specOf as googleSpec, EQ_BANDS as GOOGLE_EQ_BANDS } from "../protocol/google/commands.js";
+import { BoseSession, DEFAULT_STATE as BOSE_DEFAULT } from "../protocol/bose/session.js";
+import { Set as BoseCmd, Get as BoseGet, specOf as boseSpec } from "../protocol/bose/commands.js";
 import { openNative, openBle, openWebSerial, openDemo, bridge } from "./transports.js";
-import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, GENERIC_TO_SC } from "./models.js";
+import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, GENERIC_TO_SC } from "./models.js";
 import { rememberDevice, deviceId } from "./devices.js";
 
 const LAST_DEVICE = "xm6.lastDevice";
@@ -25,8 +29,8 @@ const LAST_MODEL = "studio.model";
 
 // Per-driver pieces: the session that speaks the protocol and the state it starts from.
 // Each session is built with the transport and the model id (the Samsung one needs it to pick the message layout).
-const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession, huawei: HuaweiSession, nothing: NothingSession };
-const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT, huawei: HW_DEFAULT, nothing: NT_DEFAULT };
+const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession, huawei: HuaweiSession, nothing: NothingSession, google: GoogleSession, bose: BoseSession };
+const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT, huawei: HW_DEFAULT, nothing: NT_DEFAULT, google: GOOGLE_DEFAULT, bose: BOSE_DEFAULT };
 const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
 const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
 
@@ -96,6 +100,8 @@ export const actions = {
     else if (isBw(store.model)) actions.bw.noise(mode);
     else if (isHuawei(store.model)) actions.hw.noise(mode);
     else if (isNothing(store.model)) actions.nt.noise(mode);
+    else if (isGoogle(store.model)) actions.google.noise(mode);
+    else if (isBose(store.model)) actions.bose.noise(mode);
     else actions.setNoise({ noiseMode: mode });
   },
   setNoise(p) {
@@ -139,6 +145,7 @@ export const actions = {
   powerOff() { send(Cmd.powerOff()); log("info", "Power off sent"); },
   refreshAll() {
     if (!connected() || isSamsung(store.model)) return; // Galaxy Buds push their status themselves
+    if (isGoogle(store.model) || isBose(store.model)) { store.session.refresh(); return; }
     if (isJbl(store.model)) { store.session._readAll(); return; }
     if (isHuawei(store.model)) { store.session.refresh(); return; }
     if (isNothing(store.model)) { store.session.refresh(); return; }
@@ -149,6 +156,8 @@ export const actions = {
   },
   refreshBattery() {
     if (!connected() || isSamsung(store.model)) return;
+    if (isGoogle(store.model)) { store.session.refresh(); return; } // the battery also arrives by itself
+    if (isBose(store.model)) { store.session.send(BoseGet.battery()); return; }
     if (isJbl(store.model)) { store.session._readAll(); return; }
     if (isBw(store.model)) { store.session.send(BwGet.battery()); return; }
     if (isHuawei(store.model)) { store.session.send(HwGet.battery()); return; }
@@ -167,6 +176,8 @@ export const actions = {
       store.session.sendRaw(bytes[0], bytes[1], params);
     }
     else if (isNothing(store.model)) store.session.sendRaw(bytes[0], bytes[1], bytes.slice(2)); // command, direction (0xC0 read / 0xF0 write), then the payload
+    else if (isBose(store.model)) store.session.sendRaw(bytes[0], bytes[1], bytes[2], bytes.slice(3)); // function block, function, operator, payload
+    else if (isGoogle(store.model)) store.session.sendRaw(bytes[0], bytes.slice(1)); // method name key, protobuf bytes
     else if (isSoundcore(store.model)) store.session.sendRaw([bytes[0], bytes[1]], bytes.slice(2));
     else store.session.sendRaw(type === 0x0e ? MT.CMD2 : MT.CMD1, bytes);
   },
@@ -371,6 +382,60 @@ export const actions = {
     gesture(side, type, action) { patchState({ [`g${side}${type}`]: action }); send(NtCmd.gesture(actions.nt.spec(), side, type, action)); },
   },
 
+  /* ---------- Google Pixel Buds ---------- */
+  // Every request is built from the allow-listed builders and checked again by the session before it is sent.
+  google: {
+    spec: () => googleSpec(store.model),
+    /** "anc" | "ambient" | "adaptive" | "off". A mode the model doesn't have falls back to the first one it does. */
+    noise(mode) {
+      const M = modelInfo(store.model);
+      if (M.noise.length && !M.noise.some((n) => n.value === mode)) mode = M.noise[0].value;
+      patchState({ noise: mode });
+      if (actions.google.spec().writes) send(GoogleCmd.noise(mode));
+    },
+    /** ohd | gestures | multipoint | volumeEq | mono | speech */
+    flag(key, on) { patchState({ [key]: on }); if (actions.google.spec().writes) send(GoogleCmd.bool(key, on)); },
+    hold(left, right) { patchState({ holdLeft: left, holdRight: right }); if (actions.google.spec().writes) send(GoogleCmd.holdGesture(left, right)); },
+    /** p: any of { loopActive, loopOff, loopAware, loopAdaptive }. At least two modes must stay on. */
+    loop(p) {
+      const s = { ...store.state, ...p };
+      if ([s.loopActive, s.loopOff, s.loopAware, s.loopAdaptive].filter(Boolean).length < 2) { log("warn", "The hold gesture needs at least two noise modes to switch between"); emit(["loopActive"], "local"); return; }
+      patchState(p);
+      if (actions.google.spec().writes) send(GoogleCmd.ancLoop({ active: s.loopActive, off: s.loopOff, aware: s.loopAware, adaptive: s.loopAdaptive }));
+    },
+    /** One band, -6..+6 dB */
+    eqBand(key, db) {
+      const eq = { ...store.state.eq, [key]: Math.max(-6, Math.min(6, Math.round(db * 2) / 2)) };
+      patchState({ eq });
+      if (actions.google.spec().writes) send(GoogleCmd.eq(eq));
+    },
+    eqReset() { const eq = Object.fromEntries(GOOGLE_EQ_BANDS.map((b) => [b.key, 0])); patchState({ eq }); if (actions.google.spec().writes) send(GoogleCmd.eq(eq)); },
+    /** -100 (left only) .. 100 (right only) */
+    balance(v) { patchState({ balance: v }); if (actions.google.spec().writes) send(GoogleCmd.balance(v)); },
+  },
+
+  /* ---------- Bose ---------- */
+  bose: {
+    spec: () => boseSpec(store.model),
+    /** "anc" (High) | "low" | "off". Changes the preview always, the headphones only for models whose values are known. */
+    noise(mode) {
+      const M = modelInfo(store.model);
+      if (M.noise.length && !M.noise.some((n) => n.value === mode)) mode = M.noise[0].value;
+      const patch = { noise: mode };
+      if (actions.bose.spec().writes.has("cnc")) patch.cnc = { anc: 0, low: 5, off: 10 }[mode];
+      patchState(patch);
+      send(BoseCmd.noise(actions.bose.spec(), mode));
+    },
+    /** 700: 0 (strongest) to 10 */
+    cnc(step) {
+      patchState({ cnc: step, noise: step <= 2 ? "anc" : step >= 8 ? "off" : "low" });
+      if (actions.bose.spec().writes.has("cnc")) send(BoseCmd.cnc(step));
+    },
+    prompts(on) { patchState({ promptsOn: on }); if (actions.bose.spec().writes.has("prompts")) send(BoseCmd.prompts(on, store.state.promptLang)); },
+    sidetone(level) { patchState({ sidetone: level }); if (actions.bose.spec().writes.has("sidetone")) send(BoseCmd.sidetone(level)); },
+    autoOff(minutes) { patchState({ autoOff: minutes }); if (actions.bose.spec().writes.has("autoOff")) send(BoseCmd.autoOff(minutes)); },
+  },
+
   /* ---------- custom EQ presets (stored on this PC) ---------- */
   myPresets() {
     try { return JSON.parse(localStorage.getItem(MY_PRESETS) || "[]").filter((p) => (p.model || "xm6") === store.model); } catch { return []; }
@@ -480,6 +545,8 @@ function friendlyError(e) {
   if (m === "BW-NEEDS-NATIVE") return "Bowers & Wilkins headphones need the desktop app's Bluetooth LE bridge (Windows).";
   if (/failed to respond|timed out|10060|UNREACHABLE/i.test(m) && modelInfo(store.model).driver === "bw") return "The headphones didn't answer. Make sure they're on, nearby, paired with this PC, and not connected to the Bowers & Wilkins Music app on your phone.";
   if (/failed to respond|timed out|10060|UNREACHABLE/i.test(m) && modelInfo(store.model).driver === "huawei") return "The earbuds didn't answer. Take them out of the case, make sure they are paired with this PC, and close Huawei AI Life on your phone if it is connected.";
+  if (/failed to respond|timed out|10060|UNREACHABLE|refused|10061/i.test(m) && modelInfo(store.model).driver === "google") return "The earbuds didn't answer. Take them out of the case, make sure they are paired with this PC, and close the Pixel Buds app on your phone.";
+  if (/failed to respond|timed out|10060|UNREACHABLE|refused|10061/i.test(m) && modelInfo(store.model).driver === "bose") return "The headphones didn't answer. Make sure they are on, paired with this PC, and not connected to the Bose Music app on your phone (a Bose headset only talks to one app at a time).";
   if (/^BUSY/.test(m)) return "Another app on this PC already has the headphones' control channel open. Close it (or the other copy of this app) and try again.";
   if (/failed to respond|timed out|10060/i.test(m)) return modelInfo(store.model).kind === "earbuds"
     ? `The earbuds didn't answer. Take them out of the case (or open the lid) and make sure the ${modelInfo(store.model).brand === "Samsung" ? "Galaxy Wearable" : "soundcore"} app on your phone isn't connected.`

@@ -48,6 +48,8 @@ results didn't settle anything for either device, and reading the code did.
 | soundcore | [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30), the per-device module (Liberty 4 NC = `A3947`) | GPL-3.0 |
 | Samsung Galaxy Buds | GalaxyBudsClient | GPL-3.0 |
 | Bowers & Wilkins Px / Pi | Gadgetbridge (`bandwpseries`), HeadBridge notes | AGPL-3.0, MIT |
+| Google Pixel Buds Pro / Pro 2 | pbpctrl (Maestro over RFCOMM) | MIT, Apache-2.0 |
+| Bose QC35 / Noise Cancelling Headphones 700 | based-connect (BMAP), bosectl | GPL-3.0, MIT |
 | JBL (Protocol4, Bluetooth LE) | NeoHBz/JBLProtocol4, JblTray, OpenHeadphones | MIT |
 | JBL (Airoha RACE) | Wayn-Git/JBL-Headphones-Linux | MIT |
 | JBL (model table, 2025 noise control) | VoidedKN0X/SoundCtrl (notes only, no code copied) | GPL-3.0 |
