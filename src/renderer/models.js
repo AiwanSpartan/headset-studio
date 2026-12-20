@@ -16,6 +16,8 @@ import { SPECS as HUAWEI_SPECS, UUID as HUAWEI_UUID } from "../protocol/huawei/c
 import { SPECS as NOTHING_SPECS, UUID as NOTHING_UUID, hasNoise as nothingHasNoise } from "../protocol/nothing/commands.js";
 import { UUID as GOOGLE_UUID } from "../protocol/google/commands.js";
 import { UUID as BOSE_UUID } from "../protocol/bose/commands.js";
+import { SPECS as XM_SPECS, UUID as XM_UUID, REAL_LINK as XM_REAL_LINK } from "../protocol/xiaomi/commands.js";
+import { SPECS as OPO_SPECS, UUID as OPO_UUID } from "../protocol/opo/commands.js";
 
 export const DRIVERS = {
   sony: {
@@ -132,6 +134,32 @@ export const DRIVERS = {
       { value: "off", label: "Off", icon: "off", hint: "No noise cancelling" },
     ],
   },
+  // Xiaomi and Redmi earbuds. RFCOMM, but the earbuds only answer after a challenge-response handshake that this app does not
+  // implement yet (protocol/xiaomi/commands.js, REAL_LINK): until then every Xiaomi model is a demo / preview only.
+  xiaomi: {
+    id: "xiaomi",
+    label: "Xiaomi / Redmi",
+    uuids: [XM_UUID.service],
+    family: /Redmi Buds|Xiaomi Buds/i,
+    noise: [
+      { value: "anc", label: "Noise cancelling", icon: "anc", hint: "Blocking outside sound" },
+      { value: "ambient", label: "Transparency", icon: "ambient", hint: "Hearing your surroundings" },
+      { value: "off", label: "Off", icon: "off", hint: "No processing" },
+    ],
+  },
+  // Realme and OnePlus earbuds (the "OPO" protocol of Realme Link / HeyMelody). RFCOMM; each model below lists its own
+  // service (a few use plain Serial Port), this list is the fallback for an unrecognised pair.
+  opo: {
+    id: "opo",
+    label: "Realme / OnePlus",
+    uuids: [OPO_UUID.vendor, OPO_UUID.spp],
+    family: /realme Buds|OnePlus Buds/i,
+    noise: [
+      { value: "anc", label: "Noise cancelling", icon: "anc", hint: "Blocking outside sound" },
+      { value: "ambient", label: "Transparency", icon: "ambient", hint: "Hearing your surroundings" },
+      { value: "off", label: "Off", icon: "off", hint: "No processing" },
+    ],
+  },
 };
 
 const model = (m) => ({ ...DRIVERS[m.driver], ...m, driverLabel: DRIVERS[m.driver].label });
@@ -141,6 +169,19 @@ const SAMSUNG_NOISE = DRIVERS.samsung.noise;
 const samsung = (id, scene, match, noise = SAMSUNG_NOISE) => model({
   id, name: SPECS[id].name, brand: "Samsung", kind: "earbuds", driver: "samsung", scene, match, status: "experimental", preview: true,
   uuids: SPECS[id].uuids, noise,
+});
+
+// One Xiaomi or Redmi model: its table says which noise modes it has; `link` is null (demo only) until the handshake exists.
+const xiaomi = (id, scene, match) => model({
+  id, name: XM_SPECS[id].name, brand: XM_SPECS[id].brand, kind: "earbuds", driver: "xiaomi", scene, match, status: "experimental", preview: true,
+  uuids: [XM_UUID.service], noise: XM_SPECS[id].modes.length ? DRIVERS.xiaomi.noise.filter((n) => XM_SPECS[id].modes.includes(n.value)) : [],
+  generic: XM_SPECS[id].generic || undefined, link: XM_REAL_LINK && !XM_SPECS[id].demoOnly ? "rfcomm" : null,
+});
+
+// One Realme or OnePlus model from the protocol table (protocol/opo/commands.js): its table says which noise modes it has.
+const opo = (id, scene, match) => model({
+  id, name: OPO_SPECS[id].name, brand: OPO_SPECS[id].brand, kind: "earbuds", driver: "opo", scene, match, status: "experimental", preview: true,
+  uuids: OPO_SPECS[id].uuids, noise: OPO_SPECS[id].anc ? DRIVERS.opo.noise : [], generic: OPO_SPECS[id].generic || undefined,
 });
 
 const GOOGLE_NOISE = DRIVERS.google.noise;
@@ -298,6 +339,40 @@ export const MODELS = {
     id: "bose-generic", name: "Bose headphones", brand: "Bose", kind: "headphones", driver: "bose", scene: "bose-qc35",
     match: null, status: "experimental", generic: true, noise: [], uuids: [BOSE_UUID.bmap, BOSE_UUID.spp],
   }),
+  // Xiaomi and Redmi earbuds. Scenes: xiaomi-redmi-buds-pro (Redmi Buds 3/5/6 Pro and 6), xiaomi-redmi-buds-lite (the Active and
+  // Lite models), xiaomi-buds-pro (Xiaomi's own Buds Pro). "Redmi Buds 6" must not take the 6 Pro / Lite / Active.
+  "redmi-buds-3-pro": xiaomi("redmi-buds-3-pro", "xiaomi-redmi-buds-pro", /Redmi Buds\s*3\s*Pro/i),
+  "redmi-buds-5-pro": xiaomi("redmi-buds-5-pro", "xiaomi-redmi-buds-pro", /Redmi Buds\s*5\s*Pro/i),
+  "redmi-buds-6-pro": xiaomi("redmi-buds-6-pro", "xiaomi-redmi-buds-pro", /Redmi Buds\s*6\s*Pro/i),
+  "redmi-buds-6": xiaomi("redmi-buds-6", "xiaomi-redmi-buds-pro", /Redmi Buds\s*6(?!\s*(?:Pro|Lite|Active))/i),
+  "redmi-buds-6-lite": xiaomi("redmi-buds-6-lite", "xiaomi-redmi-buds-lite", /Redmi Buds\s*6\s*Lite/i),
+  "redmi-buds-6-active": xiaomi("redmi-buds-6-active", "xiaomi-redmi-buds-lite", /Redmi Buds\s*6\s*Active/i),
+  "redmi-buds-8-active": xiaomi("redmi-buds-8-active", "xiaomi-redmi-buds-lite", /Redmi Buds\s*8\s*Active/i),
+  "redmi-buds-8-lite": xiaomi("redmi-buds-8-lite", "xiaomi-redmi-buds-lite", /Redmi Buds\s*8\s*Lite/i),
+  "redmi-buds-4-active": xiaomi("redmi-buds-4-active", "xiaomi-redmi-buds-lite", /Redmi Buds\s*4\s*Active/i),
+  "xiaomi-buds-3t-pro": xiaomi("xiaomi-buds-3t-pro", "xiaomi-buds-pro", /Xiaomi Buds\s*3T\s*Pro/i),
+  "xiaomi-buds-4-pro": xiaomi("xiaomi-buds-4-pro", "xiaomi-buds-pro", /Xiaomi Buds\s*4\s*Pro/i),
+  "xiaomi-buds-5-pro": xiaomi("xiaomi-buds-5-pro", "xiaomi-buds-pro", /Xiaomi Buds\s*5\s*Pro/i),
+  // Any other Xiaomi or Redmi earbuds: shows the battery and firmware, changes nothing.
+  "xiaomi-generic": xiaomi("xiaomi-generic", "xiaomi-redmi-buds-lite", null),
+  // Realme and OnePlus earbuds. Experimental: nobody has confirmed them on real earbuds yet. The longer names come first
+  // in the patterns ("Air 7 Pro" before "Air 7"). Scenes: realme-air (Air series), realme-t-series (budget T series),
+  // realme-neckband (Wireless 3 / 5 ANC), oneplus-buds4.
+  "realme-air8": opo("realme-air8", "realme-air", /Buds\s*Air\s*8/i),
+  "realme-air7-pro": opo("realme-air7-pro", "realme-air", /Buds\s*Air\s*7\s*Pro/i),
+  "realme-air7": opo("realme-air7", "realme-air", /Buds\s*Air\s*7(?!\s*Pro)/i),
+  "realme-air6-pro": opo("realme-air6-pro", "realme-air", /Buds\s*Air\s*6\s*Pro/i),
+  "realme-air6": opo("realme-air6", "realme-air", /Buds\s*Air\s*6(?!\s*Pro)/i),
+  "realme-air5-pro": opo("realme-air5-pro", "realme-air", /Buds\s*Air\s*5\s*Pro/i),
+  "realme-t500-pro": opo("realme-t500-pro", "realme-air", /Buds\s*T\s*500/i),
+  "realme-t300": opo("realme-t300", "realme-t-series", /Buds\s*T\s*300/i),
+  "realme-t200": opo("realme-t200", "realme-t-series", /Buds\s*T\s*200/i),
+  "realme-t100": opo("realme-t100", "realme-t-series", /Buds\s*T\s*1[01]0/i),
+  "realme-wireless5": opo("realme-wireless5", "realme-neckband", /Buds\s*Wireless\s*5/i),
+  "realme-wireless3": opo("realme-wireless3", "realme-neckband", /Buds\s*Wireless\s*3/i),
+  "oneplus-buds4": opo("oneplus-buds4", "oneplus-buds4", /OnePlus Buds\s*4/i),
+  // Any other Realme or OnePlus earbuds: shows the battery and firmware, changes nothing.
+  "opo-generic": opo("opo-generic", "realme-air", null),
 };
 
 export const DEFAULT_MODEL = "xm6";
@@ -311,6 +386,8 @@ export const isHuawei = (id) => driverOf(id) === "huawei";
 export const isNothing = (id) => driverOf(id) === "nothing";
 export const isGoogle = (id) => driverOf(id) === "google";
 export const isBose = (id) => driverOf(id) === "bose";
+export const isOpo = (id) => driverOf(id) === "opo";
+export const isXiaomi = (id) => driverOf(id) === "xiaomi";
 /** Used when a model's 3D scene has no builder yet (the stage can't show it): an existing scene of the same kind instead of nothing. */
 export const SCENE_FALLBACK = "sony-wfxm5";
 export const SCENE_FALLBACK_OVEREAR = "overear";
@@ -333,6 +410,8 @@ export function modelForName(name = "") {
   if (DRIVERS.nothing.family.test(name)) return "nothing-generic";
   if (DRIVERS.google.family.test(name)) return "google-generic";
   if (DRIVERS.bose.family.test(name)) return "bose-generic";
+  if (DRIVERS.opo.family.test(name)) return "opo-generic";
+  if (DRIVERS.xiaomi.family.test(name)) return "xiaomi-generic";
   if (DRIVERS.jbl.family.test(name)) return looksLikeEarbuds(name) ? "jbl-generic-buds" : "jbl-generic";
   if (DRIVERS.sony.family.test(name)) return looksLikeEarbuds(name) ? "sony-generic-buds" : "sony-generic";
   return DEFAULT_MODEL;
@@ -351,12 +430,12 @@ export const GENERIC_TO_SC = { anc: "nc", ambient: "transparency", off: "normal"
 /** "anc" | "ambient" | "off" (| "wind" on Sony) for any model. */
 export function noiseOf(id, s) {
   if (isSamsung(id)) return s.noise === "adaptive" ? "anc" : s.noise || "off";
-  if (isJbl(id) || isBw(id) || isHuawei(id) || isNothing(id) || isGoogle(id) || isBose(id)) return s.noise || "off";
+  if (isJbl(id) || isBw(id) || isHuawei(id) || isNothing(id) || isGoogle(id) || isBose(id) || isOpo(id) || isXiaomi(id)) return s.noise || "off";
   return isSoundcore(id) ? SC_TO_GENERIC[s.ambient] || "anc" : s.noiseMode;
 }
 
 /** Is touch control on? (soundcore and Samsung have a lock; Sony has a touch panel switch.) */
-export const touchOn = (id, s) => (isSoundcore(id) || isSamsung(id) ? !s.touchLock : isJbl(id) || isBw(id) || isHuawei(id) || isNothing(id) || isBose(id) ? true : isGoogle(id) ? !!s.gestures : !!s.touchPanel);
+export const touchOn = (id, s) => (isSoundcore(id) || isSamsung(id) ? !s.touchLock : isJbl(id) || isBw(id) || isHuawei(id) || isNothing(id) || isBose(id) || isOpo(id) || isXiaomi(id) ? true : isGoogle(id) ? !!s.gestures : !!s.touchPanel);
 
 /** { pct, charging, parts } where parts lists per-bud levels for earbuds. */
 export function batteryOf(id, s) {
@@ -369,6 +448,19 @@ export function batteryOf(id, s) {
   if (isBose(id)) return { pct: s.battery == null ? null : Math.max(0, Math.min(100, s.battery)), charging: false, parts: null };
   if (isGoogle(id)) {
     const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
+    const L = pct(s.batteryL), R = pct(s.batteryR), C = pct(s.batteryCase);
+    const buds = [L, R].filter((v) => v != null);
+    return { pct: buds.length ? Math.min(...buds) : null, charging: !!(s.chargingL || s.chargingR), parts: { L, R, C } };
+  }
+  if (isXiaomi(id)) {
+    const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
+    const L = pct(s.batteryL), R = pct(s.batteryR), C = pct(s.batteryCase);
+    const buds = [L, R].filter((v) => v != null);
+    return { pct: buds.length ? Math.min(...buds) : null, charging: !!(s.chargingL || s.chargingR), parts: { L, R, C } };
+  }
+  if (isOpo(id)) {
+    const pct = (v) => (v == null ? null : Math.max(0, Math.min(100, v)));
+    if (s.battery != null && s.batteryL == null) return { pct: pct(s.battery), charging: !!s.charging, parts: null }; // neckbands: one level
     const L = pct(s.batteryL), R = pct(s.batteryR), C = pct(s.batteryCase);
     const buds = [L, R].filter((v) => v != null);
     return { pct: buds.length ? Math.min(...buds) : null, charging: !!(s.chargingL || s.chargingR), parts: { L, R, C } };
@@ -442,6 +534,20 @@ export function sceneState(id, s) {
       eqBass: null,
       dsee: false,
       multipoint: !!s.multipoint,
+      touchPanel: true,
+      s2c: false,
+    };
+  }
+  if (isOpo(id) || isXiaomi(id)) {
+    return {
+      ...s,
+      noiseMode: noiseOf(id, s),
+      ambientLevel: 14,
+      focusVoice: false,
+      eqBands: new Array(9).fill(0),
+      eqBass: null,
+      dsee: false,
+      multipoint: !!s.dualConnection,
       touchPanel: true,
       s2c: false,
     };

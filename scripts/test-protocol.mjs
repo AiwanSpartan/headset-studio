@@ -37,6 +37,14 @@ import * as BF from "../src/protocol/bose/framing.js";
 import * as BO from "../src/protocol/bose/commands.js";
 import { BoseSession } from "../src/protocol/bose/session.js";
 import { createBoseDemoTransport } from "../src/protocol/bose/fake-device.js";
+import * as XM from "../src/protocol/xiaomi/commands.js";
+import * as XMF from "../src/protocol/xiaomi/framing.js";
+import { XiaomiSession } from "../src/protocol/xiaomi/session.js";
+import { createXiaomiDemoTransport } from "../src/protocol/xiaomi/fake-device.js";
+import * as OP from "../src/protocol/opo/commands.js";
+import * as OPF from "../src/protocol/opo/framing.js";
+import { OpoSession } from "../src/protocol/opo/session.js";
+import { createOpoDemoTransport } from "../src/protocol/opo/fake-device.js";
 import { MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, fallbackScene, batteryOf, noiseOf } from "../src/renderer/models.js";
 import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
@@ -1414,7 +1422,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES, "google-pixel-buds-pro", "google-pixel-buds-pro2", "bose-qc35", "bose-nc700"].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES, "google-pixel-buds-pro", "google-pixel-buds-pro2", "bose-qc35", "bose-nc700", "realme-air", "realme-t-series", "realme-neckband", "oneplus-buds4", "xiaomi-redmi-buds-pro", "xiaomi-redmi-buds-lite", "xiaomi-buds-pro"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }
@@ -1718,6 +1726,274 @@ const HW_FRAMES = {
     assert.ok(b.every((v) => Math.abs(v) <= 6 && Math.abs(v * 10 - Math.round(v * 10)) < 1e-6), `${p.id} on the soundcore grid`);
   }
   ok(`EQ profiles (${PROFILE_GROUPS.reduce((n, g) => n + g.profiles.length, 0)} profiles on both band layouts)`);
+}
+
+// ---------------------------------------------------------------- Realme / OnePlus earbuds
+// 20. Framing: the packets captured in the "Cracking OPOv1" write-up (a OnePlus Nord Buds 3 Pro) encode byte for byte.
+{
+  assert.equal(OPF.hex(OPF.encode(0x0100, 0x23)), "aa 07 00 00 00 01 23 00 00");
+  assert.equal(OPF.hex(OPF.encode(0x0103, 0x28)), "aa 07 00 00 03 01 28 00 00");
+  assert.equal(OPF.hex(OPF.encode(0x0106, 0x25)), "aa 07 00 00 06 01 25 00 00");
+  assert.equal(OPF.hex(OPF.encode(0x0404, 0x42, [1, 1, 2])), "aa 0a 00 00 04 04 42 03 00 01 01 02");
+  const a = OPF.encode(0x0106 | 0x8000, 0x25, [0, 3, 1, 80, 2, 81, 3, 90]);
+  const b = OPF.encode(0x0204, 9, [1, 1, 1, 70]);
+  const all = Uint8Array.from([...a, ...b]);
+  const p = new OPF.Parser();
+  const got = [...p.push(all.slice(0, 4)), ...p.push(all.slice(4, 15)), ...p.push(all.slice(15))];
+  assert.equal(got.length, 2);
+  assert.equal(got[0].cmd, 0x8106); assert.equal(got[0].seq, 0x25); assert.equal(got[0].response, true);
+  assert.deepEqual(got[0].payload, [0, 3, 1, 80, 2, 81, 3, 90]);
+  assert.equal(got[1].response, false); assert.deepEqual(got[1].payload, [1, 1, 1, 70]);
+  const junk = new OPF.Parser().push([1, 2, 3, ...a]);
+  assert.ok(junk[0].error && junk[1].cmd === 0x8106, "bytes before a packet are skipped");
+  assert.ok(new OPF.Parser().push(OPF.encode(0x0106, 1).slice(0, 6)).length === 0, "an incomplete packet waits");
+  ok("Realme / OnePlus framing (4 captured packets re-encode byte for byte, chunked and glued streams)");
+}
+
+// 21. Every model of the table runs a full session against the simulator and every setting round-trips.
+{
+  const settle = async (s) => { while (s.queue.length || s.pending || s.timer) await sleep(20); await sleep(260); };
+  const ids = Object.keys(OP.SPECS).filter((k) => !OP.SPECS[k].generic);
+  for (const id of ids) {
+    const spec = OP.specOf(id);
+    const t = createOpoDemoTransport(id);
+    const s = new OpoSession(t, id);
+    s.start();
+    for (let i = 0; i < 200 && !s.state.ready; i++) await sleep(30);
+    assert.equal(s.state.ready, true, `${id} ready`);
+    assert.equal(s.state.firmware, "1.0.36.6", `${id} firmware`);
+    if (spec.battery === "one") assert.equal(s.state.battery, 78, `${id} battery`); else assert.ok(s.state.batteryL === 78 && s.state.batteryR === 74 && s.state.batteryCase === 91, `${id} batteries`);
+    if (spec.anc) {
+      for (const mode of ["ambient", "off", "anc"]) { s.send(OP.Set.noise(spec, mode)); await settle(s); assert.equal(s.state.noise, mode, `${id} noise ${mode}`); }
+      for (const level of Object.keys(spec.anc.levels || {})) { s.send(OP.Set.noise(spec, "anc", level)); await settle(s); assert.equal(s.state.ancLevel, level, `${id} level ${level}`); assert.equal(s.state.noise, "anc"); }
+    }
+    if (spec.cycle) { s.send(OP.Set.cycle(spec, ["off", "anc"])); await settle(s); assert.deepEqual(s.state.cycle, ["off", "anc"], `${id} cycle`); }
+    for (const p of spec.eq || []) { s.send(OP.Set.eq(spec, p.id)); await settle(s); assert.equal(s.state.eqPreset, p.id, `${id} eq ${p.name}`); }
+    for (const f of spec.features) {
+      for (const v of [true, false]) { s.send(OP.Set.feature(spec, f, v)); await settle(s); assert.equal(s.state[f], v, `${id} ${f} ${v}`); }
+    }
+    for (const g of spec.touch) for (const side of spec.sides) for (const a of [g.actions[0], g.actions[g.actions.length - 1]]) {
+      s.send(OP.Set.gesture(spec, side.key, g.type, a)); await settle(s);
+      assert.equal(s.state.gestures[`${side.key}.${g.type}`], a, `${id} ${side.key} ${g.type} ${a}`);
+    }
+    assert.deepEqual(t.device.unexpected, [], `${id} sent nothing outside the allow-list`);
+    for (const c of t.device.received) assert.ok(OP.ALLOWED.has(c), `${id} sent 0x${c.toString(16)}`);
+    s.close(); t.close();
+  }
+  ok(`Realme / OnePlus: full session round trip for ${ids.length} models (noise, strengths, cycle, equalizer, switches, gestures)`);
+}
+
+// 22. Messages that are never sent: find my earbuds, custom equalizer edits, fit test, bulk keys, multi-connect actions, and
+//     anything unknown (so no firmware or reset id can leave the app). Values a model does not have are refused too.
+{
+  const t = createOpoDemoTransport("realme-air7");
+  const s = new OpoSession(t, "realme-air7");
+  const logs = [];
+  s.on("log", (l) => logs.push(l));
+  s.start();
+  for (let i = 0; i < 200 && !s.state.ready; i++) await sleep(30);
+  const before = t.device.received.length;
+  for (const c of [0x0400, 0x0402, 0x0405, 0x040b, 0x0418, 0x0001, 0x0300, 0x0f00, 0xffff]) s.sendRaw(c, [1, 2, 3]);
+  s.sendRaw(OP.CMD.ANC_SET, [1, 1, 0x7f]); // a noise value the model does not have
+  s.sendRaw(OP.CMD.FEATURE_SET, [0x26, 1]); // "find my phone" switch: not in the table
+  s.sendRaw(OP.CMD.EQ_SET, [9]);
+  s.sendRaw(OP.CMD.KEY_SET, [1, 9, 1, 2, 1]);
+  await sleep(400);
+  assert.equal(t.device.received.length, before, "nothing refused reached the earbuds");
+  assert.ok(logs.filter((l) => /Refusing/.test(l.text)).length >= 13, "each refusal is logged");
+  s.close(); t.close();
+  // A read-only (generic) pair accepts reads and no writes at all.
+  const gen = OP.specOf("opo-generic");
+  assert.equal(OP.refusal(gen, OP.CMD.BATTERY, []), null);
+  for (const [c, pl] of [[OP.CMD.ANC_SET, [1, 1, 1]], [OP.CMD.FEATURE_SET, [4, 1]], [OP.CMD.EQ_SET, [0]], [OP.CMD.KEY_SET, [1, 1, 1, 2, 1]]]) assert.ok(OP.refusal(gen, c, pl), `generic refuses 0x${c.toString(16)}`);
+  assert.ok(OP.ALLOWED.size > 0 && ![0x0400, 0x0402, 0x0405, 0x040b, 0x0418].some((c) => OP.ALLOWED.has(c)));
+  ok("Realme / OnePlus: find-my-earbuds, custom EQ, fit test, multi-connect and unknown ids are refused; generic pairs are read-only");
+}
+
+// 23. A pair that names its own model (product id) switches to that model's table.
+{
+  const t = createOpoDemoTransport("realme-air7-pro");
+  const s = new OpoSession(t, "opo-generic");
+  s.start();
+  for (let i = 0; i < 200 && !s.state.ready; i++) await sleep(30);
+  assert.equal(s.spec.id, "realme-air7-pro");
+  assert.equal(s.state.modelName, "realme Buds Air 7 Pro");
+  assert.equal(OP.specByProductId("065414").id, "oneplus-buds4");
+  s.close(); t.close();
+  ok("Realme / OnePlus: product id picks the model table");
+}
+
+// 24. Catalogue: names, scenes, link services, noise wording, fallbacks.
+{
+  const names = {
+    "realme Buds Air 7 Pro": ["realme-air7-pro", "realme-air"], "realme Buds Air 7": ["realme-air7", "realme-air"], "realme Buds Air7": ["realme-air7", "realme-air"],
+    "realme Buds Air 8": ["realme-air8", "realme-air"], "realme Buds Air 6 Pro": ["realme-air6-pro", "realme-air"], "realme Buds Air6": ["realme-air6", "realme-air"],
+    "realme Buds Air 5 Pro": ["realme-air5-pro", "realme-air"], "realme Buds T500 Pro": ["realme-t500-pro", "realme-air"],
+    "realme Buds T300": ["realme-t300", "realme-t-series"], "realme Buds T200": ["realme-t200", "realme-t-series"], "realme Buds T110": ["realme-t100", "realme-t-series"],
+    "realme Buds Wireless 5 ANC": ["realme-wireless5", "realme-neckband"], "realme Buds Wireless 3": ["realme-wireless3", "realme-neckband"],
+    "OnePlus Buds 4": ["oneplus-buds4", "oneplus-buds4"], "realme Buds Q2": ["opo-generic", "realme-air"],
+  };
+  for (const [name, [id, scene]] of Object.entries(names)) {
+    assert.equal(modelForName(name), id, name);
+    const m = MODELS[id];
+    assert.equal(m.scene, scene); assert.equal(m.driver, "opo"); assert.equal(m.status, "experimental"); assert.equal(m.preview, true); assert.equal(m.kind, "earbuds");
+    assert.equal(fallbackSceneFor(id), "sony-wfxm5");
+    assert.ok(m.uuids.length >= 1);
+  }
+  assert.equal(matchScore("realme Buds Air 7 Pro"), 3);
+  assert.equal(matchScore("realme Buds Q2"), 2);
+  assert.deepEqual(MODELS["realme-t100"].noise, [], "T100 has no noise control");
+  assert.deepEqual(MODELS["realme-air7"].noise.map((n) => n.value), ["anc", "ambient", "off"]);
+  assert.equal(MODELS["realme-air6"].uuids[0], OP.UUID.spp, "Air 6 tries plain Serial Port first");
+  assert.equal(MODELS["realme-air7"].uuids[0], OP.UUID.vendor);
+  assert.equal(noiseOf("realme-air7", { noise: "ambient" }), "ambient");
+  assert.equal(batteryOf("realme-air7", { batteryL: 80, batteryR: 70, batteryCase: 90 }).pct, 70);
+  assert.equal(batteryOf("realme-wireless5", { battery: 64 }).pct, 64);
+  assert.equal(modelForName("Galaxy Buds2 Pro"), "galaxybuds2pro", "other families are not taken over");
+  ok("Realme / OnePlus catalogue (13 models + generic, scenes, services, fallbacks)");
+}
+
+// ---------------------------------------------------------------- Xiaomi / Redmi earbuds
+// 25. Framing: request (one sequence byte) and response (a 00 byte first) layouts, glued and split streams, damaged messages.
+{
+  assert.equal(XMF.hex(XMF.encode(XMF.TYPE.PHONE_REQUEST, 0x08, 1, [0x02, 0x04, 0x01])), "fe dc ba c4 08 00 04 01 02 04 01 ef");
+  assert.equal(XMF.hex(XMF.encode(XMF.TYPE.RESPONSE, 0xf4, 1, [])), "fe dc ba 04 f4 00 02 00 01 ef");
+  const a = XMF.encode(XMF.TYPE.RESPONSE, 0x02, 7, [0x05, 0x01, 0x20, 0x31, 0x40, 0x12]);
+  const b = XMF.encode(XMF.TYPE.EARBUDS_NOTIFY, 0xf4, 9, [0x04, 0x00, 0x0b, 0x01, 0x02]);
+  const all = Uint8Array.from([...a, ...b]);
+  const p = new XMF.Parser();
+  const got = [...p.push(all.slice(0, 3)), ...p.push(all.slice(3, 13)), ...p.push(all.slice(13))];
+  assert.equal(got.length, 2);
+  assert.equal(got[0].response, true); assert.equal(got[0].seq, 7); assert.deepEqual(got[0].payload, [0x05, 0x01, 0x20, 0x31, 0x40, 0x12]);
+  assert.equal(got[1].response, false); assert.equal(got[1].seq, 9); assert.deepEqual(got[1].payload, [0x04, 0x00, 0x0b, 0x01, 0x02]);
+  const bad = Uint8Array.from(a); bad[bad.length - 1] = 0;
+  assert.ok(new XMF.Parser().push([1, 2, ...bad])[0].error, "junk before a message is skipped");
+  assert.ok(new XMF.Parser().push(bad).some((m) => m.error), "a message without its trailer is rejected");
+  assert.equal(new XMF.Parser().push(a.slice(0, 6)).length, 0, "an incomplete message waits");
+  ok("Xiaomi / Redmi framing (request and response layouts, chunked and glued streams)");
+}
+
+// 26. Builders and decoders: byte values as documented by Gadgetbridge and BudsLink.
+{
+  const pro = XM.specOf("redmi-buds-5-pro");
+  assert.deepEqual(XM.Set.noise(pro, "ambient").payload, [0x02, 0x04, 0x02]);
+  assert.deepEqual(XM.Set.wear(true).payload, [0x02, 0x06, 0x00]);
+  assert.deepEqual(XM.Set.strength(pro, "anc", "deep").payload, [0x04, 0x00, 0x0b, 0x01, 0x02]);
+  assert.deepEqual(XM.Set.strength(pro, "ambient", "voice").payload, [0x04, 0x00, 0x0b, 0x02, 0x01]);
+  assert.deepEqual(XM.Set.flag("autoAnswer", true).payload, [0x03, 0x00, 0x03, 0x01]);
+  assert.deepEqual(XM.Set.eqPreset("bass").payload, [0x03, 0x00, 0x07, 0x05]);
+  assert.deepEqual(XM.Set.gesture(pro, "double", "L", "next").payload, [0x05, 0x00, 0x02, 0x01, 0x03, 0xff]);
+  assert.deepEqual(XM.Set.gesture(pro, "long", "R", "noise").payload, [0x05, 0x00, 0x02, 0x03, 0xff, 0x06]);
+  assert.deepEqual(XM.Set.cycle("R", "ancAmbient").payload, [0x04, 0x00, 0x0a, 0xff, 0x06]);
+  const eq = XM.Set.customEq([1, 0, 0, 0, 0, 0, 0, 0, -3, 7]).payload;
+  assert.deepEqual(eq.slice(0, 10), [0x24, 0x00, 0x37, 0x05, 0x01, 0x01, 0x0a, 0x00, 0x3e, 0x01]);
+  assert.deepEqual(eq.slice(-6), [0x2e, 0xe0, 0x83, 0x3e, 0x80, 0x06], "negative levels set bit 7; values are clamped to the +-6 dB range");
+  // device info (firmware, battery with a charging flag and an absent case), status report and notification
+  const info = XM.decode(pro, { opcode: 0x02, payload: [0x05, 0x01, 0x20, 0x31, 0x40, 0x12, 0x04, 0x07, 0x50, 0xd2, 0xff] });
+  assert.equal(info.patch.firmware, "2.0.3.1"); assert.equal(info.patch.batteryL, 80); assert.equal(info.patch.chargingR, true); assert.equal(info.patch.batteryR, 82); assert.equal(info.patch.batteryCase, null);
+  const rep = XM.decode(pro, { opcode: 0x0e, response: false, payload: [0x04, 0x00, 0x40, 0x41, 0x42, 0x02, 0x04, 0x01] });
+  assert.equal(rep.patch.batteryL, 0x40); assert.equal(rep.patch.noise, "anc"); assert.ok(rep.reply, "a status report from the earbuds is acknowledged");
+  const note = XM.decode(pro, { opcode: 0xf4, response: false, payload: [0x04, 0x00, 0x0b, 0x01, 0x02] });
+  assert.equal(note.patch.noise, "anc"); assert.equal(note.patch.ancStrength, "deep"); assert.ok(note.reply);
+  const gest = XM.decode(pro, { opcode: 0xf3, payload: [0x0a, 0x00, 0x02, 0x01, 0x03, 0x02, 0x03, 0x06, 0x06] });
+  assert.equal(gest.patch.gestures["double.L"], "next"); assert.equal(gest.patch.gestures["double.R"], "prev"); assert.equal(gest.patch.gestures["long.L"], "noise");
+  ok("Xiaomi / Redmi builders and decoders (noise, strengths, gestures, equalizer, battery, notifications)");
+}
+
+// 27. Every model runs a full session against the simulator and every setting round-trips.
+{
+  const settle = async (s) => { while (s.queue.length || s.pending || s.timer) await sleep(20); await sleep(260); };
+  const ids = Object.keys(XM.SPECS).filter((k) => !XM.SPECS[k].generic);
+  for (const id of ids) {
+    const spec = XM.specOf(id);
+    const t = createXiaomiDemoTransport(id);
+    const s = new XiaomiSession(t, id);
+    s.start();
+    for (let i = 0; i < 200 && !s.state.ready; i++) await sleep(30);
+    assert.equal(s.state.ready, true, `${id} ready`);
+    assert.equal(s.state.firmware, "2.0.3.1", `${id} firmware`);
+    assert.ok(s.state.batteryL === 82 && s.state.batteryR === 79 && s.state.batteryCase === 94, `${id} batteries`);
+    for (const mode of spec.modes) { s.send(XM.Set.noise(spec, mode)); await settle(s); assert.equal(s.state.noise, mode, `${id} noise ${mode}`); }
+    if (spec.ancStrengths.length) for (const k of spec.ancStrengths) { s.send(XM.Set.strength(spec, "anc", k)); await settle(s); assert.equal(s.state.ancStrength, k, `${id} strength ${k}`); }
+    if (spec.transStrengths.length) for (const k of spec.transStrengths) { s.send(XM.Set.strength(spec, "ambient", k)); await settle(s); assert.equal(s.state.transStrength, k, `${id} transparency ${k}`); }
+    for (const f of ["adaptiveAnc", "adaptiveSound", "autoAnswer", "dualConnection"]) if (spec[f]) for (const v of [true, false]) { s.send(XM.Set.flag(f, v)); await settle(s); assert.equal(s.state[f], v, `${id} ${f} ${v}`); }
+    if (spec.wear) for (const v of [false, true]) { s.send(XM.Set.wear(v)); await settle(s); assert.equal(s.state.wear, v, `${id} wear ${v}`); }
+    for (const k of spec.eq) { s.send(XM.Set.eqPreset(k)); await settle(s); assert.equal(s.state.eqPreset, k, `${id} eq ${k}`); }
+    if (spec.customEq) { const bands = [-6, -3, -1, 0, 1, 2, 3, 4, 5, 6]; s.send(XM.Set.customEq(bands)); await settle(s); assert.deepEqual(s.state.customEq, bands, `${id} custom eq`); }
+    if (spec.cycle) for (const side of ["L", "R"]) { s.send(XM.Set.cycle(side, "ancAmbient")); await settle(s); assert.equal(s.state["cycle" + side], "ancAmbient", `${id} cycle ${side}`); }
+    for (const g of spec.touch) for (const side of ["L", "R"]) for (const a of [g.actions[0], g.actions[g.actions.length - 1]]) {
+      s.send(XM.Set.gesture(spec, g.type, side, a)); await settle(s);
+      assert.equal(s.state.gestures[`${g.type}.${side}`], a, `${id} ${g.type} ${side} ${a}`);
+    }
+    assert.deepEqual(t.device.unexpected, [], `${id} sent nothing outside the allow-list`);
+    assert.ok(![XM.OP.AUTH_CHALLENGE, XM.OP.AUTH_CONFIRM].some((o) => t.device.received.includes(o)), `${id} sent no handshake message`);
+    s.close(); t.close();
+  }
+  ok(`Xiaomi / Redmi: full session round trip for ${ids.length} models (noise, strengths, equalizer, gestures, switches)`);
+}
+
+// 28. Refusals: find my earbuds, handshake messages, unknown configuration ids, values a model does not have; the real link is off.
+{
+  const t = createXiaomiDemoTransport("redmi-buds-6-active");
+  const s = new XiaomiSession(t, "redmi-buds-6-active");
+  const logs = [];
+  s.on("log", (l) => logs.push(l));
+  s.start();
+  for (let i = 0; i < 200 && !s.state.ready; i++) await sleep(30);
+  const before = t.device.received.length;
+  s.sendRaw(XM.OP.SET_CONFIG, [0x04, 0x00, 0x09, 0x01, 0x03]); // find my earbuds
+  s.sendRaw(XM.OP.AUTH_CHALLENGE, [1, 2, 3]); s.sendRaw(XM.OP.AUTH_CONFIRM, [1, 0]);
+  s.sendRaw(XM.OP.SET_CONFIG, [0x03, 0x00, 0x27, 0x01]); // an id the app does not change
+  s.sendRaw(XM.OP.NOISE, [0x02, 0x04, 0x01]); // this model has no noise control
+  s.sendRaw(XM.OP.SET_CONFIG, [0x04, 0x00, 0x0b, 0x01, 0x03]); // strength it does not have
+  s.sendRaw(XM.OP.SET_CONFIG, [0x03, 0x00, 0x07, 0x0a]); // custom equalizer it does not have
+  for (const op of [0x00, 0x01, 0x03, 0x10, 0x40, 0xf0, 0xff]) s.sendRaw(op, [0]);
+  await sleep(400);
+  assert.equal(t.device.received.length, before, "nothing refused reached the earbuds");
+  assert.ok(logs.filter((l) => /Refusing/.test(l.text)).length >= 13, "each refusal is logged");
+  s.close(); t.close();
+  const gen = XM.specOf("xiaomi-generic");
+  assert.equal(XM.refusal(gen, XM.OP.DEVICE_INFO, [0xff, 0xff, 0xff, 0xff]), null);
+  for (const [op, pl] of [[XM.OP.NOISE, [2, 4, 1]], [XM.OP.SET_CONFIG, [3, 0, 7, 0]]]) assert.ok(XM.refusal(gen, op, pl), "a generic pair is read-only");
+  assert.equal(XM.REAL_LINK, false, "the real link stays off until the handshake exists");
+  // A session on a real link without a handshake sends nothing at all.
+  const sent = [];
+  const real = { kind: "native", send: (b) => sent.push(b), onData: () => {}, close: () => {} };
+  const rs = new XiaomiSession(real, "redmi-buds-5-pro");
+  rs.start(); rs.send(XM.Set.noise(XM.specOf("redmi-buds-5-pro"), "anc"));
+  await sleep(100);
+  assert.equal(sent.length, 0, "no handshake, no bytes");
+  rs.close();
+  ok("Xiaomi / Redmi: find-my-earbuds, handshake ids, unknown settings and missing values are refused; no handshake means nothing is sent");
+}
+
+// 29. Catalogue: names, scenes, demo-only models, fallbacks.
+{
+  const names = {
+    "Redmi Buds 3 Pro": ["redmi-buds-3-pro", "xiaomi-redmi-buds-pro"], "Redmi Buds 5 Pro": ["redmi-buds-5-pro", "xiaomi-redmi-buds-pro"],
+    "Redmi Buds 6 Pro": ["redmi-buds-6-pro", "xiaomi-redmi-buds-pro"], "Redmi Buds 6": ["redmi-buds-6", "xiaomi-redmi-buds-pro"],
+    "Redmi Buds 6 Lite": ["redmi-buds-6-lite", "xiaomi-redmi-buds-lite"], "Redmi Buds 6 Active": ["redmi-buds-6-active", "xiaomi-redmi-buds-lite"],
+    "REDMI Buds 8 Active": ["redmi-buds-8-active", "xiaomi-redmi-buds-lite"], "REDMI Buds 8 Lite": ["redmi-buds-8-lite", "xiaomi-redmi-buds-lite"],
+    "Redmi Buds 4 Active": ["redmi-buds-4-active", "xiaomi-redmi-buds-lite"], "Xiaomi Buds 5 Pro": ["xiaomi-buds-5-pro", "xiaomi-buds-pro"],
+    "Xiaomi Buds 4 Pro": ["xiaomi-buds-4-pro", "xiaomi-buds-pro"], "Xiaomi Buds 3T Pro": ["xiaomi-buds-3t-pro", "xiaomi-buds-pro"],
+    "Redmi Buds 4 Pro": ["xiaomi-generic", "xiaomi-redmi-buds-lite"],
+  };
+  for (const [name, [id, scene]] of Object.entries(names)) {
+    assert.equal(modelForName(name), id, name);
+    const m = MODELS[id];
+    assert.equal(m.scene, scene); assert.equal(m.driver, "xiaomi"); assert.equal(m.status, "experimental"); assert.equal(m.preview, true); assert.equal(m.kind, "earbuds");
+    assert.equal(m.link, null, `${id} has no real link yet`);
+    assert.equal(fallbackSceneFor(id), "sony-wfxm5");
+    assert.deepEqual(m.uuids, [XM.UUID.service]);
+  }
+  assert.equal(matchScore("Redmi Buds 5 Pro"), 3);
+  assert.equal(matchScore("Redmi Buds 4 Pro"), 2);
+  assert.deepEqual(MODELS["redmi-buds-5-pro"].noise.map((n) => n.value), ["anc", "ambient", "off"]);
+  assert.deepEqual(MODELS["redmi-buds-6-active"].noise, []);
+  assert.equal(noiseOf("redmi-buds-5-pro", { noise: "anc" }), "anc");
+  assert.equal(batteryOf("redmi-buds-5-pro", { batteryL: 80, batteryR: 60, batteryCase: 90 }).pct, 60);
+  assert.equal(modelForName("Realme Buds Air 7"), "realme-air7", "other families are not taken over");
+  ok("Xiaomi / Redmi catalogue (12 models + generic, scenes, demo only, fallbacks)");
 }
 
 console.log(`\n${passed} checks passed`);

@@ -372,6 +372,56 @@ The QC35's "wind" noise-cancelling value (`2`) is never written. Deliberately no
 (`04.xx`), firmware update (`05.xx`), the start operator, and button or equaliser writes. Auto-off comes from based-connect alone. A Bose headset
 talks to one app at a time, so close the Bose Music app first. Not confirmed on any real headphones by this app.
 
+## Realme and OnePlus protocol (Buds Air, T series, Wireless, OnePlus Buds 4)
+
+These earbuds speak one RFCOMM protocol (Realme Link and HeyMelody use it). Framing, command ids and the per-model values come
+from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge)'s OPPO and Realme support (AGPL-3.0: Realme Buds T100, T110,
+T200, T300, T500 Pro, Air 5 Pro, Air 6, Air 6 Pro) and from [BudsLink](https://github.com/maniacx/BudsLink)'s `opoBuds` tables
+(GPL-3.0: Realme Buds Air 7, Air 7 Pro, Air 8, Wireless 3, Wireless 5 ANC and OnePlus Buds 4, with product ids, equalizer presets
+and switch ids). The packets in the ["Cracking OPOv1"](https://aasheesh.vercel.app/blog/oneplus-buds) write-up (a OnePlus Nord Buds 3 Pro,
+no licence) are used only as test vectors: `npm test` re-encodes them byte for byte. The code in `src/protocol/opo/` is written
+from scratch.
+
+- Packet: `AA | length (LEB128) | 00 00 | command u16 LE | sequence | payload length u16 LE | payload`; a reply carries the command
+  with the high bit set and the request's sequence number. No checksum.
+- RFCOMM service `0000079a-d102-11e1-9b23-00025b00a5a5`; a few models (Air 6, Air 6 Pro, T200, T500 Pro) expose plain Serial Port
+  instead, so each model lists the services to try in order.
+- Per model: noise control (off, transparency, noise cancelling, with strengths where the model has them), the touch-and-hold
+  noise-control cycle, equalizer presets, switches (in-ear detection, game mode, answer calls automatically, volume enhancer,
+  connect to two devices, high-resolution audio, wind noise, spatial audio, dynamic bass) and the touch gestures each model
+  accepts. Models with only Gadgetbridge evidence (Air 5 Pro, T100, T110, T300) get touch controls and battery only.
+- The OnePlus Nord Buds 3 Pro and OPPO Enco earbuds are not included: the first uses Bluetooth LE with other noise values, and
+  neither has per-model evidence the app can rely on.
+- The driver keeps an explicit allow-list per model and refuses everything else, even through `sendRaw`. Deliberately not sent:
+  "find my earbuds" (a loud tone, `0x0400`), bulk button changes (`0x0402`), the ear fit test (`0x0405`), the connected-device
+  actions that can disconnect or forget a paired phone (`0x040B`), custom equalizer edits (`0x0418`), and every other id.
+  The app knows of no firmware-update message in this family and refuses unknown ids. Not confirmed on any real earbuds by this app.
+
+## Xiaomi and Redmi protocol (Redmi Buds)
+
+RFCOMM service `0000fd2d-0000-1000-8000-00805f9b34fb`. Message layout, configuration ids and the per-model settings come from
+[Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge)'s Redmi Buds support (AGPL-3.0: Redmi Buds 3 Pro, 4 Active, 5 Pro,
+6, 6 Pro, 6 Active, 6 Lite, 8 Active, 8 Lite) and [BudsLink](https://github.com/maniacx/BudsLink)'s `redmiBuds` code (GPL-3.0).
+The code in `src/protocol/xiaomi/` is written from scratch; `npm test` round-trips every setting on the simulated models.
+
+- Message: `FE DC BA | type | opcode | length u16 BE | [00 for a response] | sequence | payload | EF`. Noise control is opcode
+  `0x08` (`02 04 mode`: 0 off, 1 noise cancelling, 2 transparency; `02 06 v` wear detection, stored inverted); everything else is
+  a configuration message (`0xF2` set, `0xF3` get, `0xF4` notification) with an id: strengths `0x0B`, gestures `0x02`,
+  noise-control switching `0x0A`, equalizer preset `0x07`, ten-band custom equalizer `0x37`, switches `0x03`, `0x04`, `0x25`, `0x29`.
+- **The real link is switched off.** The earbuds only answer a client that first passes a challenge-response handshake
+  (opcodes `0x50` and `0x51`), and this app does not implement it, so `REAL_LINK` in `src/protocol/xiaomi/commands.js` is `false`:
+  every Xiaomi and Redmi model is a demo and preview only, and the app shows a message instead of opening a Bluetooth link. The
+  session, panels and simulator are complete and take the handshake as an `auth` object, so switching the link on later needs
+  only that one piece.
+- Per model (from Gadgetbridge): Redmi Buds 5 Pro, 6 and 6 Pro have noise control with strengths, adaptive noise cancelling,
+  transparency types, adaptive sound, equalizer with a ten-band custom curve, gestures, switching, wear detection, answer
+  calls and two-device connection; Redmi Buds 3 Pro a smaller set with the adaptive strength; the Lite and Active models and
+  the 8 series fewer, and Redmi Buds 4 Active only battery and firmware. Xiaomi Buds 3T Pro, 4 Pro and 5 Pro appear in BudsLink with
+  every setting still unverified, so they are demo only.
+- Deliberately not sent: "find my earbuds" (a loud tone, configuration `0x09`), the handshake messages (only the session's own
+  handshake hook sends them), and every configuration id that is not listed. Custom equalizer levels are limited to +-6 dB,
+  which is an assumption: the open-source projects do not state the range.
+
 ## Code map
 
 ```text
@@ -386,6 +436,8 @@ src/protocol/jbl/       JBL Protocol4 (BLE) and Airoha RACE framing, commands, a
 src/protocol/bw/        Bowers & Wilkins RPC over Bluetooth LE: MessagePack framing, allow-listed commands, session, simulated Px/Pi (nine models)
 src/protocol/google/    Pixel Buds: HDLC + Pigweed RPC framing, Maestro commands, allow-listed session, simulated Pixel Buds Pro / Pro 2
 src/protocol/bose/      Bose BMAP framing, allow-listed commands (QC35, Noise Cancelling Headphones 700), session, simulated headphones
+src/protocol/opo/       Realme / OnePlus earbuds: packet framing, per-model command tables, allow-listed session, simulator
+src/protocol/xiaomi/    Xiaomi / Redmi Buds: framing, configuration messages, allow-listed session (handshake hook), simulator
 src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   models.js             device catalogue: drivers (protocol families) and models (products)
   ui/jbl-panels.js      JBL Sound / Controls / Device panels
@@ -393,6 +445,7 @@ src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   ui/nothing-panels.js  Nothing / CMF Sound / Controls / Device panels
   ui/google-panels.js   Pixel Buds Sound / Controls / Device panels
   ui/bose-panels.js     Bose Sound / Controls / Device panels
+  ui/opo-panels.js      Realme / OnePlus panels; ui/xiaomi-panels.js Xiaomi / Redmi panels
   ui/report.js          "Report my device" (capability report → GitHub issue)
   ui/eq-profiles.js     "Sound for" EQ profiles
   scene/xm-glb.js       glTF over-ear model: recolouring, part grouping, explode, touch overlay
@@ -441,6 +494,11 @@ double-click the case to open or close the lid.
 | Bose QuietComfort 35 / 35 II | Bose | Experimental: noise cancelling, self voice, voice prompts and auto-off from based-connect and bosectl, not yet confirmed on hardware ([details](#bose-protocol-quietcomfort-35-and-noise-cancelling-headphones-700)) |
 | Bose Noise Cancelling Headphones 700 | Bose | Experimental: noise cancelling level from bosectl, not yet confirmed on hardware |
 | Other Bose headphones (QC45, QC Ultra and newer) | Bose | Demo, and read-only (name, firmware, battery) once connected |
+| realme Buds Air 7, Air 7 Pro, Air 8, Wireless 5 ANC, Wireless 3, OnePlus Buds 4 | Realme / OnePlus | Experimental: noise control, equalizer, switches and touch controls from BudsLink and Gadgetbridge, over RFCOMM; not yet confirmed on hardware ([details](#realme-and-oneplus-protocol-buds-air-t-series-wireless-oneplus-buds-4)) |
+| realme Buds Air 6, Air 6 Pro, T200, T500 Pro | Realme / OnePlus | Experimental: noise control, switches and touch controls from Gadgetbridge |
+| realme Buds Air 5 Pro, T100, T110, T300 and other Realme / OnePlus earbuds | Realme / OnePlus | Experimental: touch controls and battery, or battery only |
+| Redmi Buds 3 Pro, 5 Pro, 6, 6 Pro, 6 Lite, 6 Active, 8 Active, 8 Lite, 4 Active | Xiaomi / Redmi | Demo only: control built from Gadgetbridge and BudsLink, but the earbuds need a security handshake this app does not have, so nothing is sent ([details](#xiaomi-and-redmi-protocol-redmi-buds)) |
+| Xiaomi Buds 3T Pro, 4 Pro, 5 Pro | Xiaomi / Redmi | Demo only: no verified settings |
 | Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
@@ -456,7 +514,7 @@ where a project is GPL-licensed it was read for facts only and the behaviour is 
 
 | Project | Used for | Licence |
 | --- | --- | --- |
-| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing; Bowers & Wilkins P-series messages (Pi5 S2); Huawei FreeBuds service id, names and noise-control messages | AGPL-3.0 |
+| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing; Bowers & Wilkins P-series messages (Pi5 S2); Huawei FreeBuds service id, names and noise-control messages; Redmi Buds and Realme / OPPO earbuds | AGPL-3.0 |
 | [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) | soundcore | GPL-3.0 |
 | [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) | Samsung Galaxy Buds | GPL-3.0 |
 | [NeoHBz/JBLProtocol4](https://github.com/NeoHBz/JBLProtocol4) | JBL Protocol4 framing, tags and captures | MIT |
@@ -472,6 +530,8 @@ where a project is GPL-licensed it was read for facts only and the behaviour is 
 | [pbpctrl](https://github.com/qzed/pbpctrl) | Google Pixel Buds: Maestro service, HDLC framing, setting ids | MIT / Apache-2.0 |
 | [bosectl](https://github.com/aaronsb/bosectl) | Bose 700 noise cancelling and notification handshake | MIT |
 | [based-connect](https://github.com/Denton-L/based-connect) | Bose QC35 BMAP framing, noise cancelling, auto-off (read for facts only) | GPL-3.0 |
+| [BudsLink](https://github.com/maniacx/BudsLink) | Realme / OnePlus per-model tables; Redmi / Xiaomi message layout and configuration ids | GPL-3.0 |
+| [Cracking OPOv1](https://aasheesh.vercel.app/blog/oneplus-buds) | Realme / OnePlus packet layout (test vectors only) | blog post, no licence |
 | [imkarthikk.com Px7 S2e write-up](https://imkarthikk.com/blog/unbrick-bowers-wilkins-px7-s2e) | Bowers & Wilkins framing cross-check | article |
 
 ## License and trademarks
@@ -482,8 +542,8 @@ protocol research from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadget
 [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0), and the projects listed under Credits; thanks to all of them.
 
 Headset Studio is an independent project. It is not affiliated with, endorsed by or sponsored by Sony
-Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL), Bowers & Wilkins, Huawei Technologies, Nothing Technology (Nothing, CMF), Google LLC, Bose Corporation or Apple Inc. Sony, WH-1000XM6, soundcore,
-Liberty, Samsung, Galaxy Buds, JBL, Bowers & Wilkins, Px, Pi, Huawei, FreeBuds, Nothing, Ear, CMF, Google, Pixel Buds, Bose and QuietComfort are
+Group Corporation, Anker Innovations (soundcore), Samsung Electronics, Harman International (JBL), Bowers & Wilkins, Huawei Technologies, Nothing Technology (Nothing, CMF), Google LLC, Bose Corporation, Xiaomi, Realme, OnePlus or Apple Inc. Sony, WH-1000XM6, soundcore,
+Liberty, Samsung, Galaxy Buds, JBL, Bowers & Wilkins, Px, Pi, Huawei, FreeBuds, Nothing, Ear, CMF, Google, Pixel Buds, Bose, QuietComfort, Xiaomi, Redmi, realme and OnePlus are
 trademarks of their owners and are used here only to say which devices the app works with.
 The app changes headset settings over Bluetooth using reverse-engineered protocols; it never touches
 firmware. Use it at your own risk.

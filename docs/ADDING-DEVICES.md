@@ -53,6 +53,8 @@ results didn't settle anything for either device, and reading the code did.
 | JBL (Protocol4, Bluetooth LE) | NeoHBz/JBLProtocol4, JblTray, OpenHeadphones | MIT |
 | JBL (Airoha RACE) | Wayn-Git/JBL-Headphones-Linux | MIT |
 | JBL (model table, 2025 noise control) | VoidedKN0X/SoundCtrl (notes only, no code copied) | GPL-3.0 |
+| Realme / OnePlus | Gadgetbridge (`oppo`, `realme`), [BudsLink](https://github.com/maniacx/BudsLink) `opoBuds`, "Cracking OPOv1" write-up (test vectors only) | AGPL-3.0, GPL-3.0, no licence |
+| Xiaomi / Redmi Buds | Gadgetbridge (`redmibuds`), BudsLink `redmiBuds` (link off: needs the vendor handshake) | AGPL-3.0, GPL-3.0 |
 | Nothing, CMF | Gadgetbridge | AGPL-3.0 |
 | Huawei FreeBuds | OpenFreebuds | GPL-3.0 |
 | USB gaming headsets | HeadsetControl | GPL-3.0 |

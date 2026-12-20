@@ -65,7 +65,7 @@ export function deviceCard({ openConnect }) {
     if (c.status === "connected") {
       bits.push(c.kind === "demo" ? "Simulated" : "Connected");
       if (M.driver === "sony" && s.codec) bits.push(s.codec);
-      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw" || M.driver === "huawei" || M.driver === "nothing" || M.driver === "google") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
+      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw" || M.driver === "huawei" || M.driver === "nothing" || M.driver === "google" || M.driver === "opo" || M.driver === "xiaomi") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
       if (M.driver === "soundcore" && s.ldac) bits.push("LDAC");
       if (M.status !== "verified") bits.push("Experimental");
     } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
@@ -107,6 +107,9 @@ export function noiseDock(model) {
     else if (M.driver === "samsung" && mode === "ambient" && samsungSupports(samsungSpec(st.model), "ambientVolume")) level.textContent = `Level ${s.ambientVolume}${s.voiceFocus ? " · Voice focus" : ""}`;
     else if (M.driver === "jbl" && mode === "ambient" && s.ambientLevel && st.session && st.session.spec && st.session.spec.protocol === "race") level.textContent = `Level ${s.ambientLevel > 0 ? "+" : ""}${s.ambientLevel}`;
     else if (M.driver === "nothing" && mode === "anc" && st.session && st.session.spec && st.session.spec.levels && st.session.spec.levels.length > 1) level.textContent = (NT_LEVELS.find((l) => l.value === s.ancLevel) || { label: "" }).label;
+    else if (M.driver === "xiaomi" && mode === "anc" && st.session && st.session.spec && st.session.spec.ancStrengths.length) level.textContent = { balanced: "Balanced", light: "Light", deep: "Deep", adaptive: "Adaptive" }[s.ancStrength] || (opt ? opt.hint : "");
+    else if (M.driver === "xiaomi" && mode === "ambient" && st.session && st.session.spec && st.session.spec.transStrengths.length) level.textContent = { regular: "Natural", voice: "Voice boost", ambient: "Ambient" }[s.transStrength] || (opt ? opt.hint : "");
+    else if (M.driver === "opo" && mode === "anc" && st.session && st.session.spec && st.session.spec.anc && st.session.spec.anc.levels) level.textContent = { auto: "Adaptive", low: "Light", mid: "Medium", high: "Strong" }[s.ancLevel] || (opt ? opt.hint : "");
     else if (M.driver === "bw" && mode === "ambient" && bwSpec(st.model).vpt) level.textContent = `Level ${(s.vptLevel ?? 0) + 1}`;
     else level.textContent = mode === "wind" ? "Wind reduction" : opt ? opt.hint : "";
   });
@@ -206,6 +209,24 @@ const JBL_BUDS_HOTSPOTS = {
 };
 for (const id of ["jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on"]) HOTSPOTS_BY_SCENE[id] = JBL_HEADPHONE_HOTSPOTS;
 for (const id of ["jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex"]) HOTSPOTS_BY_SCENE[id] = JBL_BUDS_HOTSPOTS;
+// Xiaomi and Redmi earbuds: cards are in ui/xiaomi-panels.js. Three scenes (xiaomi-redmi-buds-pro, xiaomi-redmi-buds-lite, xiaomi-buds-pro).
+const XIAOMI_HOTSPOTS = {
+  touch: { label: "Touch control", sub: "Taps and touch and hold", tab: "controls", card: "card-touch" },
+  mics: { label: "Microphones", sub: "Noise control", tab: "sound", card: "card-noise" },
+  tips: { label: "Ear tips", sub: "Wearing and calls", tab: "controls", card: "card-wear" },
+  case: { label: "Charging case", sub: "Battery levels", tab: "device", card: "card-battery" },
+  driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+for (const id of ["xiaomi-redmi-buds-pro", "xiaomi-redmi-buds-lite", "xiaomi-buds-pro"]) HOTSPOTS_BY_SCENE[id] = XIAOMI_HOTSPOTS;
+// Realme and OnePlus earbuds: cards are in ui/opo-panels.js. Four scenes (realme-air, realme-t-series, realme-neckband, oneplus-buds4).
+const OPO_HOTSPOTS = {
+  touch: { label: "Touch control", sub: "Taps and touch and hold", tab: "controls", card: "card-touch" },
+  mics: { label: "Microphones", sub: "Noise control", tab: "sound", card: "card-noise" },
+  tips: { label: "Ear tips", sub: "Wearing and calls", tab: "controls", card: "card-wear" },
+  case: { label: "Charging case", sub: "Battery levels", tab: "device", card: "card-battery" },
+  driver: { label: "Driver", sub: "Equalizer", tab: "sound", card: "card-eq", explodeOnly: true },
+};
+for (const id of ["realme-air", "realme-t-series", "realme-neckband", "oneplus-buds4"]) HOTSPOTS_BY_SCENE[id] = OPO_HOTSPOTS;
 // Bowers & Wilkins: the Px over-ears and the Pi earbuds; cards are in ui/bw-panels.js.
 const BW_OVEREAR_HOTSPOTS = {
   controls: { label: "Noise button", sub: "Noise cancelling & pass-through", tab: "sound", card: "card-noise" },
@@ -308,7 +329,7 @@ export function connectDialog() {
   const list = h("div.cd-list");
   const status = h("div.cd-status");
   const box = h("div.cd.glass", {},
-    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your Sony, soundcore, JBL, Bowers & Wilkins, Huawei or Nothing headset, or Samsung Galaxy Buds. It must already be paired in Windows Bluetooth settings.")),
+    h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your headphones or earbuds. They must already be paired in Windows Bluetooth settings.")),
       h("button.icon-btn", { type: "button", title: "Close", onclick: () => close() }, icon("x", 16))),
     h("div.cd-section", {}, h("div.cd-label", {}, "Paired devices", h("button.icon-btn.sm", { type: "button", title: "Refresh", onclick: () => load() }, icon("refresh", 14))), list, status),
     h("div.cd-section.alt", {},

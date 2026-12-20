@@ -19,8 +19,12 @@ import { GoogleSession, DEFAULT_STATE as GOOGLE_DEFAULT } from "../protocol/goog
 import { Set as GoogleCmd, specOf as googleSpec, EQ_BANDS as GOOGLE_EQ_BANDS } from "../protocol/google/commands.js";
 import { BoseSession, DEFAULT_STATE as BOSE_DEFAULT } from "../protocol/bose/session.js";
 import { Set as BoseCmd, Get as BoseGet, specOf as boseSpec } from "../protocol/bose/commands.js";
+import { OpoSession, DEFAULT_STATE as OPO_DEFAULT } from "../protocol/opo/session.js";
+import { Set as OpoCmd, Get as OpoGet, specOf as opoSpec, supports as opoSupports } from "../protocol/opo/commands.js";
+import { XiaomiSession, DEFAULT_STATE as XM_DEFAULT } from "../protocol/xiaomi/session.js";
+import { Set as XmCmd, Get as XmGet, specOf as xiaomiSpec } from "../protocol/xiaomi/commands.js";
 import { openNative, openBle, openWebSerial, openDemo, bridge } from "./transports.js";
-import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, GENERIC_TO_SC } from "./models.js";
+import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, isOpo, isXiaomi, GENERIC_TO_SC } from "./models.js";
 import { rememberDevice, deviceId } from "./devices.js";
 
 const LAST_DEVICE = "xm6.lastDevice";
@@ -29,8 +33,8 @@ const LAST_MODEL = "studio.model";
 
 // Per-driver pieces: the session that speaks the protocol and the state it starts from.
 // Each session is built with the transport and the model id (the Samsung one needs it to pick the message layout).
-const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession, huawei: HuaweiSession, nothing: NothingSession, google: GoogleSession, bose: BoseSession };
-const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT, huawei: HW_DEFAULT, nothing: NT_DEFAULT, google: GOOGLE_DEFAULT, bose: BOSE_DEFAULT };
+const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession, huawei: HuaweiSession, nothing: NothingSession, google: GoogleSession, bose: BoseSession, opo: OpoSession, xiaomi: XiaomiSession };
+const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT, huawei: HW_DEFAULT, nothing: NT_DEFAULT, google: GOOGLE_DEFAULT, bose: BOSE_DEFAULT, opo: OPO_DEFAULT, xiaomi: XM_DEFAULT };
 const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
 const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
 
@@ -102,6 +106,8 @@ export const actions = {
     else if (isNothing(store.model)) actions.nt.noise(mode);
     else if (isGoogle(store.model)) actions.google.noise(mode);
     else if (isBose(store.model)) actions.bose.noise(mode);
+    else if (isOpo(store.model)) actions.opo.noise(mode);
+    else if (isXiaomi(store.model)) actions.xm.noise(mode);
     else actions.setNoise({ noiseMode: mode });
   },
   setNoise(p) {
@@ -144,7 +150,7 @@ export const actions = {
   setVoiceGuideVolume(v) { patchState({ voiceGuideVolume: v }); send(Cmd.voiceGuideVolume(v)); },
   powerOff() { send(Cmd.powerOff()); log("info", "Power off sent"); },
   refreshAll() {
-    if (!connected() || isSamsung(store.model)) return; // Galaxy Buds push their status themselves
+    if (!connected() || isSamsung(store.model) || isOpo(store.model) || isXiaomi(store.model)) return; // Galaxy Buds, Realme / OnePlus and Xiaomi earbuds push their status themselves
     if (isGoogle(store.model) || isBose(store.model)) { store.session.refresh(); return; }
     if (isJbl(store.model)) { store.session._readAll(); return; }
     if (isHuawei(store.model)) { store.session.refresh(); return; }
@@ -158,6 +164,8 @@ export const actions = {
     if (!connected() || isSamsung(store.model)) return;
     if (isGoogle(store.model)) { store.session.refresh(); return; } // the battery also arrives by itself
     if (isBose(store.model)) { store.session.send(BoseGet.battery()); return; }
+    if (isOpo(store.model)) { store.session.send(OpoGet.battery()); return; }
+    if (isXiaomi(store.model)) { store.session.send(XmGet.info()); return; }
     if (isJbl(store.model)) { store.session._readAll(); return; }
     if (isBw(store.model)) { store.session.send(BwGet.battery()); return; }
     if (isHuawei(store.model)) { store.session.send(HwGet.battery()); return; }
@@ -168,6 +176,8 @@ export const actions = {
     if (!connected()) { log("err", "Not connected"); return; }
     if (isJbl(store.model)) store.session.sendRaw(bytes); // checked against the allow-list like everything else
     else if (isSamsung(store.model)) store.session.sendRaw(bytes[0], bytes.slice(1));
+    else if (isOpo(store.model)) store.session.sendRaw((bytes[0] << 8) | bytes[1], bytes.slice(2)); // command id (2 bytes), then the payload
+    else if (isXiaomi(store.model)) store.session.sendRaw(bytes[0], bytes.slice(1)); // opcode, then the payload
     else if (isBw(store.model)) store.session.sendRaw(bytes[0], bytes[1], bytes.slice(2)); // namespace, command, then MessagePack values
     else if (isHuawei(store.model)) {
       // service, command, then tag / length / value entries
@@ -436,6 +446,71 @@ export const actions = {
     autoOff(minutes) { patchState({ autoOff: minutes }); if (actions.bose.spec().writes.has("autoOff")) send(BoseCmd.autoOff(minutes)); },
   },
 
+  /* ---------- Realme / OnePlus earbuds ---------- */
+  // Every request is built from the allow-listed builders and checked again by the session before it is sent.
+  opo: {
+    spec: () => opoSpec(store.model),
+    /** "anc" | "ambient" | "off". A mode the model doesn't have falls back to the first one it does. */
+    noise(mode) {
+      const M = modelInfo(store.model), spec = actions.opo.spec();
+      if (!M.noise.some((n) => n.value === mode)) mode = M.noise[0]?.value || "off";
+      patchState({ noise: mode });
+      if (spec.anc) send(OpoCmd.noise(spec, mode, store.state.ancLevel));
+    },
+    /** "auto" | "low" | "mid" | "high" for models with noise cancelling strengths; also turns noise cancelling on */
+    ancLevel(level) {
+      const spec = actions.opo.spec();
+      patchState({ ancLevel: level, noise: "anc" });
+      if (spec.anc) send(OpoCmd.noise(spec, "anc", level));
+    },
+    /** The modes the touch-and-hold gesture steps through (at least two). */
+    cycle(modes) {
+      const spec = actions.opo.spec();
+      if (modes.length < 2) return;
+      patchState({ cycle: [...modes] });
+      if (spec.cycle) send(OpoCmd.cycle(spec, modes));
+    },
+    eq(id) { patchState({ eqPreset: id }); const spec = actions.opo.spec(); if (spec.eq) send(OpoCmd.eq(spec, id)); },
+    feature(name, on) {
+      const spec = actions.opo.spec();
+      patchState({ [name]: on });
+      if (opoSupports(spec, name)) send(OpoCmd.feature(spec, name, on));
+    },
+    gesture(side, type, action) {
+      const spec = actions.opo.spec();
+      patchState({ gestures: { ...store.state.gestures, [`${side}.${type}`]: action } });
+      if (spec.touch.length) send(OpoCmd.gesture(spec, side, type, action));
+    },
+  },
+
+  /* ---------- Xiaomi / Redmi earbuds ---------- */
+  // Every request is built from the allow-listed builders and checked again by the session before it is sent.
+  xm: {
+    spec: () => xiaomiSpec(store.model),
+    /** "anc" | "ambient" | "off". A mode the model doesn't have falls back to the first one it does. */
+    noise(mode) {
+      const M = modelInfo(store.model), spec = actions.xm.spec();
+      if (!M.noise.some((n) => n.value === mode)) mode = M.noise[0]?.value || "off";
+      patchState({ noise: mode });
+      if (spec.modes.length) send(XmCmd.noise(spec, mode));
+    },
+    /** target "anc" | "ambient"; key: a key of ANC_STRENGTHS or TRANSPARENCY */
+    strength(target, key) {
+      patchState(target === "anc" ? { ancStrength: key } : { transStrength: key });
+      send(XmCmd.strength(actions.xm.spec(), target, key));
+    },
+    /** adaptiveAnc | adaptiveSound | autoAnswer | dualConnection */
+    flag(name, on) { patchState({ [name]: on }); send(XmCmd.flag(name, on)); },
+    wear(on) { patchState({ wear: on }); send(XmCmd.wear(on)); },
+    eqPreset(key) { patchState({ eqPreset: key }); send(XmCmd.eqPreset(key)); },
+    customEq(bands) { patchState({ customEq: [...bands], eqPreset: "custom" }); send([XmCmd.customEq(bands), XmCmd.eqPreset("custom")]); },
+    gesture(type, side, action) {
+      patchState({ gestures: { ...store.state.gestures, [`${type}.${side}`]: action } });
+      send(XmCmd.gesture(actions.xm.spec(), type, side, action));
+    },
+    cycle(side, cycle) { patchState(side === "L" ? { cycleL: cycle } : { cycleR: cycle }); send(XmCmd.cycle(side, cycle)); },
+  },
+
   /* ---------- custom EQ presets (stored on this PC) ---------- */
   myPresets() {
     try { return JSON.parse(localStorage.getItem(MY_PRESETS) || "[]").filter((p) => (p.model || "xm6") === store.model); } catch { return []; }
@@ -468,6 +543,7 @@ export const actions = {
     let t;
     try {
       if (M.driver === "jbl" && target.kind !== "demo" && !M.link) throw new Error("JBL-UNSUPPORTED");
+      if (M.driver === "xiaomi" && target.kind !== "demo" && !M.link) throw new Error("XIAOMI-UNSUPPORTED");
       if (M.driver === "jbl" && target.kind === "native" && M.link === "ble") t = await openBle(target.address, (info) => { setConn({ info }); log("info", info); }, { ...M.ble, name: target.name });
       else if (M.driver === "jbl" && target.kind === "webserial" && M.link === "ble") throw new Error("JBL-NEEDS-NATIVE");
       // Bowers & Wilkins: replies come on `response`, requests go to `request` (the optional second "notification"
@@ -539,6 +615,7 @@ const maskAddress = (a) => String(a).replace(/[0-9a-f]{2}([:-]?)(?=(?:[0-9a-f]{2
 function friendlyError(e) {
   const m = String(e && e.message || e);
   if (m === "JBL-UNSUPPORTED") return "This JBL model isn't supported yet (its control protocol isn't documented), so the app only shows it in the demo.";
+  if (m === "XIAOMI-UNSUPPORTED") return "Xiaomi and Redmi earbuds only answer after a security handshake this app doesn't have yet, so they are shown in the demo only. Nothing is sent to your earbuds.";
   if (m === "JBL-NEEDS-NATIVE") return "JBL headphones need the desktop app's Bluetooth LE bridge (Windows).";
   if (store.model && isJbl(store.model) && /UNREACHABLE|BUSY|GATT|access|denied|refused|timed out|failed to respond/i.test(m)) return JBL_BUSY + " If that doesn't help, check that they are on, nearby and paired with this PC.";
   if (store.model && isNothing(store.model) && /UNREACHABLE|BUSY|refused|denied|timed out|failed to respond|10060|10061/i.test(m)) return "The earbuds didn't answer. Take them out of the case (or open the lid), and close the Nothing X app on your phone, which holds the control channel. Then check they are paired with this PC.";
@@ -547,6 +624,7 @@ function friendlyError(e) {
   if (/failed to respond|timed out|10060|UNREACHABLE/i.test(m) && modelInfo(store.model).driver === "huawei") return "The earbuds didn't answer. Take them out of the case, make sure they are paired with this PC, and close Huawei AI Life on your phone if it is connected.";
   if (/failed to respond|timed out|10060|UNREACHABLE|refused|10061/i.test(m) && modelInfo(store.model).driver === "google") return "The earbuds didn't answer. Take them out of the case, make sure they are paired with this PC, and close the Pixel Buds app on your phone.";
   if (/failed to respond|timed out|10060|UNREACHABLE|refused|10061/i.test(m) && modelInfo(store.model).driver === "bose") return "The headphones didn't answer. Make sure they are on, paired with this PC, and not connected to the Bose Music app on your phone (a Bose headset only talks to one app at a time).";
+  if (store.model && isOpo(store.model) && /failed to respond|timed out|10060|UNREACHABLE|refused|10061/i.test(m)) return "The earbuds didn't answer. Take them out of the case (or open the lid), pair them with this PC, and close the Realme Link or HeyMelody app on your phone, which keeps its own connection to them.";
   if (/^BUSY/.test(m)) return "Another app on this PC already has the headphones' control channel open. Close it (or the other copy of this app) and try again.";
   if (/failed to respond|timed out|10060/i.test(m)) return modelInfo(store.model).kind === "earbuds"
     ? `The earbuds didn't answer. Take them out of the case (or open the lid) and make sure the ${modelInfo(store.model).brand === "Samsung" ? "Galaxy Wearable" : "soundcore"} app on your phone isn't connected.`
