@@ -1,4 +1,4 @@
-// The live viewer's picks per brand. The device grid puts these first, then includes every sibling.
+// The live viewer's picks per brand. Both the viewer and the catalogue use the site's compatibility order.
 // A model whose 3D scene or cut-out picture isn't there yet is left out, so this list may run ahead of them.
 export const SHOWCASE = [
   {

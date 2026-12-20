@@ -44,17 +44,22 @@ function init(root) {
   const status = root.querySelector(".viewer-status");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // The picker's data: brands that have at least one catalogue model with a stage builder.
-  // This lets SHOWCASE safely get ahead of scenes added on another branch.
+  // The catalogue is already ranked. Reuse its cards for every model in a group.
+  const cards = new Map();
+  for (const card of document.querySelectorAll(".device[data-ids]")) {
+    for (const id of card.dataset.ids.split(" ")) cards.set(id, card);
+  }
   const groups = SHOWCASE.map((g) => ({
     brand: g.brand,
-    ids: g.ids.filter((id) => MODELS[id] && STAGE_SCENES.has(MODELS[id].scene)),
+    ids: g.ids.filter((id) => cards.has(id) && STAGE_SCENES.has(MODELS[id].scene))
+      .sort((a, b) => cards.get(a).dataset.rank - cards.get(b).dataset.rank),
   })).filter((g) => g.ids.length);
   const all = groups.flatMap((g) => g.ids);
   const groupOf = (id) => groups.find((g) => g.ids.includes(id));
   const lastOf = {}; // brand -> the model last shown for it
 
-  let model = all[0];
+  // Keep the initial scene in sync with the preloaded XM5 mesh used for the XM6.
+  let model = all.includes("xm6") ? "xm6" : all[0];
   let noise = "anc";
   const baseOf = (id) => DRIVER_DEFAULTS[MODELS[id].driver] || DEFAULT_STATE;
   const getState = () => {
@@ -109,7 +114,7 @@ function init(root) {
   };
   const syncPicker = () => {
     const g = groupOf(model);
-    const details = document.querySelector(`.device[data-id="${model}"] .comparison`)?.cloneNode(true);
+    const details = cards.get(model)?.querySelector(".comparison")?.cloneNode(true);
     if (details && comparison) {
       details.open = !!comparison.querySelector("details[open]");
       details.querySelector("summary").removeAttribute("aria-controls");

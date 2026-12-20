@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { unpack } from "../src/renderer/scene/mesh-pack.js";
 import { MODELS } from "../src/renderer/models.js";
-import { comparison, esc, settingsHtml } from "../src/site/comparison.js";
+import { comparison, compareSupport, esc, previewHtml, settingsHtml } from "../src/site/comparison.js";
 import { demoOnly } from "../src/site/desktop-settings.js";
 import { SHOWCASE } from "../src/site/showcase.js";
 
@@ -45,31 +45,68 @@ for (const f of ["draco_decoder.wasm", "draco_wasm_wrapper.js", "draco_decoder.j
   cpSync(`node_modules/three/examples/jsm/libs/draco/gltf/${f}`, `site/draco/${f}`);
 }
 
-// All catalogue entries get their own comparison even if they share a picture.
-// Keep the showcase order first and append the remaining siblings within each brand.
+// Only group models with the same artwork, options, status and phone evidence.
+// Keep every model ID for the brand counts, name search and 3D viewer.
 const models = Object.values(MODELS).filter((m) => !/generic/.test(m.id));
-const KIND = (m) => (m.kind === "earbuds" ? "Earbuds" : m.scene === "jbl-tune-on" ? "On-ear" : "Over-ear");
-const cards = SHOWCASE.flatMap(({ brand, ids }) => {
+const cards = [];
+for (const { brand, ids } of SHOWCASE) {
   const drivers = new Set(ids.map((id) => MODELS[id]?.driver));
-  const group = models.filter((m) => drivers.has(m.driver));
-  const rank = (m) => ids.includes(m.id) ? ids.indexOf(m.id) : ids.length;
-  return group.sort((a, b) => rank(a) - rank(b)).map((m) => {
-    const picture = `img/model-${m.scene}.webp`;
-    if (!existsSync("site/" + picture)) throw new Error(`Missing ${picture}`);
+  const groups = new Map();
+  for (const m of models.filter((m) => drivers.has(m.driver))) {
     const review = comparison(m);
-    const badge = { Verified: "ok", "Demo only": "demo", "Read-only": "readonly" }[review.status] || "";
-    return `        <figure class="device" data-brand="${esc(brand)}" data-id="${m.id}" data-kind="${m.kind}">` +
-      `<div class="plinth"><img src="${picture}" alt="" loading="lazy" decoding="async"></div>` +
-      `<figcaption><b>${esc(m.name)}</b><span>${esc(m.brand)} · ${KIND(m)}</span><em class="${badge}">${review.status}</em>` +
-      settingsHtml(m, review) + "</figcaption></figure>";
-  });
-});
-if (cards.length !== models.length) throw new Error("Every catalogue model needs one brand group");
+    const key = JSON.stringify([m.brand, m.kind, m.scene, review]);
+    if (!groups.has(key)) groups.set(key, { brand, review, members: [] });
+    groups.get(key).members.push(m);
+  }
+  cards.push(...[...groups.values()].sort((a, b) => compareSupport(a.review, b.review)));
+}
+const reviewed = cards.flatMap((card) => card.members);
+if (reviewed.length !== models.length || new Set(reviewed).size !== models.length) throw new Error("Every model needs one brand group");
+
+// Rank before filtering so searches spanning multiple brands use the same order.
+const ranked = [...cards].sort((a, b) => compareSupport(a.review, b.review));
+ranked.forEach((card, i) => { card.rank = i; });
+const cardHtml = ({ brand, review, members, rank }) => {
+  const m = members[0];
+  const picture = `img/model-${m.scene}.webp`;
+  if (!existsSync("site/" + picture)) throw new Error(`Missing ${picture}`);
+  const badge = { Verified: "ok", "Demo only": "demo", "Read-only": "readonly" }[review.status] || "";
+  const kind = m.kind === "earbuds" ? "Earbuds" : m.scene === "jbl-tune-on" ? "On-ear" : "Over-ear";
+  const name = members.map((item) => item.name).join(" / ");
+  const title = members.map((item) => `<span>${esc(item.name)}</span>`).join(" / ");
+  const ids = members.map((item) => item.id).join(" ");
+  return `          <figure class="device" data-brand="${esc(brand)}" data-id="${m.id}" data-ids="${ids}" data-kind="${m.kind}" data-rank="${rank}">` +
+    `<div class="plinth"><img src="${picture}" alt="" loading="lazy" decoding="async"></div>` +
+    `<figcaption><b>${title}</b><span>${esc(m.brand)} · ${kind}</span><em class="${badge}">${review.status}</em>` +
+    previewHtml(review) + settingsHtml(name, review) + "</figcaption></figure>";
+};
 const page = readFileSync("site/index.html", "utf8");
 const nl = page.includes("\r\n") ? "\r\n" : "\n";
-const filled = page.replace(/(<!-- cards -->)[\s\S]*?([ \t]*<!-- \/cards -->)/, (_, a, b) => [a, ...cards, b].join(nl));
+const section = (id, title, list) => {
+  const count = list.reduce((sum, item) => sum + item.members.length, 0);
+  return [
+    `      <section class="device-group" id="${id}" aria-labelledby="${id}-heading">`,
+    `        <h3 id="${id}-heading">${title} <small>${count}</small></h3>`,
+    '        <div class="device-brands" role="tablist" aria-label="Brand" hidden></div>',
+    '        <div class="devices">',
+    ...list.map(cardHtml),
+    "        </div>",
+    "      </section>",
+  ];
+};
+const sections = [
+  ...section("adjustable", "Adjustable settings", cards.filter((card) => card.review.total)),
+  ...section("limited", "Limited support", cards.filter((card) => !card.review.total)),
+];
+// Give updated scripts and styles new cache keys on GitHub Pages.
+const filled = page.replace(/(<!-- cards -->)[\s\S]*?([ \t]*<!-- \/cards -->)/, (_, a, b) => [a, ...sections, b].join(nl))
+  .replace(/"(style\.css|main\.js|viewer\.js)(?:\?v=[a-f0-9]+)?"/g, (_, file) => {
+    const content = readFileSync("site/" + file, "utf8").replace(/\r\n/g, "\n");
+    const version = createHash("sha256").update(content).digest("hex").slice(0, 12);
+    return `"${file}?v=${version}"`;
+  });
 if (filled !== page) writeFileSync("site/index.html", filled);
-console.log(`site/index.html: ${cards.length} device comparisons`);
+console.log(`site/index.html: ${models.length} models in ${cards.length} comparisons`);
 
 // Retain the compact catalogue for tools consuming the public JSON.
 const catalogue = models.map((m) => ({ id: m.id, n: m.name, b: m.brand, k: m.kind, s: m.scene, v: m.status === "verified", d: demoOnly(m) }));

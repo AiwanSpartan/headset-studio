@@ -2,7 +2,7 @@
 
 Control your Bluetooth headphones and earbuds from Windows. Adjust noise cancellation, tune the equalizer and check battery levels alongside an interactive 3D model of your headset.
 
-**[Download for Windows (x64)](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe)** · [Check your model](#supported-devices) · [Try the 3D viewer](https://aiwanspartan.github.io/headset-studio/#try) · [Troubleshooting](#troubleshooting)
+**[Download for Windows (x64)](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe)** · [Check your model](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) · [Try the 3D viewer](https://aiwanspartan.github.io/headset-studio/?v=features2#try) · [Troubleshooting](#troubleshooting)
 
 ## Install
 
@@ -22,7 +22,9 @@ Next time, select your headset under **Yours** on the home screen and click **Co
 
 ## Supported devices
 
-[Search for your model](https://aiwanspartan.github.io/headset-studio/#devices) or [check the device table](docs/technical-reference.md#supported-devices) for specific features and limitations. Support can vary by model and firmware.
+[Search for your model](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) to compare Headset Studio features with your phone app. **Adjustable settings** lists models you can control. **Limited support** covers read-only and demo models. Search checks both sections, including names that share a card.
+
+See the [device table](docs/technical-reference.md#supported-devices) for model and firmware limitations.
 
 | Support | What to expect |
 | --- | --- |
