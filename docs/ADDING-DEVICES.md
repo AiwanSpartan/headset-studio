@@ -69,7 +69,7 @@ How it went for the two existing devices:
 - **Expect the open-source version to differ from your device.** The XM6 used noise-control variant `0x19`,
   not the `0x15`/`0x17` that Gadgetbridge had. Only the real headset settled it (step 3).
 - **Licences:** this project is GPL-3.0-or-later, so GPL and AGPL sources are fine. Credit every source in
-  the README's protocol section. Never use code under an incompatible licence.
+  the [protocol credits](technical-reference.md#credits). Never use code under an incompatible licence.
 
 ## 3. Probe the real device, read-only
 
@@ -242,7 +242,7 @@ and "make sure the equaliser and all the settings work" both came from testing o
    curve, touch and buttons, Speak-to-Chat, wear detection, auto-off and voice guidance.
 4. **Note the owner's settings before testing, and put them back afterwards.**
 5. Log anything that doesn't confirm, and capture the raw replies to find out why.
-6. Only after all that, change the model's `status` to `"verified"` and update the README device table.
+6. Only after all that, change the model's `status` to `"verified"` and update the [device table](technical-reference.md#supported-devices) and [README](../README.md#supported-devices).
 
 If you can't reach the hardware, say exactly what's untested. Never call it working.
 
@@ -341,7 +341,7 @@ Copy this into the pull request or the task list for each new device.
 ```text
 Research
 [ ] Protocol source found and read (not just searched), with a compatible licence
-[ ] Source credited in the README
+[ ] Source credited in docs/technical-reference.md
 
 Hardware (read-only first)
 [ ] Device paired; service UUID found
@@ -366,7 +366,7 @@ Code
 Real-device test
 [ ] Every displayed value matches the phone app
 [ ] Every setting changed and confirmed; owner's settings restored
-[ ] Status set to "verified" and README table updated (or untested parts listed)
+[ ] Status set to "verified" and device table and README updated (or untested parts listed)
 
 UI
 [ ] Every toolbar button hit-tested with a real click position

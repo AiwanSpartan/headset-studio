@@ -5,12 +5,8 @@ in the app, connect your headset and press **Device → Report my device**.
 
 ## Setup
 
-```bash
-npm install
-npm start          # build and run
-npm test           # protocol, catalogue and EQ-profile checks (no hardware needed)
-npm run dist       # Windows installer in release/
-```
+Follow the [Windows setup for developers](README.md#run-from-source) to install dependencies,
+build the Bluetooth bridge and run the app. Run `npm test` before submitting changes.
 
 `node scripts/probe.mjs <address>` talks to a Sony headset directly and prints what it replies; handy when
 working out a new model's commands.
@@ -34,7 +30,7 @@ The full step-by-step procedure, including the checks that caught past mistakes,
 2. Run `npm test` (it checks every entry has a driver, scene and status).
 3. Connect the real headset and check each setting. The Sony driver reads the EQ layout, auto power off
    options and general-setting slots from the headset itself, so many models need no code changes.
-4. When everything works, change the status to `verified` and update the table in the README.
+4. When everything works, change the status to `verified` and update the [device table](docs/technical-reference.md#supported-devices) and [README](README.md#supported-devices).
 
 ### Adding a new protocol family
 
@@ -49,6 +45,6 @@ The full step-by-step procedure, including the checks that caught past mistakes,
 
 - Never send firmware-update commands, and keep anything that could misconfigure a headset behind a clear
   confirmation.
-- Credit protocol sources in the README. Code from GPL/AGPL projects is fine (this project is GPL-3.0-or-later);
-  code under incompatible licenses is not.
+- Credit protocol sources in the [technical reference](docs/technical-reference.md#credits).
+  This GPL-3.0-or-later project accepts GPL and AGPL sources. Avoid code under incompatible licenses.
 - No telemetry.
