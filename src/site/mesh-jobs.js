@@ -9,6 +9,7 @@ import { createGalaxyBudsLive } from "../renderer/scene/galaxy-buds-live.js";
 import { createJblBudsLive } from "../renderer/scene/jbl-buds-live.js";
 import { createJblBudsTune } from "../renderer/scene/jbl-buds-tune.js";
 import { createBwBuds } from "../renderer/scene/bw-buds.js";
+import { createPixelBuds } from "../renderer/scene/pixel-buds.js";
 import { createSonyBudsMore } from "../renderer/scene/sony-buds-more.js";
 import { createNothingBuds } from "../renderer/scene/nothing-buds.js";
 
@@ -42,6 +43,8 @@ export const JOBS = {
   "sony-linkbuds-open": () => createSonyBudsMore("sony-linkbuds-open"),
   "sony-linkbuds-fit": () => createSonyBudsMore("sony-linkbuds-fit"),
   "sony-wfc700n": () => createSonyBudsMore("sony-wfc700n"),
+  "google-pixel-buds-pro": () => createPixelBuds("google-pixel-buds-pro"),
+  "google-pixel-buds-pro2": () => createPixelBuds("google-pixel-buds-pro2"),
   "nothing-ear1": () => createNothingBuds("nothing-ear1"),
   "nothing-ear": () => createNothingBuds("nothing-ear"),
   "nothing-ear-a": () => createNothingBuds("nothing-ear-a"),

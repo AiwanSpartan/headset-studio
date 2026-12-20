@@ -20,6 +20,8 @@ import { createJblBudsTune } from "./jbl-buds-tune.js";
 import { createBwHeadphones } from "./bw-headphones.js";
 import { createBwBuds } from "./bw-buds.js";
 import { createSonyHeadphonesMore } from "./sony-headphones-more.js";
+import { createPixelBuds } from "./pixel-buds.js";
+import { createBoseHeadphones } from "./bose-headphones.js";
 import { createSonyBudsMore } from "./sony-buds-more.js";
 import { createNothingBuds } from "./nothing-buds.js";
 import { createHuaweiStudio } from "./huawei-studio.js";
@@ -48,6 +50,8 @@ export const STAGE_SCENES = new Set([
   "sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n",
   "sony-wfxm3", "sony-linkbuds-ring", "sony-linkbuds-open", "sony-linkbuds-fit", "sony-wfc700n",
   "nothing-ear1", "nothing-ear", "nothing-ear-a", "nothing-ear-stick", "nothing-ear-open", "cmf-buds", "cmf-buds-pro",
+  "google-pixel-buds-pro", "google-pixel-buds-pro2",
+  "bose-qc35", "bose-nc700",
   "huawei-studio",
 ]);
 
@@ -149,6 +153,10 @@ export function createStage(container, { model = "overear", getState, onPick, on
     "sony-linkbuds-open": () => createSonyBudsMore("sony-linkbuds-open"),
     "sony-linkbuds-fit": () => createSonyBudsMore("sony-linkbuds-fit"),
     "sony-wfc700n": () => createSonyBudsMore("sony-wfc700n"),
+    "google-pixel-buds-pro": () => createPixelBuds("google-pixel-buds-pro"),
+    "google-pixel-buds-pro2": () => createPixelBuds("google-pixel-buds-pro2"),
+    "bose-qc35": () => createBoseHeadphones("bose-qc35"),
+    "bose-nc700": () => createBoseHeadphones("bose-nc700"),
     "nothing-ear1": () => createNothingBuds("nothing-ear1"),
     "nothing-ear": () => createNothingBuds("nothing-ear"),
     "nothing-ear-a": () => createNothingBuds("nothing-ear-a"),
