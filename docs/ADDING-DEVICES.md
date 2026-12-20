@@ -273,10 +273,12 @@ Several bugs got through because the check didn't match what a person actually d
 
 The site is meant for everyone, so show the range of devices people actually wear, not just the owner's.
 
-1. **Live viewer:** add the model id to `DEVICES` in `src/site/viewer.js`. Add hand-built scenes to `JOBS`
-   in `src/site/mesh-worker.js`. Load web-lite GLBs with `dracoPath: "draco/"`. Rebuild with
+1. **Live viewer and cards:** add the model id to its brand in `src/site/showcase.js`; the viewer, the device cards
+   in `site/index.html` and the search all follow from it and the catalogue. Add hand-built earbud scenes to `JOBS`
+   in `src/site/mesh-jobs.js` (the app and `npm run bake` read the same list). Load web-lite GLBs with `dracoPath: "draco/"`. Rebuild with
    `node scripts/build-site.mjs`.
-2. **Devices section:** add a card with a transparent cut-out render. To make one, render the model on
+2. **Picture:** the card, the search result and the app's carousel tile all use one transparent cut-out (the site build
+   writes the cards and lists models whose picture is missing). To make one, render the model on
    black and on white, then compute alpha = 1 − (white − black) / 255 and colour = black / alpha. Save it as
    `site/img/model-<scene>.webp`.
 3. **Screenshots:** capture from the real app with the capture harness (`XM6_STEPS_FILE`). Keep aspect
@@ -356,7 +358,7 @@ Code
 [ ] Pinterest references gathered (all angles, close-ups)
 [ ] Licensed model with CREDITS.md, or built from the references at the highest detail
 [ ] Over-ear: headband is one smooth arc like the XM5/XM6 (no corners or flat segments), curving inward so the cups tuck in
-[ ] New scene id added to STAGE_SCENES, the stage builders, the mesh-worker JOBS and the site DEVICES list
+[ ] New scene id added to STAGE_SCENES, the stage builders, JOBS in src/site/mesh-jobs.js and src/site/showcase.js
 [ ] Reviewed from 6 angles, exploded view, noise effects, home showroom
 [ ] Noise bubble and other effects fit the model
 [ ] Home tile shows its render

@@ -1,7 +1,10 @@
 # Headset Studio
 
-Unofficial Windows desktop app for controlling a **Sony WH-1000XM6** and a **soundcore Liberty 4 NC**,
-with an interactive 3D model of each. Not affiliated with Sony or Anker. Use at your own risk.
+Unofficial Windows desktop app for controlling headphones and earbuds, with an interactive 3D model of each.
+It is tested on a **Sony WH-1000XM6** and a **soundcore Liberty 4 NC**; more than a hundred models from Sony, soundcore,
+Samsung, JBL, Bowers & Wilkins, Bose, Google, Nothing / CMF, Huawei and realme / OnePlus are experimental, and some
+(all Xiaomi / Redmi ones, for example) are demo only: see [Supported devices](#supported-devices).
+Not affiliated with any headphone brand. Use at your own risk.
 
 ## Install
 
@@ -21,14 +24,15 @@ npm run dist       # → release/Headset-Studio-Setup.exe
 ```sh
 npm install
 npm start          # builds the renderer, then opens the Electron app
-npm test           # protocol self-test (both protocols, plus sessions against simulated devices)
+npm test           # protocol self-test (every protocol, plus sessions against simulated devices; a simulated clock keeps it to seconds)
+npm run bake       # optional: builds the earbud meshes once, so the app starts faster (npm run dist does this itself)
 node scripts/probe.mjs   # command-line check: connects to your XM6 and prints what it reports (read-only)
 ```
 
 Pair the device in Windows Bluetooth settings first. Then click **Connect** and pick it from the list.
 The app chooses the right protocol and 3D model from the device name, and reads every setting from it.
-Without a device, use the model switcher on the device card or the **Demo** buttons in the connect
-dialog to try every control.
+Without a device, pick a model by brand or with the search on the home screen (or in the connect dialog) and
+start its demo to try its controls.
 
 The app opens on **Your devices**, which lists every headset this PC has connected to. Each card
 shows when you last used it, its last battery level and whether it is still paired in Windows; click a
@@ -490,7 +494,8 @@ src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   scene/earbuds.js      procedural Liberty 4 NC (stem buds, ear tips, drivers, flip-lid case, case LEDs)
   scene/sony-buds.js    procedural Sony WF-1000XM5 / WF-1000XM4 / LinkBuds S
   scene/galaxy-*.js     procedural Galaxy Buds, Buds+, Live, Pro, Buds2, Buds2 Pro, FE, Buds3, Buds3 Pro
-  scene/mesh-worker-client.js  builds earbud meshes (and home pictures) in a web worker
+  scene/mesh-worker-client.js  unpacks (or builds) earbud meshes in web workers
+  scene/mesh-pack.js     the compact file format of the meshes baked by scripts/bake-meshes.mjs
   scene/effects.js      noise field, incoming sound waves, EQ spectrum ring, sparkles, multipoint orbs
   scene/stage.js        renderer, bloom, camera moves, picking, touch gestures, model swap, .glb loader
 scripts/                build, protocol test, hardware probe
