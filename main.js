@@ -27,8 +27,7 @@
     const cards = [...grid.querySelectorAll(".device:not(.device-more)")];
     const brands = [];
     for (const c of cards) {
-      const b = (c.querySelector("figcaption span")?.textContent || "").split("·")[0].trim();
-      c.dataset.brand = b;
+      const b = c.dataset.brand || "";
       if (b && !brands.includes(b)) brands.push(b);
     }
     const show = (brand, focus) => {

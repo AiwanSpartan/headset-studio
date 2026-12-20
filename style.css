@@ -183,7 +183,7 @@ h3 { font-size: clamp(24px, 2.4vw, 34px); font-weight: 680; }
 .device-search:focus-within kbd { display: none; }
 .device-count { text-align: center; color: var(--muted); font-size: 14px; margin: -4px 0 22px; }
 .device-count[hidden], .devices[hidden] { display: none; }
-.device em.demo { color: var(--muted); border-color: rgba(255, 255, 255, 0.18); }
+.device em.demo, .legend em.demo { color: var(--muted); border-color: rgba(255, 255, 255, 0.18); }
 .device-results .device { animation: device-in 0.35s ease both; }
 .device-brands { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 auto 30px; }
 .device-brands[hidden] { display: none; }
