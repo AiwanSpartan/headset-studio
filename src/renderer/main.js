@@ -102,10 +102,12 @@ stage = createStage(stageEl, {
 // SDF earbud geometry is expensive to create.  Keep that work in the worker and only instantiate
 // a scene on this thread after its transferred geometries have landed in the cache.
 // Workers draw only the home-screen pictures that aren't saved yet.
+const BAKED = typeof __BAKED__ !== "undefined" ? __BAKED__ : []; // scenes whose meshes ship with the app
 const missingThumbs = new Set(thumbsToRender(allScenes()));
 const meshes = createMeshWorker(allScenes(), new URL("../dist/mesh-worker.js", document.baseURI), {
   thumbnails: (scene) => missingThumbs.has(scene),
   cache: typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : null, // meshes kept between launches of this build
+  packed: (scene) => (BAKED.includes(scene) && window.native?.readAsset ? window.native.readAsset(`meshes/${scene}.bin`) : null),
 });
 let requestedScene = sceneFor(store.model);
 function showScene(model) {

@@ -9,10 +9,11 @@
     "watch": "node scripts/build.mjs --watch",
     "start": "node scripts/build.mjs && electron .",
     "test": "node scripts/test-protocol.mjs",
+    "bake": "node scripts/bake-meshes.mjs",
     "build:bridge": "node scripts/build-bridge.mjs",
-    "dist": "node scripts/build-bridge.mjs && node scripts/build.mjs && electron-builder --win nsis --publish never",
-    "store": "node scripts/build-bridge.mjs && node scripts/build.mjs && electron-builder --win appx --publish never",
-    "release": "node scripts/build-bridge.mjs && node scripts/build.mjs && electron-builder --win nsis --publish always"
+    "dist": "node scripts/build-bridge.mjs && node scripts/bake-meshes.mjs && node scripts/build.mjs && electron-builder --win nsis --publish never",
+    "store": "node scripts/build-bridge.mjs && node scripts/bake-meshes.mjs && node scripts/build.mjs && electron-builder --win appx --publish never",
+    "release": "node scripts/build-bridge.mjs && node scripts/bake-meshes.mjs && node scripts/build.mjs && electron-builder --win nsis --publish always"
   },
   "author": "AiwanSpartan",
   "homepage": "https://github.com/AiwanSpartan/headset-studio",
@@ -54,7 +55,8 @@
         "from": "assets",
         "to": "assets",
         "filter": [
-          "**/*.glb"
+          "**/*.glb",
+          "meshes/*.bin"
         ]
       }
     ],

@@ -5,49 +5,9 @@
 import "./worker-dom.js";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { createEarbuds } from "../renderer/scene/earbuds.js";
-import { createSonyBuds } from "../renderer/scene/sony-buds.js";
-import { createGalaxyBudsClassic } from "../renderer/scene/galaxy-buds-classic.js";
-import { createGalaxyBudsPro } from "../renderer/scene/galaxy-buds-pro.js";
-import { createGalaxyBuds3 } from "../renderer/scene/galaxy-buds3.js";
-import { createGalaxyBudsLive } from "../renderer/scene/galaxy-buds-live.js";
-import { createJblBudsLive } from "../renderer/scene/jbl-buds-live.js";
-import { createJblBudsTune } from "../renderer/scene/jbl-buds-tune.js";
-import { createBwBuds } from "../renderer/scene/bw-buds.js";
-import { createSonyBudsMore } from "../renderer/scene/sony-buds-more.js";
-import { cachedKeys, exportGeometry } from "../renderer/scene/geo-cache.js";
-
-const JOBS = {
-  earbuds: createEarbuds,
-  "sony-wfxm5": () => createSonyBuds("wfxm5"),
-  "sony-wfxm4": () => createSonyBuds("wfxm4"),
-  "sony-linkbuds": () => createSonyBuds("linkbuds"),
-  "galaxy-buds": () => createGalaxyBudsClassic("buds"),
-  "galaxy-budsplus": () => createGalaxyBudsClassic("budsplus"),
-  "galaxy-buds-live": createGalaxyBudsLive,
-  "galaxy-buds-pro": () => createGalaxyBudsPro("pro"),
-  "galaxy-buds2": () => createGalaxyBudsPro("buds2"),
-  "galaxy-buds2-pro": () => createGalaxyBudsPro("buds2pro"),
-  "galaxy-buds-fe": () => createGalaxyBudsPro("fe"),
-  "galaxy-buds3": () => createGalaxyBuds3("buds3"),
-  "galaxy-buds3-pro": () => createGalaxyBuds3("buds3pro"),
-  "jbl-tour-pro": () => createJblBudsLive("jbl-tour-pro"),
-  "jbl-live-beam": () => createJblBudsLive("jbl-live-beam"),
-  "jbl-live-buds": () => createJblBudsLive("jbl-live-buds"),
-  "jbl-live-flex": () => createJblBudsLive("jbl-live-flex"),
-  "jbl-tune-beam": () => createJblBudsTune("jbl-tune-beam"),
-  "jbl-tune-buds": () => createJblBudsTune("jbl-tune-buds"),
-  "jbl-tune-flex": () => createJblBudsTune("jbl-tune-flex"),
-  "bw-pi5-s2": () => createBwBuds("bw-pi5-s2"),
-  "bw-pi7-s2": () => createBwBuds("bw-pi7-s2"),
-  "bw-pi6": () => createBwBuds("bw-pi6"),
-  "bw-pi8": () => createBwBuds("bw-pi8"),
-  "sony-wfxm3": () => createSonyBudsMore("sony-wfxm3"),
-  "sony-linkbuds-ring": () => createSonyBudsMore("sony-linkbuds-ring"),
-  "sony-linkbuds-open": () => createSonyBudsMore("sony-linkbuds-open"),
-  "sony-linkbuds-fit": () => createSonyBudsMore("sony-linkbuds-fit"),
-  "sony-wfc700n": () => createSonyBudsMore("sony-wfc700n"),
-};
+import { JOBS } from "./mesh-jobs.js";
+import { cachedKeys, exportGeometry, importGeometry } from "../renderer/scene/geo-cache.js";
+import { gunzip, unpack } from "../renderer/scene/mesh-pack.js";
 
 // Draw the home-screen picture here too, so the page never compiles these materials on its own thread.
 // Matches stage.snapshot(): same size, environment, exposure, lights and framing.
@@ -133,18 +93,22 @@ async function writeCached(build, scene, data) {
 const buffersOf = (data) => Object.values(data).flatMap((g) => [...Object.values(g.attrs).map((a) => a.array.buffer), ...(g.index ? [g.index.buffer] : [])]);
 
 self.onmessage = async ({ data }) => {
-  const { scene, thumbnail: wantThumbnail, cache } = typeof data === "string" ? { scene: data, thumbnail: false } : data;
+  const { scene, thumbnail: wantThumbnail, cache, packed } = typeof data === "string" ? { scene: data, thumbnail: false } : data;
   try {
-    if (cache && !wantThumbnail && "indexedDB" in self) {
+    // Shipped ready made (scripts/bake-meshes.mjs): unpack it; only a picture still needs the model put together.
+    const ready = packed ? await gunzip(packed).then(unpack).catch((e) => { console.warn("packed mesh:", scene, e); return null; }) : null;
+    if (ready && !wantThumbnail) { self.postMessage({ scene, data: ready, image: null }, buffersOf(ready)); return; }
+    if (!ready && cache && !wantThumbnail && "indexedDB" in self) {
       const hit = await readCached(cache, scene).catch(() => null);
       if (hit && Object.keys(hit).length) { self.postMessage({ scene, data: hit, image: null }, buffersOf(hit)); return; }
     }
     const before = new Set(cachedKeys());
+    if (ready) importGeometry(ready);
     const api = JOBS[scene]();
     let image = null;
     if (wantThumbnail) try { image = thumbnail(api); } catch (e) { console.warn("thumbnail worker:", e); }
     const { data, transfer } = exportGeometry(cachedKeys().filter((k) => !before.has(k)));
-    if (cache && "indexedDB" in self) await writeCached(cache, scene, data).catch((e) => console.warn("mesh cache:", e));
+    if (!ready && cache && "indexedDB" in self) await writeCached(cache, scene, data).catch((e) => console.warn("mesh cache:", e));
     if (image) transfer.push(image);
     self.postMessage({ scene, data, image }, transfer);
   } catch (e) {

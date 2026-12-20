@@ -1,0 +1,44 @@
+// Every scene whose geometry is generated from a signed-distance model. To add an earbud model, add its scene id
+// (the `scene` of its MODELS entry) and builder here: the app, the website and the mesh baking all read this list.
+import { createEarbuds } from "../renderer/scene/earbuds.js";
+import { createSonyBuds } from "../renderer/scene/sony-buds.js";
+import { createGalaxyBudsClassic } from "../renderer/scene/galaxy-buds-classic.js";
+import { createGalaxyBudsPro } from "../renderer/scene/galaxy-buds-pro.js";
+import { createGalaxyBuds3 } from "../renderer/scene/galaxy-buds3.js";
+import { createGalaxyBudsLive } from "../renderer/scene/galaxy-buds-live.js";
+import { createJblBudsLive } from "../renderer/scene/jbl-buds-live.js";
+import { createJblBudsTune } from "../renderer/scene/jbl-buds-tune.js";
+import { createBwBuds } from "../renderer/scene/bw-buds.js";
+import { createSonyBudsMore } from "../renderer/scene/sony-buds-more.js";
+
+export const JOBS = {
+  earbuds: createEarbuds,
+  "sony-wfxm5": () => createSonyBuds("wfxm5"),
+  "sony-wfxm4": () => createSonyBuds("wfxm4"),
+  "sony-linkbuds": () => createSonyBuds("linkbuds"),
+  "galaxy-buds": () => createGalaxyBudsClassic("buds"),
+  "galaxy-budsplus": () => createGalaxyBudsClassic("budsplus"),
+  "galaxy-buds-live": createGalaxyBudsLive,
+  "galaxy-buds-pro": () => createGalaxyBudsPro("pro"),
+  "galaxy-buds2": () => createGalaxyBudsPro("buds2"),
+  "galaxy-buds2-pro": () => createGalaxyBudsPro("buds2pro"),
+  "galaxy-buds-fe": () => createGalaxyBudsPro("fe"),
+  "galaxy-buds3": () => createGalaxyBuds3("buds3"),
+  "galaxy-buds3-pro": () => createGalaxyBuds3("buds3pro"),
+  "jbl-tour-pro": () => createJblBudsLive("jbl-tour-pro"),
+  "jbl-live-beam": () => createJblBudsLive("jbl-live-beam"),
+  "jbl-live-buds": () => createJblBudsLive("jbl-live-buds"),
+  "jbl-live-flex": () => createJblBudsLive("jbl-live-flex"),
+  "jbl-tune-beam": () => createJblBudsTune("jbl-tune-beam"),
+  "jbl-tune-buds": () => createJblBudsTune("jbl-tune-buds"),
+  "jbl-tune-flex": () => createJblBudsTune("jbl-tune-flex"),
+  "bw-pi5-s2": () => createBwBuds("bw-pi5-s2"),
+  "bw-pi7-s2": () => createBwBuds("bw-pi7-s2"),
+  "bw-pi6": () => createBwBuds("bw-pi6"),
+  "bw-pi8": () => createBwBuds("bw-pi8"),
+  "sony-wfxm3": () => createSonyBudsMore("sony-wfxm3"),
+  "sony-linkbuds-ring": () => createSonyBudsMore("sony-linkbuds-ring"),
+  "sony-linkbuds-open": () => createSonyBudsMore("sony-linkbuds-open"),
+  "sony-linkbuds-fit": () => createSonyBudsMore("sony-linkbuds-fit"),
+  "sony-wfc700n": () => createSonyBudsMore("sony-wfc700n"),
+};

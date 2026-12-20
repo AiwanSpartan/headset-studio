@@ -440,8 +440,22 @@ export const fallbackScene = fallbackSceneFor;
 export const sceneOf = (id) => modelInfo(id).scene;
 /** Every 3D scene some model uses. */
 export const allScenes = () => [...new Set(Object.values(MODELS).map((m) => m.scene))];
+// Brands as people pick them: sister brands share one group.
+const GROUP = { Nothing: "Nothing & CMF", CMF: "Nothing & CMF", Xiaomi: "Xiaomi & Redmi", Redmi: "Xiaomi & Redmi", realme: "realme & OnePlus", OnePlus: "realme & OnePlus" };
+export const BRAND_GROUPS = ["Sony", "soundcore", "Samsung", "JBL", "Bowers & Wilkins", "Bose", "Google", "Nothing & CMF", "Huawei", "Xiaomi & Redmi", "realme & OnePlus"];
+export const brandGroup = (id) => { const b = modelInfo(id).brand; return GROUP[b] || b; };
+/** The models (from `list`) that match every word typed, whatever the spacing or dashes; best matches first. */
+export function searchModels(text, list) {
+  const norm = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
+  const words = text.trim().split(/\s+/).map(norm).filter(Boolean);
+  if (!words.length) return [];
+  const all = norm(text), starts = (m) => norm(m.name).startsWith(all);
+  return list
+    .filter((m) => { const hay = `${norm(m.brand + m.name + m.id)} ${m.kind === "earbuds" ? "earbuds buds inear earphones" : "headphones headset overear"}`; return words.every((w) => hay.includes(w)); })
+    .sort((a, b) => (starts(b) - starts(a)) || ((b.status === "verified") - (a.status === "verified")) || a.name.localeCompare(b.name));
+}
 /** Models people can preview or demo without a headset. */
-export const previewModels = () => Object.values(MODELS).filter((m) => m.preview);
+export const previewModels = () => Object.values(MODELS).filter((m) => m.preview || !m.generic);
 
 /** Best model for a Bluetooth device name: an exact product first, then the generic entry of its family. */
 export function modelForName(name = "") {

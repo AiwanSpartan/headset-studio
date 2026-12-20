@@ -3,7 +3,7 @@
 // A small pool of workers builds several models at once, so everything is ready sooner.
 import { importGeometry } from "./geo-cache.js";
 
-export function createMeshWorker(scenes, workerUrl, { thumbnails = false, pool = 0, cache = null } = {}) {
+export function createMeshWorker(scenes, workerUrl, { thumbnails = false, pool = 0, cache = null, packed = null } = {}) {
   const wanted = [...new Set(scenes)];
   const queue = [];
   const done = new Set(), waiting = {};
@@ -34,7 +34,10 @@ export function createMeshWorker(scenes, workerUrl, { thumbnails = false, pool =
     for (const w of workers) {
       if (w.busy || !queue.length) continue;
       w.busy = queue.shift();
-      w.worker.postMessage({ scene: w.busy, thumbnail: typeof thumbnails === "function" ? !!thumbnails(w.busy) : thumbnails, cache });
+      const scene = w.busy;
+      const job = { scene, thumbnail: typeof thumbnails === "function" ? !!thumbnails(scene) : thumbnails, cache };
+      // `packed(scene)` supplies a ready-made mesh file when there is one; otherwise the worker builds the mesh.
+      Promise.resolve(packed ? packed(scene) : null).catch(() => null).then((bytes) => w.worker.postMessage(bytes ? { ...job, packed: bytes } : job));
     }
   };
 

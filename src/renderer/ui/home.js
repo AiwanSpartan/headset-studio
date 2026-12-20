@@ -3,7 +3,7 @@
 // connected to before and the demo devices.
 import { h, icon } from "./dom.js";
 import { knownDevices, forgetDevice, ago } from "../devices.js";
-import { modelInfo, previewModels, sceneOf } from "../models.js";
+import { modelInfo, previewModels, sceneOf, BRAND_GROUPS, brandGroup, searchModels } from "../models.js";
 import { bridge } from "../transports.js";
 
 const THUMB_KEY = (scene) => `studio.thumb.${scene}`;
@@ -54,6 +54,33 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
   const prev = h("button.hm-arrow", { type: "button", title: "Previous (←)", onclick: () => step(-1) }, icon("chevL", 18));
   const next = h("button.hm-arrow", { type: "button", title: "Next (→)", onclick: () => step(1) }, icon("chevR", 18));
   const rail = h("div.hm-rail");
+  // The demos: one brand at a time, or whatever the search finds.
+  let brand = null, query = "", showTimer = 0;
+  const search = h("input.hm-search-input", { type: "search", placeholder: "Search your headphones", "aria-label": "Search headphones and earbuds", spellcheck: "false", autocomplete: "off" });
+  const brands = h("div.hm-brands", { role: "group", "aria-label": "Brand" }, ...BRAND_GROUPS.map((b) => h("button.hm-brand-pill", { type: "button", dataset: { brand: b }, onclick: () => pickBrand(b) }, b)));
+  const filter = h("div.hm-filter", {}, h("label.hm-search", {}, icon("search", 15), search), brands);
+  search.addEventListener("input", () => {
+    query = search.value.trim();
+    if (!query) { const m = modelInfo(current()?.model); brand = brandGroup(m.id); }
+    const before = sel;
+    collect();
+    if (query) sel = items[0]?.key ?? null;
+    render();
+    rail.scrollLeft = 0;
+    clearTimeout(showTimer);
+    if (sel && sel !== before) showTimer = setTimeout(() => { const it = current(); if (it && onShowcase) onShowcase(it.model); }, 250);
+  });
+  search.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && search.value) { e.stopPropagation(); search.value = ""; search.dispatchEvent(new Event("input")); }
+    else if (e.key === "Enter" || e.key === "Escape") search.blur();
+  });
+  function pickBrand(b) {
+    brand = b; query = ""; search.value = "";
+    collect();
+    const first = items.find((i) => i.type === "demo");
+    if (first) select(first.key, { quiet: true });
+    rail.scrollLeft = 0;
+  }
   // The rail scrolls with the mouse: the wheel (either direction) glides it sideways, and it can be dragged.
   let glideTo = null, glideRaf = 0;
   const glide = () => {
@@ -101,6 +128,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     h("div.hm-top", {},
       h("button.btn.ghost.sm", { type: "button", onclick: () => onPreview() }, icon("cube", 15), "Open studio without connecting")),
     h("div.hm-bottom", {},
+      filter,
       h("div.hm-row", {}, rail, h("div.hm-nav", {}, counter, prev, next)),
       h("footer.hm-foot", {},
         "Headset Studio is free, open-source software (GPL-3.0), not affiliated with Sony, soundcore/Anker, Samsung, JBL/Harman, Bowers & Wilkins, Huawei, Nothing/CMF, Google, Bose, Xiaomi, Redmi, Realme, OnePlus or Apple. Product names are trademarks of their owners. ",
@@ -120,8 +148,12 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
   let items = [];
   let sel = localStorage.getItem(SEL_KEY);
   function collect() {
-    const known = knownDevices().map((d) => ({ type: "device", key: `dev:${d.id}`, model: d.model, d }));
-    const demos = previewModels().map((m) => ({ type: "demo", key: `demo:${m.id}`, model: m.id }));
+    const all = previewModels();
+    let mine = knownDevices();
+    if (!brand) { const m = sel && sel.startsWith("demo:") ? all.find((x) => "demo:" + x.id === sel) : mine[0] && modelInfo(mine[0].model); brand = m ? brandGroup(m.id) : BRAND_GROUPS[0]; }
+    if (query) mine = mine.filter((d) => searchModels(query, [{ ...modelInfo(d.model), name: `${modelInfo(d.model).name} ${d.name || ""}` }]).length);
+    const known = mine.map((d) => ({ type: "device", key: `dev:${d.id}`, model: d.model, d }));
+    const demos = (query ? searchModels(query, all) : all.filter((m) => brandGroup(m.id) === brand)).map((m) => ({ type: "demo", key: `demo:${m.id}`, model: m.id }));
     items = [...known, ...demos];
     if (!items.some((i) => i.key === sel)) sel = items[0]?.key;
     return { known, demos };
@@ -209,10 +241,12 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     const it = current();
     rail.innerHTML = "";
     if (known.length) rail.append(h("div.hm-group", {}, "Yours"), ...known.map(tileFor), h("span.hm-sep"));
-    rail.append(h("div.hm-group", {}, "Demos"), ...demos.map(tileFor));
+    for (const b of brands.children) b.classList.toggle("on", !query && b.dataset.brand === brand);
+    if (demos.length) rail.append(h("div.hm-group", {}, "Demos"), ...demos.map(tileFor));
+    else if (query && !known.length) rail.append(h("div.hm-none", {}, h("b", {}, `No match for “${query}”`), h("span", {}, "It may still connect: many models of a brand share the same controls.")));
     rail.append(h("button.hm-tile.add", { type: "button", onclick: () => onAdd() },
       h("div.hm-thumb", {}, icon("plus", 26)), h("div.hm-tile-name", {}, "Add a device"), h("div.hm-tile-sub", {}, "Sony, Bose, JBL, Samsung and more")));
-    if (!it) { info.innerHTML = ""; return; }
+    if (!it) { info.innerHTML = ""; info.dataset.key = ""; wm.textContent = ""; counter.textContent = "0 / 0"; return; }
     const index = items.indexOf(it);
     const M = modelInfo(it.model);
     const prevKey = info.dataset.key;
@@ -226,7 +260,8 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
 
   window.addEventListener("keydown", (e) => {
     if (!document.body.classList.contains("at-home") || e.target.closest?.("input, textarea")) return;
-    if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+    if (e.key === "/" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); search.focus(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
     else if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
     else if (e.key === "Enter" && !e.target.closest?.("button")) { e.preventDefault(); go(); }
   });

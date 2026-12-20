@@ -36,6 +36,7 @@ export function icon(name, size = 18) {
 export const ICONS = {
   chevL: '<path d="M15 5l-7 7l7 7"/>',
   chevR: '<path d="M9 5l7 7l-7 7"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   anc: '<path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z" opacity=".35"/><path d="M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10z"/><path d="M4 4l16 16" opacity=".0"/><path d="M8.5 12h7"/>',
   ambient: '<path d="M3 12c2-3 4-3 6 0s4 3 6 0s4-3 6 0"/><path d="M3 7c2-3 4-3 6 0s4 3 6 0s4-3 6 0" opacity=".45"/><path d="M3 17c2-3 4-3 6 0s4 3 6 0s4-3 6 0" opacity=".45"/>',
   off: '<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>',

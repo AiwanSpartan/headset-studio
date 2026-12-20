@@ -51,7 +51,7 @@ import { createOpoDemoTransport } from "../src/protocol/opo/fake-device.js";
 import { SONY_SPECS, sonySpecOf, sonyHas } from "../src/protocol/sony-models.js";
 import * as V1 from "../src/protocol/commands-v1.js";
 import { Get as SonyGet, BUTTON_MODES } from "../src/protocol/commands.js";
-import { MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, fallbackScene, batteryOf, noiseOf } from "../src/renderer/models.js";
+import { BRAND_GROUPS, brandGroup, searchModels, previewModels, MODELS, DRIVERS, modelForName, matchScore, fallbackSceneFor, fallbackScene, batteryOf, noiseOf } from "../src/renderer/models.js";
 import { PROFILE_GROUPS, profileBands } from "../src/renderer/ui/eq-profiles.js";
 
 let passed = 0;
@@ -1702,6 +1702,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }
+  for (const m of previewModels()) assert.ok(BRAND_GROUPS.includes(brandGroup(m.id)), `${m.id}: ${m.brand} is in a brand group`);
+  const found = (q) => searchModels(q, previewModels()).map((m) => m.id);
+  assert.equal(found("xm6")[0], "xm6"); assert.equal(found("wh1000 xm4")[0], "xm4"); assert.equal(found("galaxy buds2 pro")[0], "galaxybuds2pro");
+  assert.equal(found("pixel buds").length, 2); assert.ok(found("bose").length >= 3); assert.deepEqual(found("zzz"), []); assert.deepEqual(found("  "), []);
   ok(`device catalogue (${Object.keys(MODELS).length} models, ${Object.keys(DRIVERS).length} drivers)`);
 }
 

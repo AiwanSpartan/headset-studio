@@ -11,3 +11,5 @@ assets/models/**/*.fbx
 # Scratch Electron profiles and review renders from test runs
 .electron-ud*/
 .renders/
+# Generated earbud meshes (npm run bake)
+assets/meshes/

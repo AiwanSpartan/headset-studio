@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { bind, segmented, tilt } from "./controls.js";
 import { actions, store, setUI } from "../store.js";
 import { bridge, webSerialAvailable } from "../transports.js";
-import { modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf } from "../models.js";
+import { BRAND_GROUPS, brandGroup, searchModels, modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf } from "../models.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../../protocol/samsung/commands.js";
 import { specOf as bwSpec } from "../../protocol/bw/commands.js";
 import { ANC_LEVELS as NT_LEVELS } from "../../protocol/nothing/commands.js";
@@ -48,17 +48,16 @@ export function deviceCard({ openConnect }) {
   const err = h("div.dc-err");
   btn.addEventListener("click", () => (store.conn.status === "connected" ? actions.disconnect() : store.conn.status === "idle" ? openConnect() : null));
   // Which headset to preview while nothing is connected.
-  const switcher = h("div.dc-models", {}, ...previewModels().map((m) => {
-    const b = h("button.dc-model", { type: "button", dataset: { model: m.id } }, icon(m.kind === "earbuds" ? "earbuds" : "device", 14), m.name);
-    b.addEventListener("click", () => actions.setModel(m.id));
-    return b;
-  }));
+  const pick = h("select.dc-pick", { "aria-label": "Headset to preview" }, ...BRAND_GROUPS.map((b) => h("optgroup", { label: b },
+    ...previewModels().filter((m) => brandGroup(m.id) === b).map((m) => h("option", { value: m.id }, m.name)))));
+  pick.addEventListener("change", () => { actions.setModel(pick.value); pick.blur(); });
+  const switcher = h("div.dc-models", {}, pick, icon("chevR", 14));
   bind((s, st) => {
     const c = st.conn;
     const M = modelInfo(st.model);
     name.textContent = (c.status !== "idle" && c.name) || M.name;
     dot.className = "dc-dot " + c.status;
-    switcher.querySelectorAll(".dc-model").forEach((b) => b.classList.toggle("on", b.dataset.model === st.model));
+    if (pick.value !== st.model) pick.value = st.model; // a model that isn't in the list shows as blank
     switcher.classList.toggle("hidden", c.status !== "idle");
     const bat = batteryOf(st.model, s);
     const bits = [];
@@ -350,12 +349,27 @@ export function hotspotLayer(stage, onSelect, model = "xm6") {
 export function connectDialog() {
   const list = h("div.cd-list");
   const status = h("div.cd-status");
+  // Demos: one per brand until something is typed, then everything that matches.
+  const demos = previewModels();
+  const demoSearch = h("input.hm-search-input", { type: "search", placeholder: `Search ${demos.length} models`, "aria-label": "Search demo models", spellcheck: "false", autocomplete: "off" });
+  const demoList = h("div.cd-demos");
+  const fillDemos = () => {
+    const q = demoSearch.value.trim();
+    const hits = q ? searchModels(q, demos) : BRAND_GROUPS.map((b) => demos.find((m) => brandGroup(m.id) === b)).filter(Boolean);
+    demoList.replaceChildren(...hits.map((m) => h("button.cd-alt", { type: "button", onclick: () => go({ kind: "demo", model: m.id, name: `${m.name} (demo)` }) }, icon("play", 18),
+      h("div", {}, h("b", {}, m.name), h("small", {}, `${m.brand} · ${m.kind === "earbuds" ? "earbuds" : "headphones"}`)))));
+    if (!hits.length) demoList.append(h("div.cd-status", {}, `No demo matches “${q}”.`));
+    demoList.scrollTop = 0;
+  };
+  demoSearch.addEventListener("input", fillDemos);
+  fillDemos();
   const box = h("div.cd.glass", {},
     h("header.cd-head", {}, h("div", {}, h("h2", {}, "Connect a headset"), h("p", {}, "Pick your headphones or earbuds. They must already be paired in Windows Bluetooth settings.")),
       h("button.icon-btn", { type: "button", title: "Close", onclick: () => close() }, icon("x", 16))),
     h("div.cd-section", {}, h("div.cd-label", {}, "Paired devices", h("button.icon-btn.sm", { type: "button", title: "Refresh", onclick: () => load() }, icon("refresh", 14))), list, status),
+    h("div.cd-demo-head", {}, h("div.cd-label", {}, "Or try a demo"), h("label.hm-search", {}, icon("search", 14), demoSearch)),
+    demoList,
     h("div.cd-section.alt", {},
-      ...previewModels().map((m) => h("button.cd-alt", { type: "button", onclick: () => go({ kind: "demo", model: m.id, name: `${m.name} (demo)` }) }, icon("play", 18), h("div", {}, h("b", {}, `Demo ${m.name}`), h("small", {}, m.kind === "earbuds" ? "Simulated earbuds" : "Simulated headphones")))),
       h("button.cd-alt", { type: "button", onclick: () => go({ kind: "webserial", model: store.model }), disabled: !webSerialAvailable() }, icon("chip", 18), h("div", {}, h("b", {}, "Web Serial"), h("small", {}, "Bluetooth serial picker (fallback)"))),
     ),
   );
