@@ -35,7 +35,7 @@ export function huaweiSoundPanel(ctx) {
   const cards = [];
 
   /* Noise control */
-  const kids = [
+  const kids = !M.noise.length ? [note("These earbuds have no noise control.")] : [
     segmented({
       options: M.noise.map((n) => ({ value: n.value, label: n.label, icon: n.icon })),
       get: (s) => s.noise,
@@ -57,7 +57,7 @@ export function huaweiSoundPanel(ctx) {
       segmented({ options: opts(AWARE_LEVELS), get: (s) => s.awareLevel, set: (v) => hw.awareLevel(v) }),
     ), (s) => s.noise === "ambient"));
   }
-  if (!has("anc")) kids.push(note(worded(M, PREVIEW)));
+  if (!spec.control) kids.push(note(worded(M, PREVIEW)));
   cards.push(card("Noise control", "anc", { id: "card-noise" }, ...kids));
 
   /* Equalizer */
