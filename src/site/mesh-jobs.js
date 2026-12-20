@@ -11,6 +11,9 @@ import { createJblBudsTune } from "../renderer/scene/jbl-buds-tune.js";
 import { createBwBuds } from "../renderer/scene/bw-buds.js";
 import { createPixelBuds } from "../renderer/scene/pixel-buds.js";
 import { createHuaweiBuds } from "../renderer/scene/huawei-buds.js";
+import { createXiaomiBuds } from "../renderer/scene/xiaomi-buds.js";
+import { createRealmeBuds } from "../renderer/scene/realme-buds.js";
+import { createSoundcoreBudsMore } from "../renderer/scene/soundcore-buds-more.js";
 import { createSonyBudsMore } from "../renderer/scene/sony-buds-more.js";
 import { createNothingBuds } from "../renderer/scene/nothing-buds.js";
 
@@ -50,6 +53,16 @@ export const JOBS = {
   "huawei-freebuds5": () => createHuaweiBuds("huawei-freebuds5"),
   "huawei-freebuds-i": () => createHuaweiBuds("huawei-freebuds-i"),
   "huawei-freeclip": () => createHuaweiBuds("huawei-freeclip"),
+  "xiaomi-redmi-buds-pro": () => createXiaomiBuds("xiaomi-redmi-buds-pro"),
+  "xiaomi-redmi-buds-lite": () => createXiaomiBuds("xiaomi-redmi-buds-lite"),
+  "xiaomi-buds-pro": () => createXiaomiBuds("xiaomi-buds-pro"),
+  "realme-air": () => createRealmeBuds("realme-air"),
+  "realme-t-series": () => createRealmeBuds("realme-t-series"),
+  "oneplus-buds4": () => createRealmeBuds("oneplus-buds4"),
+  "realme-neckband": () => createRealmeBuds("realme-neckband"),
+  "sc-liberty4": () => createSoundcoreBudsMore("sc-liberty4"),
+  "sc-liberty4-pro": () => createSoundcoreBudsMore("sc-liberty4-pro"),
+  "sc-liberty3-pro": () => createSoundcoreBudsMore("sc-liberty3-pro"),
   "nothing-ear1": () => createNothingBuds("nothing-ear1"),
   "nothing-ear": () => createNothingBuds("nothing-ear"),
   "nothing-ear-a": () => createNothingBuds("nothing-ear-a"),

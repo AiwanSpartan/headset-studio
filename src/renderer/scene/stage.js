@@ -23,6 +23,10 @@ import { createSonyHeadphonesMore } from "./sony-headphones-more.js";
 import { createPixelBuds } from "./pixel-buds.js";
 import { createBoseHeadphones } from "./bose-headphones.js";
 import { createHuaweiBuds } from "./huawei-buds.js";
+import { createXiaomiBuds } from "./xiaomi-buds.js";
+import { createRealmeBuds } from "./realme-buds.js";
+import { createSoundcoreBudsMore } from "./soundcore-buds-more.js";
+import { createSoundcoreHeadphones } from "./soundcore-headphones.js";
 import { createSonyBudsMore } from "./sony-buds-more.js";
 import { createNothingBuds } from "./nothing-buds.js";
 import { createHuaweiStudio } from "./huawei-studio.js";
@@ -54,6 +58,10 @@ export const STAGE_SCENES = new Set([
   "google-pixel-buds-pro", "google-pixel-buds-pro2",
   "bose-qc35", "bose-nc700",
   "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip",
+  "xiaomi-redmi-buds-pro", "xiaomi-redmi-buds-lite", "xiaomi-buds-pro",
+  "realme-air", "realme-t-series", "oneplus-buds4", "realme-neckband",
+  "sc-liberty4", "sc-liberty4-pro", "sc-liberty3-pro",
+  "sc-space-one", "sc-space-q45", "sc-life-q30",
   "huawei-studio",
 ]);
 
@@ -163,6 +171,19 @@ export function createStage(container, { model = "overear", getState, onPick, on
     "huawei-freebuds5": () => createHuaweiBuds("huawei-freebuds5"),
     "huawei-freebuds-i": () => createHuaweiBuds("huawei-freebuds-i"),
     "huawei-freeclip": () => createHuaweiBuds("huawei-freeclip"),
+    "xiaomi-redmi-buds-pro": () => createXiaomiBuds("xiaomi-redmi-buds-pro"),
+    "xiaomi-redmi-buds-lite": () => createXiaomiBuds("xiaomi-redmi-buds-lite"),
+    "xiaomi-buds-pro": () => createXiaomiBuds("xiaomi-buds-pro"),
+    "realme-air": () => createRealmeBuds("realme-air"),
+    "realme-t-series": () => createRealmeBuds("realme-t-series"),
+    "oneplus-buds4": () => createRealmeBuds("oneplus-buds4"),
+    "realme-neckband": () => createRealmeBuds("realme-neckband"),
+    "sc-liberty4": () => createSoundcoreBudsMore("sc-liberty4"),
+    "sc-liberty4-pro": () => createSoundcoreBudsMore("sc-liberty4-pro"),
+    "sc-liberty3-pro": () => createSoundcoreBudsMore("sc-liberty3-pro"),
+    "sc-space-one": () => createSoundcoreHeadphones("sc-space-one"),
+    "sc-space-q45": () => createSoundcoreHeadphones("sc-space-q45"),
+    "sc-life-q30": () => createSoundcoreHeadphones("sc-life-q30"),
     "nothing-ear1": () => createNothingBuds("nothing-ear1"),
     "nothing-ear": () => createNothingBuds("nothing-ear"),
     "nothing-ear-a": () => createNothingBuds("nothing-ear-a"),
