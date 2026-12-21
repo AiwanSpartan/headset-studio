@@ -45,9 +45,9 @@ export class FakeHeadphones {
       guide: true, guideVol: 0, battery: 84, charging: false,
       batteryL: 82, batteryR: 79, batteryCase: 64, btnL: 0x00, btnR: 0x00,
     };
-    this.legacyEq = !!spec;
-    this.mid = spec ? 10 : EQ_MID;
-    if (spec) { this.s.bands = [0, 0, 0, 0, 0, 0]; this.s.slots = { 0xa0: [0, 0, 0, 0, 0, 0], 0xa1: [0, 0, 0, 0, 0, 0], 0xa2: [0, 0, 0, 0, 0, 0] }; this.s.mode = "anc"; }
+    this.legacyEq = !!spec && !spec.eqTen; // WF-1000XM6: the 10-band layout, like the WH-1000XM6
+    this.mid = this.legacyEq ? 10 : EQ_MID;
+    if (this.legacyEq) { this.s.bands = [0, 0, 0, 0, 0, 0]; this.s.slots = { 0xa0: [0, 0, 0, 0, 0, 0], 0xa1: [0, 0, 0, 0, 0, 0], 0xa2: [0, 0, 0, 0, 0, 0] }; this.s.mode = "anc"; }
     this.drain = setInterval(() => {
       if (this.s.battery > 5) { this.s.battery -= 1; this._notify([0x25, 0x00, this.s.battery, 0x00]); }
     }, 90_000);

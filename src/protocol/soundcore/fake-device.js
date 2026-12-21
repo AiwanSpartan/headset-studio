@@ -5,7 +5,7 @@
 import { Parser, encodeInbound, OUT_HDR } from "./framing.js";
 import { CMD } from "./commands.js";
 import { scSpecOf } from "./models.js";
-import { A3953_OFF, A3028_OFF } from "./layouts.js";
+import { A3953_OFF, A3028_OFF, A3949_OFF, A3004_OFF } from "./layouts.js";
 
 // Known-good A3947 state body (OpenSCQ30 a3947.rs tests). Firmware 05.88, case 2/5, NC manual 5.
 export const SAMPLE_STATE = [
@@ -45,7 +45,21 @@ const Q30_CORE = [
 export const SAMPLE_A3028 = [...Q30_CORE, 0, 1, 0, 1, 2, 1, 1];
 export const SAMPLE_A3027 = [...Q30_CORE, 1, 1];
 
-const SAMPLES = { a3947: SAMPLE_STATE, a3953: SAMPLE_A3953, a3028: SAMPLE_A3028 };
+// Known-good A3949 (R50i, the same hardware code as the P20i) state body, a real capture from OpenSCQ30's tests. Firmware 19.43.
+// The serial number's device-specific digits are zeroed.
+export const SAMPLE_A3949 = [
+  0, 1, 3, 3, 0, 0, 49, 57, 46, 52, 51, 49, 57, 46, 52, 51, 51, 57, 52, 57, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
+  0, 0, 120, 120, 120, 120, 120, 120, 120, 120, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14, 1, 246, 1, 246, 1, 98, 1, 99, 1, 51, 1, 51,
+  255, 255, 255, 49, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+];
+
+// A3004 (Q20i) state body built from OpenSCQ30's packet definition (it has no capture): battery 4/5, firmware 02.15, flat EQ, Normal.
+export const SAMPLE_A3004 = [
+  4, 0, ...Array.from("02.153004000000000000", (c) => c.charCodeAt(0)),
+  0, 0, 120, 120, 120, 120, 120, 120, 120, 120, 120, 0, 2, 0, 0, 0,
+];
+
+const SAMPLES = { a3947: SAMPLE_STATE, a3953: SAMPLE_A3953, a3028: SAMPLE_A3028, a3949: SAMPLE_A3949, a3004: SAMPLE_A3004 };
 
 export class FakeLiberty {
   constructor(emit, model) {
@@ -76,6 +90,7 @@ export class FakeLiberty {
   handleOther(k, cmd, body) {
     const b = this.state;
     const a = this.layout === "a3953";
+    if (this.layout === "a3949" || this.layout === "a3004") return this.handleBudget(k, cmd, body);
     if (k === "017f") return this.reply(cmd, [b[A3953_OFF.ldac]]);
     if (k === "01ff") { b[A3953_OFF.ldac] = body[0] ? 1 : 0; return this.reply(cmd, []); }
     if (k === "0681") {
@@ -102,6 +117,22 @@ export class FakeLiberty {
       const at = a ? A3953_OFF.autoOff : A3028_OFF.extras + 3;
       if (a || b.length >= A3028_OFF.extras + 5) { b[at] = body[0]; b[at + 1] = body[1]; }
       return this.reply(cmd, []);
+    }
+    this.reply(cmd, []);
+  }
+
+  /** P20i and Q20i: EQ with its DRC copy, plus game mode and touch tone (P20i) or sound modes (Q20i). */
+  handleBudget(k, cmd, body) {
+    const b = this.state, buds = this.layout === "a3949";
+    if (k === "0283") {
+      const at = buds ? A3949_OFF.eqPreset : A3004_OFF.eqPreset;
+      b.splice(at, 12, ...body.slice(0, 12));
+    } else if (buds && k === "0187") b[A3949_OFF.gaming] = body[0] ? 1 : 0;
+    else if (buds && k === "0183") b[A3949_OFF.touchTone] = body[0] ? 1 : 0;
+    else if (!buds && k === "0681") {
+      b.splice(A3004_OFF.modes, 4, ...body.slice(0, 4));
+      this.reply(cmd, []);
+      return this.reply(CMD.soundModesUpdate, body.slice(0, 4));
     }
     this.reply(cmd, []);
   }

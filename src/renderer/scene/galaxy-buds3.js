@@ -6,7 +6,12 @@
 //             nozzle with a dark silicone tip, a dark rectangular vent where cone meets stem, a blade stem with a
 //             glossy-black panel and the glowing "Blade Light" strip down its front edge, a chamfered foot.
 // Both: a silver pebble case with a black tray holding the buds upright by their stems and a CLEAR lid on a back
-// hinge. Local frame of the right bud: +X = towards the ear tip, -X = the flat outer face, +Y up, +Z = front
+// hinge.
+//   buds4pro / buds4 (2026): the same two heads (in-ear cone, open-fit egg) on a FLAT blade stem, about half as
+//             thick as it is wide, with a round end, a brushed-metal outer face and a shallow pinch divot, and no
+//             light strip. The case is a low square (about 51 x 51 x 28 mm) with a clear lid, buds lying flat.
+//             Proportions from published hands-on descriptions, not checked against photos.
+// Local frame of the right bud: +X = towards the ear tip, -X = the flat outer face, +Y up, +Z = front
 // (the stem's light strip and touch area face +Z). No logos. Same API as sony-buds.js.
 import * as THREE from "three";
 import { grainTexture } from "./textures.js";
@@ -41,6 +46,8 @@ const grilleTex = (base, hole, step = 9) => canvasTex(128, (x, s) => {
 const VARIANTS = {
   buds3pro: { pro: true, hasTip: true, glass: { roughness: 0.03, transmission: 1, tint: 0xe4e9ee, attDist: 0.55 }, tab: [0x2c5cff, 0xff7a2e] },
   buds3: { pro: false, hasTip: false, glass: { roughness: 0.16, transmission: 1, tint: 0xd5dae0, attDist: 0.4 }, tab: [0x2c5cff, 0xff7a2e] },
+  buds4pro: { pro: true, hasTip: true, blade: true },
+  buds4: { pro: false, hasTip: false, blade: true },
 };
 
 /** One material with two finishes blended per vertex by the geometry's aMix attribute (silver to glossy black). */
@@ -66,7 +73,7 @@ function twoTone(base, alt) {
 function materials(v) {
   const V = VARIANTS[v];
   const silver = new THREE.MeshPhysicalMaterial({ color: 0xb4b9c1, metalness: 1, roughness: 0.3, clearcoat: 0.35, clearcoatRoughness: 0.18, envMapIntensity: 1.0 });
-  return {
+  const M = {
     // The bud shell: polished silver, with a glossy-black panel on the stem's front.
     bud: V.pro ? twoTone(silver, { color: 0x0b0c0f, roughness: 0.1, metalness: 0.2, clearcoat: 1 }) : silver,
     // The case: silver metal, blending per vertex into the black tray plastic inside.
@@ -89,6 +96,17 @@ function materials(v) {
     driver: new THREE.MeshPhysicalMaterial({ color: 0x9aa0ab, roughness: 0.35, metalness: 0.6, clearcoat: 0.6, iridescence: 0.3 }),
     magnet: new THREE.MeshStandardMaterial({ color: 0x55585f, roughness: 0.3, metalness: 1 }),
   };
+  if (V.blade) {
+    // The white colourway: glossy plastic shells and case, with the metal only on the stem's face.
+    const white = new THREE.MeshPhysicalMaterial({ color: 0xaeb0b6, metalness: 0.08, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.35, envMapIntensity: 0.6 });
+    Object.assign(M, {
+      bud: white, metal: white.clone(),
+      insert: new THREE.MeshPhysicalMaterial({ color: 0x8f9299, metalness: 0.1, roughness: 0.6, envMapIntensity: 0.6 }),
+      blade: new THREE.MeshPhysicalMaterial({ color: 0x9ba1aa, metalness: 1, roughness: 0.42, envMapIntensity: 0.9 }),
+      divot: new THREE.MeshPhysicalMaterial({ color: 0x686d75, metalness: 1, roughness: 0.55 }),
+    });
+  }
+  return M;
 }
 
 /* ------------------------------------------------------------------ meshing (sparse copy of sdf.js sdfGeometry) */
@@ -316,10 +334,17 @@ const STEP_BUD = 0.0052;
 const STEM = {
   buds3pro: { tx: 0.095, tz: 0.1, top: 0.06, bot: -0.54 },
   buds3: { tx: 0.088, tz: 0.094, top: 0.06, bot: -0.5 },
+  buds4pro: { tx: 0.056, tz: 0.11, top: 0.06, bot: -0.52 },
+  buds4: { tx: 0.054, tz: 0.106, top: 0.06, bot: -0.5 },
 };
 
 function stemShape(v) {
   const { tx, tz, top, bot } = STEM[v];
+  if (VARIANTS[v].blade) {
+    const plate = roundBox(0, (top + bot) / 2, 0, tx, (top - bot) / 2, tz, 0.04);
+    // A flat paddle whose foot is a half circle.
+    return (x, y, z) => smax(plate(x, y, z), Math.hypot(z, Math.max(0, bot + tz - y)) - tz, 0.02);
+  }
   const body = roundBox(0, (top + bot) / 2, 0, tx, (top - bot) / 2, tz, 0.022);
   const ch = 0.034, s2 = Math.SQRT1_2;
   const fx = Math.hypot(0.11, 0.065), fz = Math.hypot(0.07, 0.06);
@@ -337,12 +362,13 @@ function stemShape(v) {
   };
 }
 
-function proShape() {
-  const { tx, tz, top, bot } = STEM.buds3pro;
-  const stem = stemShape("buds3pro");
+function proShape(v = "buds3pro") {
+  const { tx, tz, top, bot } = STEM[v];
+  const stem = stemShape(v);
+  const blade = VARIANTS[v].blade;
   // Head: a cone that flares out of the stem's outer face and narrows toward the ear.
   const A = V3(0, 0.05, 0), B = V3(0.2, 0.034, 0.01);
-  const cone = roundCone(A, B, 0.2, 0.092);
+  const cone = roundCone(A, B, blade ? 0.175 : 0.2, blade ? 0.086 : 0.092);
   const noz = capsule(0.2, 0.034, 0.01, 0.28, 0.028, 0.013, 0.066);
   const head0 = (x, y, z) => smax(smin(cone(x, y, z), noz(x, y, z), 0.03), -x - tx, 0.012);
   const base = (x, y, z) => smin(stem(x, y, z), head0(x, y, z), 0.011);
@@ -356,16 +382,16 @@ function proShape() {
   // A small mic pocket on the foot's front facet.
   const f = (x, y, z) => {
     let d = smax(base(x, y, z), -vent(x, y, z), 0.004);
-    d = smax(d, -slot(x, y, z), 0.003);
+    if (!blade) d = smax(d, -slot(x, y, z), 0.003);
     return d;
   };
   const mix = (x, y, z, nx, ny, nz) => sstep(0.8, 0.95, nz) * sstep(-0.01, -0.003, x) * (1 - sstep(0.044, 0.056, x)) * (1 - sstep(0.0, 0.03, y)) * sstep(bot + 0.04, bot + 0.07, y);
   return { f, base, mix, V0, sx, sy0, sy1, tx, tz, top, bot, tipAt: V3(0.255, 0.03, 0.012) };
 }
 
-function budsShape() {
-  const { tx, tz, top, bot } = STEM.buds3;
-  const stem = stemShape("buds3");
+function budsShape(v = "buds3") {
+  const { tx, tz, top, bot } = STEM[v];
+  const stem = stemShape(v);
   // Head: a plump egg, wider at the stem and narrowing toward the ear.
   const egg = roundCone(V3(0.035, 0.07, 0), V3(0.15, 0.1, 0.004), 0.2, 0.158);
   const head0 = (x, y, z) => smax(egg(x, y, z), -x - tx, 0.014);
@@ -416,9 +442,9 @@ function driverGroup(M, reg) {
 
 function buildBud(v, side, M, reg) {
   const V = VARIANTS[v];
-  const S = V.pro ? proShape() : budsShape();
+  const S = V.pro ? proShape(v) : budsShape(v);
   const { tx, tz, bot } = S;
-  const geo = cached(`gb3-${v}-bud`, () => sdfGeometry(S.f, [-0.17, bot - 0.04, -0.25], [0.34, 0.31, 0.25], STEP_BUD, V.pro ? { mix: S.mix } : {}));
+  const geo = cached(`gb3-${v}-bud`, () => sdfGeometry(S.f, [-0.17, bot - 0.04, -0.25], [0.34, 0.31, 0.25], STEP_BUD, V.pro && !V.blade ? { mix: S.mix } : {}));
   const g = new THREE.Group();
   const head = reg(new THREE.Mesh(geo, M.bud), "mics");
   g.add(head);
@@ -428,7 +454,31 @@ function buildBud(v, side, M, reg) {
   const micMeshes = [];
   const addMic = (mesh) => { mesh.userData.part = "mics"; g.add(mesh); micMeshes.push(mesh); return mesh; };
 
+  if (V.blade) {
+    // The brushed-metal outer face with its pinch divot, and a mic pinhole at the foot.
+    const { top } = STEM[v], hz = tz - 0.014, y0 = bot + 0.016 + hz, y1 = top - 0.05;
+    const outline = new THREE.Shape();
+    outline.moveTo(hz, y0);
+    outline.lineTo(hz, y1 - 0.03);
+    outline.quadraticCurveTo(hz, y1, hz - 0.03, y1);
+    outline.lineTo(-hz + 0.03, y1);
+    outline.quadraticCurveTo(-hz, y1, -hz, y1 - 0.03);
+    outline.lineTo(-hz, y0);
+    outline.absarc(0, y0, hz, Math.PI, Math.PI * 2, false);
+    const plateGeo = new THREE.ExtrudeGeometry(outline, { depth: 0.002, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 3, curveSegments: 24 }).rotateY(-Math.PI / 2);
+    const plate = reg(new THREE.Mesh(plateGeo, M.blade), "mics");
+    plate.position.x = -tx;
+    const divot = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateY(-Math.PI / 2), M.divot);
+    divot.scale.set(1, 0.082, 0.03);
+    divot.position.set(-tx - 0.0056, -0.22, 0);
+    g.add(plate, divot);
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.01, 14).rotateX(Math.PI / 2), micMat);
+    hole.position.set(0, surfacePoint(S.f, V3(0, bot + 0.1, 0), V3(0, -1, 0), 0.3).y - 0.001, 0);
+    addMic(hole);
+  }
+
   // The foot's faceted end: a coloured L/R tab and two mic pinholes on the front facet.
+  if (!V.blade) {
   const facetN = V3(0, -0.65, 0.76).normalize();
   const facetC = V3(0, bot + 0.036, tz - 0.012);
   const facetF = surfacePoint(S.f, facetC.clone().addScaledVector(facetN, -0.04), facetN, 0.2);
@@ -443,6 +493,7 @@ function buildBud(v, side, M, reg) {
     hole.position.copy(facetF).add(V3(dx * 0.5, 0.012, 0.004)).addScaledVector(facetN, 0.0008);
     addMic(hole);
   }
+  }
 
   let strip = null;
   let tipGroup;
@@ -452,12 +503,14 @@ function buildBud(v, side, M, reg) {
     vent.quaternion.copy(basisQuat(S.V0.u, S.V0.v, S.V0.n));
     vent.position.copy(S.V0.p).addScaledVector(S.V0.n, -0.0075);
     addMic(vent);
-    // The Blade Light: a glowing strip in the slot.
-    const len = S.sy1 - S.sy0;
-    strip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0085, len - 0.017, 4, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-    strip.scale.z = 0.5;
-    strip.position.set(S.sx, (S.sy0 + S.sy1) / 2, tz - 0.0065);
-    g.add(strip);
+    // The Blade Light: a glowing strip in the slot (Buds3 Pro only).
+    if (!V.blade) {
+      const len = S.sy1 - S.sy0;
+      strip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0085, len - 0.017, 4, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+      strip.scale.z = 0.5;
+      strip.position.set(S.sx, (S.sy0 + S.sy1) / 2, tz - 0.0065);
+      g.add(strip);
+    }
     tipGroup = new THREE.Group();
     const tipMesh = earTip(M, reg);
     tipGroup.add(tipMesh);
@@ -496,6 +549,8 @@ function buildBud(v, side, M, reg) {
 const CASES = {
   buds3pro: { hw: 0.72, hd: 0.6, r: 0.34, rr: 0.26, H: 1.14, LH: 0.58, bx: 0.165 },
   buds3: { hw: 0.72, hd: 0.58, r: 0.32, rr: 0.26, H: 1.1, LH: 0.54, bx: 0.17 },
+  buds4pro: { hw: 0.63, hd: 0.62, r: 0.25, rr: 0.16, H: 0.7, LH: 0.26 },
+  buds4: { hw: 0.63, hd: 0.62, r: 0.25, rr: 0.16, H: 0.7, LH: 0.26 },
 };
 const STEP_CASE = 0.0085;
 const T = 0.036;
@@ -534,15 +589,30 @@ function trayShape(S) {
   return { f, y1 };
 }
 
+/** Buds4 tray: two shallow sockets the buds lie flat in, head at the back and stem running forward. */
+function flatTrayShape(S) {
+  const { hw, hd, r } = S.C;
+  const y0 = S.HB - 0.04, y1 = S.HB + 0.03;
+  const shell = roundSlab(hw - T - 0.024, hd - T - 0.024, r - T - 0.024, y0, y1, 0.03);
+  const cavities = [-1, 1].map((side) => {
+    const head = roundBox(side * 0.27, y1 + 0.004, -0.25, 0.2, 0.06, 0.21, 0.058);
+    const stem = capsule(side * 0.26, y1 + 0.004, -0.14, side * 0.26, y1 + 0.004, 0.3, 0.115);
+    return (x, y, z) => smin(head(x, y, z), smax(stem(x, y, z), y1 - 0.055 - y, 0.02), 0.04);
+  });
+  const f = (x, y, z) => smax(shell(x, y, z), -Math.min(cavities[0](x, y, z), cavities[1](x, y, z)), 0.016);
+  return { f, y1 };
+}
+
 function buildCase(v, M, reg) {
   const S = caseShapes(v);
   const { hw, hd, H, r } = S.C;
   const HB = S.HB;
   const pad = 0.03;
   const baseGeo = cached(`gb3-${v}-case`, () => sdfGeometry(S.base, [-hw - pad, -pad, -hd - pad], [hw + pad, HB + 0.12, hd + pad], STEP_CASE));
-  const tray = trayShape(S);
+  const flat = VARIANTS[v].blade;
+  const tray = flat ? flatTrayShape(S) : trayShape(S);
   const trayGeo = cached(`gb3-${v}-tray`, () => sdfGeometry(tray.f, [-hw, HB - 0.04, -hd], [hw, tray.y1 + 0.03, hd], STEP_CASE));
-  const band = HB + 0.07;
+  const band = HB + (flat ? 0.045 : 0.07);
   const lidGeo = cached(`gb3-${v}-lid`, () => sdfGeometry(S.lid, [-hw - pad, HB - 0.02, -hd - pad], [hw + pad, H + 0.08, hd + pad], STEP_CASE, {
     // Only the narrow lower band is metal. The clear lid's interior must remain transparent too.
     classify: (x, y, z) => (y < band ? 1 : 0),
@@ -562,7 +632,7 @@ function buildCase(v, M, reg) {
   // Charging pins at the foot of each stem pocket.
   for (const s of [-1, 1]) for (const dz of [-0.02, 0.02]) {
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 12), M.copper);
-    pin.position.set(s * 0.43, tray.y1 + 0.008, -0.24 + dz);
+    pin.position.set(flat ? s * 0.26 : s * 0.43, flat ? tray.y1 - 0.05 : tray.y1 + 0.008, (flat ? 0.22 : -0.24) + dz);
     caseGroup.add(pin);
   }
 
@@ -599,15 +669,15 @@ export function createGalaxyBuds3(variant = "buds3pro") {
 
   const { caseGroup, lidPivot, leds, HB, D } = buildCase(variant, M, reg);
   root.add(caseGroup);
-  const BX = CASES[variant].bx;
-  const restY = -1.0 + HB + 0.13; // local origin sits on the head end of the channel
+  const restY = -1.0 + HB + (V.blade ? 0.12 : 0.13); // local origin sits on the head end of the channel
 
   const sides = {};
   for (const side of ["L", "R"]) {
     const dir = side === "R" ? 1 : -1;
     const sideGroup = new THREE.Group();
-    sideGroup.position.set(dir * 0.245, restY, 0.15);
+    sideGroup.position.set(dir * (V.blade ? 0.26 : 0.245), restY, V.blade ? -0.2 : 0.15);
     const mount = new THREE.Group();
+    if (V.blade) mount.rotation.order = "ZYX"; // lay back first, then roll the outer face upward
     const bud = buildBud(variant, side, M, reg);
     bud.group.scale.x = dir; // mirror the left bud
     mount.add(bud.group);
@@ -646,8 +716,8 @@ export function createGalaxyBuds3(variant = "buds3pro") {
     shieldScale: [0.5, 0.56, 0.4],
     ringScale: 0.8,
     views: {
-      home: { az: 0.45, polar: 1.28, r: 7.4 },
-      sound: { az: 0.45, polar: 1.28, r: 7.4 },
+      home: { az: 0.45, polar: V.blade ? 1.02 : 1.28, r: V.blade ? 7 : 7.4 },
+      sound: { az: 0.45, polar: V.blade ? 1.02 : 1.28, r: V.blade ? 7 : 7.4 },
       controls: { az: 0.3, polar: 1.3, r: 5.2 },
       device: { az: -0.35, polar: 1.12, r: 6.8 },
       explode: { az: 0.6, polar: 1.15, r: 8.4 },
@@ -685,8 +755,14 @@ export function createGalaxyBuds3(variant = "buds3pro") {
         const dir = side === "R" ? 1 : -1;
         const bob = ep * Math.sin(t * 1.1 + (dir > 0 ? 0 : 1.7)) * 0.03;
         // Docked buds lie diagonally: head in the deep rear oval and blade running forward through its channel.
-        sd.sideGroup.position.set(dir * (0.245 + 0.42 * ep), restY + 0.62 * ep + bob, 0.15 + 0.1 * ep);
-        sd.mount.rotation.set(1.08 * (1 - e), -dir * 0.95 * ep, 0);
+        if (V.blade) {
+          const flat = 1 - Math.min(1, ep / 0.8);
+          sd.sideGroup.position.set(dir * (0.26 + 0.4 * ep), restY + 0.82 * ep + bob, -0.2 + 0.4 * ep);
+          sd.mount.rotation.set(-Math.PI / 2 * flat, -dir * 0.95 * ep, -dir * Math.PI / 2 * flat);
+        } else {
+          sd.sideGroup.position.set(dir * (0.245 + 0.42 * ep), restY + 0.62 * ep + bob, 0.15 + 0.1 * ep);
+          sd.mount.rotation.set(1.08 * (1 - e), -dir * 0.95 * ep, 0);
+        }
         sd.tipGroup.position.x = sd.tipBase + (V.pro ? 0.3 : 0.1) * e;
         sd.driverGroup.visible = e > 0.02;
         sd.driverGroup.position.x = sd.drvBase + 0.2 * e;
@@ -719,7 +795,7 @@ export function createGalaxyBuds3(variant = "buds3pro") {
         m.material.color.copy(ledColor).multiplyScalar(on * 3);
       });
       // Blade Lights (Pro): a steady cool-white glow that follows the noise mode and the LED state.
-      if (V.pro) {
+      if (V.pro && !V.blade) {
         const mode = s.noiseMode;
         stripCol.copy(stripBase).lerp(mode === "ambient" ? warm : cool, mode === "off" ? 0 : 0.5);
         let on = mode === "off" ? 1.1 : 1.8 + 0.2 * Math.sin(t * 1.4);

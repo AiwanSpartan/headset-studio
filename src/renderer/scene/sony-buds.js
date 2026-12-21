@@ -5,6 +5,9 @@
 //            accent, foam tip; oval lozenge case with a front LED slit.
 //   linkbuds LinkBuds S: matte ball plus a smaller nozzle housing with a mesh grille, silicone tip with a
 //            green inner sleeve; boxier rounded case with a front notch.
+//   wfxm6    WF-1000XM6: matte elongated pill, clearly taller than it is wide, with a flat stadium-shaped touch
+//            face, foam tip; tall flat-faced case with fully rounded sides (about 61 x 41 x 26 mm).
+//            Proportions from published hands-on descriptions, not checked against photos.
 // No logos. Same API as earbuds.js, so the stage, effects, hotspots and UI drive these unchanged.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -46,6 +49,12 @@ const VARIANTS = {
     body: { color: 0x141518, roughness: 0.58, clearcoat: 0.2, clearcoatRoughness: 0.5, bump: 0.08 },
     face: { color: 0x101113, roughness: 0.45, clearcoat: 0.5 },
     case: { color: 0x17181b, roughness: 0.62, bump: 0.12 },
+    tip: "foam",
+  },
+  wfxm6: {
+    body: { color: 0x151619, roughness: 0.62, clearcoat: 0.15, clearcoatRoughness: 0.5, bump: 0.1 },
+    face: { color: 0x101113, roughness: 0.5, clearcoat: 0.3 },
+    case: { color: 0x191a1d, roughness: 0.74, bump: 0.16 },
     tip: "foam",
   },
   linkbuds: {
@@ -330,7 +339,52 @@ function budLinkBuds(side, M, reg) {
   return { group: g, head, tipGroup, driverGroup: drv, stemGroup: new THREE.Group(), touch, micMat: grille.material, tipBase: tipGroup.position.x, drvBase: drv.position.x };
 }
 
-const BUDS = { wfxm5: budXM5, wfxm4: budXM4, linkbuds: budLinkBuds };
+// WF-1000XM6: a matte pill standing upright in the ear, slimmer than the XM5 bean and clearly taller, with a
+// flat stadium-shaped touch face, a mic grille low on the face's front edge and a slot mic at the top end.
+function xm6Shape() {
+  const D = 0.13;
+  const pill = capsule(0, -0.095, 0.012, 0, 0.095, -0.012, 0.162);
+  const back = ellipsoid(-0.085, 0.005, -0.015, 0.14, 0.165, 0.145);
+  const sA = V3(-0.1, 0.02, -0.03), sB = V3(-0.214, 0.044, -0.07);
+  const stem = capsule(sA.x, sA.y, sA.z, sB.x, sB.y, sB.z, 0.05);
+  const micAt = V3(D, -0.15, 0.035);
+  const pocket = discAlong(micAt, V3(1, 0, 0), 0.03, 0.008);
+  const topMic = V3(0.01, 0.252, -0.012);
+  const topSlot = capsule(topMic.x - 0.024, topMic.y, topMic.z, topMic.x + 0.024, topMic.y, topMic.z, 0.007);
+  const f = (x, y, z) => {
+    let d = smin(pill(x, y, z), back(x, y, z), 0.05);
+    d = smin(d, stem(x, y, z), 0.05);
+    d = smax(d, x - D, 0.05);
+    d = smax(d, -pocket(x, y, z), 0.004);
+    d = smax(d, -topSlot(x, y, z), 0.004);
+    return d;
+  };
+  return { f, D, micAt, topMic, sA, sB };
+}
+function budXM6(side, M, reg) {
+  const S = xm6Shape();
+  const geo = cached("xm6-bud", () => sdfGeometry(S.f, [-0.3, -0.29, -0.23], [0.17, 0.3, 0.22], STEP_BUD, {
+    mix: (x, y, z, nx) => sstep(0.9, 0.97, nx) * sstep(S.D - 0.016, S.D - 0.004, x),
+  }));
+  const g = new THREE.Group();
+  const head = reg(new THREE.Mesh(geo, M.shell), "mics");
+  const touch = touchFace(0.092, 0.118, 0.0, side);
+  touch.position.set(S.D + 0.0015, 0.03, 0);
+  const micMat = M.darkGrille.clone();
+  micMat.emissive = new THREE.Color(0);
+  const mic = reg(faceY(new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.004, 40), micMat), V3(1, 0, 0)), "mics");
+  mic.position.copy(S.micAt).add(V3(-0.005, 0, 0));
+  const slot = new THREE.Mesh(new THREE.CapsuleGeometry(0.0045, 0.042, 4, 12).rotateZ(Math.PI / 2), M.inner);
+  slot.position.copy(S.topMic).add(V3(0, -0.004, 0));
+  const tipGroup = earTip("foam", M, reg);
+  placeTip(tipGroup, S.sA, S.sB);
+  const drv = driverGroup(M, reg);
+  drv.position.set(-0.08, 0.01, -0.01);
+  g.add(head, touch, mic, slot, tipGroup, drv);
+  return { group: g, head, tipGroup, driverGroup: drv, stemGroup: new THREE.Group(), touch, micMat: mic.material, tipBase: tipGroup.position.x, drvBase: drv.position.x };
+}
+
+const BUDS = { wfxm5: budXM5, wfxm4: budXM4, wfxm6: budXM6, linkbuds: budLinkBuds };
 
 /* ------------------------------------------------------------------ cases */
 
@@ -338,6 +392,7 @@ const BUDS = { wfxm5: budXM5, wfxm4: budXM4, linkbuds: budLinkBuds };
 const CASES = {
   wfxm5: { hw: 0.61, hd: 0.31, r: 0.29, rr: 0.19, H: 0.66, LH: 0.25, dome: 0.025, well: [0.26, 0.15, 0.17, 0.14], notch: false },
   wfxm4: { hw: 0.67, hd: 0.36, r: 0.33, rr: 0.16, H: 0.62, LH: 0.22, dome: 0.05, well: [0.29, 0.17, 0.18, 0.16], notch: true },
+  wfxm6: { hw: 0.6, hd: 0.26, r: 0.255, rr: 0.075, H: 0.8, LH: 0.27, dome: 0, well: [0.25, 0.15, 0.2, 0.14], notch: false },
   linkbuds: { hw: 0.62, hd: 0.3, r: 0.17, rr: 0.12, H: 0.74, LH: 0.27, dome: 0, well: [0.27, 0.16, 0.2, 0.15], notch: true },
 };
 const STEP_CASE = 0.0105;

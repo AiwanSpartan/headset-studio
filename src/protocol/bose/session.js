@@ -15,7 +15,8 @@ export const DEFAULT_STATE = Object.freeze({
   anrRaw: null,
   cnc: 0,
   cncMax: 10,
-  noise: "off", // "off" | "low" | "anc"
+  noise: "off", // "off" | "low" | "anc", and "ambient" | "custom" on models that switch listening modes
+  modeIndex: null,
   promptsOn: false,
   promptLang: 1,
   sidetone: 0,
@@ -130,6 +131,8 @@ export class BoseSession {
         this._answered(m.fblock, m.func, false);
         continue;
       }
+      // A mode switch may be acknowledged with PROCESSING and applied a moment later.
+      if (m.op === OP.PROCESSING) { this._answered(m.fblock, m.func, true); continue; }
       if (m.op !== OP.STATUS && m.op !== OP.RESULT) continue;
       const d = decode(m);
       if (!d) { this.log("rx", `${k}  ${hex(m.payload)}`); this._answered(m.fblock, m.func, true); continue; }

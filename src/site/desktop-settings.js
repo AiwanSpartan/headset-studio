@@ -61,7 +61,7 @@ const controls = {
       noise: has("noise") && modes(m), ambient: has("noise") && "Ambient level 0–20 and voice focus",
       autoAmbient: m.id === "xm6" && "Auto Ambient Sound with three sensitivity levels", wind: has("wind"),
       eq: has("eqFull") || has("eqSimple"),
-      custom: has("eqFull") && (m.id === "xm6" ? "10-band EQ, −6 to +6" : "Custom bands and Clear Bass when reported"),
+      custom: has("eqFull") && (m.id === "xm6" || m.id === "wfxm6" ? "10-band EQ, −6 to +6" : "Custom bands and Clear Bass when reported"),
       dsee: has("dsee"), quality: has("quality"), surround: has("surround"), position: has("position"),
       conversation: has("s2c") && "Speak-to-Chat sensitivity and timeout", lock: has("touch"),
       gestures: (has("buttons") && "Left and right earbud assignments") || (v1 && has("ncButton") && "NC button function"),

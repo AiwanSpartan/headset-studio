@@ -49,7 +49,9 @@ export const MSG = {
 /* ------------------------------------------------------------------ models */
 
 // Generation numbers follow GalaxyBudsClient's Models enum; the decoder's field layout depends on them.
-export const GEN = { buds: 1, plus: 2, live: 3, pro: 4, buds2: 5, buds2pro: 6, fe: 7, buds3: 9, buds3pro: 10 };
+export const GEN = { buds: 1, plus: 2, live: 3, pro: 4, buds2: 5, buds2pro: 6, fe: 7, core: 8, buds3: 9, buds3pro: 10, buds3fe: 11, buds4: 12, buds4pro: 13 };
+/** Buds FE, Buds Core and Buds3 FE: GalaxyBudsClient decodes all three with the Buds FE tail. */
+export const isFeTail = (g) => g === GEN.fe || g === GEN.core || g === GEN.buds3fe;
 
 const VOICE = { key: "voice", label: "Voice assistant" };
 const VOLUME = { key: "volume", label: "Volume", sub: "Left turns it down, right turns it up" };
@@ -117,6 +119,32 @@ export const SPECS = {
     maxAmbient: 2,
     features: { touchLock: 0, noiseControl: 0, detectConv: 0, seamless: 0, stereoBalance: 0, gameMode: 0, doubleTapVolume: 0, advTouch: 0, advTouchCalls: 0,
       ancOneBud: 0, ambientCustom: 0, sidetone: 0, extraLoud: 0, customEq: 0, eq: 0 },
+  }),
+  // Buds Core, Buds3 FE, Buds4 and Buds4 Pro follow GalaxyBudsClient's BudsCore / Buds3Fe / Buds4 / Buds4Pro DeviceSpec and its
+  // ExtendedStatusUpdateDecoder (it marks the Core and Buds3 FE tails as borrowed from the Buds FE). Left out on purpose: the
+  // touch-and-hold noise cycle (format not confirmed for these) and, on the Buds4 pair, every touch setting (their message
+  // uses a different bit layout), adaptive noise control and the noise-cancelling level slider.
+  galaxybudscore: SPEC({
+    id: "galaxybudscore", name: "Galaxy Buds Core", gen: GEN.core, uuids: [UUID.modern, UUID.standard],
+    maxAmbient: 2,
+    features: { touchLock: 0, noiseControl: 0, ancLevels: 0, seamless: 0, stereoBalance: 0, gameMode: 0, doubleTapVolume: 0, advTouch: 0, advTouchCalls: 0,
+      ancOneBud: 0, ambientCustom: 0, sidetone: 0, eq: 0 },
+  }),
+  galaxybuds3fe: SPEC({
+    id: "galaxybuds3fe", name: "Galaxy Buds3 FE", gen: GEN.buds3fe, uuids: [UUID.modern, UUID.standard],
+    maxAmbient: 2,
+    features: { touchLock: 0, noiseControl: 0, ancLevels: 0, seamless: 0, stereoBalance: 0, gameMode: 0, doubleTapVolume: 0, advTouch: 0, advTouchCalls: 0,
+      ancOneBud: 0, ambientCustom: 0, sidetone: 0, customEq: 0, eq: 0 },
+  }),
+  galaxybuds4: SPEC({
+    id: "galaxybuds4", name: "Galaxy Buds4", gen: GEN.buds4, uuids: [UUID.modern, UUID.standard],
+    maxAmbient: 2,
+    features: { noiseControl: 0, seamless: 0, stereoBalance: 0, gameMode: 0, ancOneBud: 0, sidetone: 0, ambientVolume: 0, customEq: 0, eq: 0 },
+  }),
+  galaxybuds4pro: SPEC({
+    id: "galaxybuds4pro", name: "Galaxy Buds4 Pro", gen: GEN.buds4pro, uuids: [UUID.modern, UUID.standard],
+    maxAmbient: 4,
+    features: { noiseControl: 0, detectConv: 0, stereoBalance: 0, gameMode: 0, ancOneBud: 0, ambientCustom: 0, ambientVolume: 0, sidetone: 0, customEq: 0, eq: 0 },
   }),
   // Any other Galaxy Buds: only the first, model-independent part of the status message is read and nothing is changed.
   "samsung-generic": SPEC({
@@ -393,11 +421,12 @@ export function decodeExtended(spec, p) {
     }
   } else {
     i = 41;
-    if (g === GEN.fe) {
+    if (isFeTail(g)) {
       next(); // unused amplify ambient value
       next(); // head tracking
       const c = next(); if (c != null) Object.assign(out, charging(c));
     } else {
+      if (g >= GEN.buds4) next(); // the Buds4 pair has an extra "auto adjust sound" byte here
       next(); // head tracking
       const c = next(); if (c != null) Object.assign(out, charging(c));
       next(); // extra clear call sound (only exposed on the Buds2 Pro)

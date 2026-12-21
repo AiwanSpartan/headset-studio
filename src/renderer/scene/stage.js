@@ -22,6 +22,7 @@ import { createBwBuds } from "./bw-buds.js";
 import { createSonyHeadphonesMore } from "./sony-headphones-more.js";
 import { createPixelBuds } from "./pixel-buds.js";
 import { createBoseHeadphones } from "./bose-headphones.js";
+import { createBoseQcUltra } from "./bose-qc-ultra.js";
 import { createHuaweiBuds } from "./huawei-buds.js";
 import { createXiaomiBuds } from "./xiaomi-buds.js";
 import { createRealmeBuds } from "./realme-buds.js";
@@ -62,6 +63,7 @@ export const STAGE_SCENES = new Set([
   "realme-air", "realme-t-series", "oneplus-buds4", "realme-neckband",
   "sc-liberty4", "sc-liberty4-pro", "sc-liberty3-pro",
   "sc-space-one", "sc-space-q45", "sc-life-q30",
+  "sony-wfxm6", "galaxy-buds4", "galaxy-buds4-pro", "bose-qc-ultra", "sc-p20i",
   "huawei-studio",
 ]);
 
@@ -192,6 +194,11 @@ export function createStage(container, { model = "overear", getState, onPick, on
     "cmf-buds": () => createNothingBuds("cmf-buds"),
     "cmf-buds-pro": () => createNothingBuds("cmf-buds-pro"),
     "huawei-studio": () => createHuaweiStudio(),
+    "sony-wfxm6": () => createSonyBuds("wfxm6"),
+    "galaxy-buds4": () => createGalaxyBuds3("buds4"),
+    "galaxy-buds4-pro": () => createGalaxyBuds3("buds4pro"),
+    "bose-qc-ultra": createBoseQcUltra,
+    "sc-p20i": () => createSoundcoreBudsMore("sc-p20i"),
   };
   const built = {};
   let modelId = builders[model] ? model : "overear";

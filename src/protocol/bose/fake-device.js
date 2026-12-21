@@ -5,13 +5,14 @@
 // prove the app never sent it.
 
 import { encode, Parser, OP } from "./framing.js";
-import { SPECS, specOf, GET_KEYS, PUT_KEYS, addrKey, NOTIFICATIONS, ANR, AUTO_OFF, CNC_STEPS } from "./commands.js";
+import { SPECS, specOf, GET_KEYS, PUT_KEYS, addrKey, NOTIFICATIONS, ANR, AUTO_OFF, CNC_STEPS, MODE_INDEX } from "./commands.js";
 
 export function initialState(spec) {
   return {
-    firmware: spec.id === "nc700" ? "1.8.2-11524+e0f7590" : "4.8.1",
-    name: spec.id === "nc700" ? "Bose NC 700" : "Bose QC35 II",
+    firmware: { nc700: "1.8.2-11524+e0f7590", qc45: "4.0.4-4360+de6a887", qcheadphones: "1.0.6-80+f5f219b", qcultra: "1.0.0" }[spec.id] || "4.8.1",
+    name: { nc700: "Bose NC 700", qc45: "Bose QC45", qcheadphones: "Bose QC Headphones", qcultra: "Bose QC Ultra HP" }[spec.id] || "Bose QC35 II",
     battery: spec.id === "nc700" ? 66 : 82,
+    mode: MODE_INDEX.anc,
     anr: ANR.anc,
     cnc: 0,
     promptsOn: true,
@@ -54,8 +55,9 @@ export class FakeBose {
       case "battery": return sp.id === "nc700" ? [s.battery, 0x02, 0xd8, 0x00] : [s.battery];
       case "anr": return sp.id === "qc35" ? [s.anr, 0x0b] : null;
       case "cnc": return sp.id === "nc700" ? [CNC_STEPS + 1, s.cnc, 0x01] : null;
-      case "prompts": return sp.id === "qc35" ? [((s.promptsOn ? 1 : 0) << 5) | s.promptLang, 0x00, 0x03, 0x00, 0xde] : null;
-      case "sidetone": return sp.id === "qc35" ? [0x0f, s.sidetone, 0x03] : null;
+      case "prompts": return sp.reads.has("prompts") ? [((s.promptsOn ? 1 : 0) << 5) | s.promptLang, 0x00, 0x03, 0x00, 0xde] : null;
+      case "sidetone": return sp.reads.has("sidetone") ? [0x0f, s.sidetone, 0x03] : null;
+      case "mode": return sp.reads.has("mode") ? [s.mode] : null;
       case "autoOff": return sp.id === "qc35" ? [s.autoOff] : null;
       default: return null;
     }
@@ -71,6 +73,12 @@ export class FakeBose {
       const v = this.generic && !["firmware", "name", "battery"].includes(get) ? null : this.value(get);
       if (get === "init") this.s.inited = true;
       return v ? this.status(m.fblock, m.func, v) : this.error(m.fblock, m.func, 4);
+    }
+    if (m.op === OP.START && put === "mode" && this.spec.writes.has("mode")) {
+      if (m.payload.length !== 2 || m.payload[0] > 3) return this.error(m.fblock, m.func, 6);
+      this.s.mode = m.payload[0];
+      this.send(encode(m.fblock, m.func, OP.RESULT, []));
+      return this.status(m.fblock, m.func, [this.s.mode]);
     }
     if (m.op !== OP.SETGET || !put) { this.unexpected.push(k + ":op" + m.op); return this.error(m.fblock, m.func, 4); }
     const p = Array.from(m.payload), s = this.s;
@@ -88,11 +96,11 @@ export class FakeBose {
         if (p.length !== 2 || p[0] > CNC_STEPS) return this.error(m.fblock, m.func, 6);
         s.cnc = p[0]; return reply();
       case "prompts":
-        if (this.spec.id !== "qc35") return this.error(m.fblock, m.func, 4);
+        if (!this.spec.writes.has("prompts")) return this.error(m.fblock, m.func, 4);
         if (p.length !== 1 || (p[0] & 0x1f) > 22) return this.error(m.fblock, m.func, 6);
         s.promptsOn = !!(p[0] & 0x20); s.promptLang = p[0] & 0x1f; return reply();
       case "sidetone":
-        if (this.spec.id !== "qc35") return this.error(m.fblock, m.func, 4);
+        if (!this.spec.writes.has("sidetone")) return this.error(m.fblock, m.func, 4);
         if (p.length !== 2 || p[1] > 3) return this.error(m.fblock, m.func, 6);
         s.sidetone = p[1]; return reply();
       case "autoOff":
