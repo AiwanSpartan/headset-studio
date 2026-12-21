@@ -10,7 +10,7 @@
   <meta property="og:image" content="img/shot-studio.webp">
   <meta name="theme-color" content="#06070a">
   <link rel="icon" href="img/favicon.png">
-  <link rel="stylesheet" href="style.css?v=83e39a7735eb">
+  <link rel="stylesheet" href="style.css?v=909e8bab3ba0">
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -21,6 +21,7 @@
       <a href="#try">Try it</a>
       <a href="#features">Features</a>
       <a href="#devices">Devices</a>
+      <a href="#download">Install help</a>
       <a href="#faq">FAQ</a>
       <a href="https://github.com/AiwanSpartan/headset-studio" target="_blank" rel="noopener">GitHub</a>
     </nav>
@@ -47,7 +48,9 @@
           </a>
           <a class="btn btn-ghost" href="#try">Try it in your browser</a>
         </div>
-        <p class="fine js-version">Windows 10 &amp; 11 (64-bit) · free, no account · <a href="https://github.com/AiwanSpartan/headset-studio/releases">all releases</a></p>
+        <p class="fine"><span class="js-version">Windows 10 &amp; 11 (64-bit)</span> · <a href="#download">Other options and help installing</a></p>
+        <p class="fine unofficial">An unofficial app, not made or endorsed by any headphone brand.</p>
+        <p class="platform-note" role="note" hidden></p>
       </div>
       <div class="hero-shot reveal">
         <div class="ring" aria-hidden="true"></div>
@@ -200,7 +203,7 @@
       <div class="grid reveal">
         <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>Free &amp; open source</b><span>GPL-3.0. Read every line on GitHub.</span></div>
         <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></i><b>Private</b><span>No account, no ads, no tracking. Settings stay on your PC.</span></div>
-        <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>Updates itself</b><span>New versions download automatically; one click installs them.</span></div>
+        <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>Updates itself</b><span>The installed app downloads new versions; one click installs them.</span></div>
         <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 21v-9 M20 7.5l-8 4.5-8-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></i><b>Your own 3D model</b><span>Drop in any .glb model of your headset.</span></div>
         <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></i><b>Demo mode</b><span>Explore every control without a headset.</span></div>
         <div class="card"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 20V5h11l-1.5 3.5L16 12H5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></i><b>Report your device</b><span>Not listed? The app gathers what's needed to add it.</span></div>
@@ -374,17 +377,99 @@
       <p class="legend reveal"><em class="ok">Verified</em> tested on hardware · <em>Experimental</em> awaiting hardware tests · <em class="readonly">Read-only</em> device information only · <em class="demo">Demo only</em> simulated controls</p>
     </section>
 
-    <!-- Install -->
-    <section class="section">
+    <!-- Download -->
+    <section id="download" class="section">
       <div class="section-head reveal">
-        <p class="eyebrow">Get started</p>
-        <h2>Up and running in a minute.</h2>
+        <p class="eyebrow">Download</p>
+        <h2>Pick how to start.</h2>
+        <p class="sub">Free, open source and unofficial. The app runs on Windows 10 and 11 (64-bit).</p>
+        <p class="platform-note" role="note" hidden></p>
       </div>
-      <ol class="steps reveal">
-        <li><span>1</span><b>Download &amp; install</b><p>Run the installer. It installs just for you, no admin needed.</p></li>
-        <li><span>2</span><b>Pair in Windows</b><p>Pair your headphones in Windows Bluetooth settings, as usual.</p></li>
-        <li><span>3</span><b>Connect</b><p>Open Headset Studio and click Connect. It reads every setting from your headset.</p></li>
-      </ol>
+
+      <div class="check panel reveal">
+        <h3>Will it work with my headphones?</h3>
+        <p id="check-help">Check before you download. <a href="#devices">See the full list of models</a>.</p>
+        <div class="check-form" hidden>
+          <label for="check-q">Your headphone or earbud model</label>
+          <input type="search" id="check-q" placeholder="e.g. WH-1000XM5 or Liberty 4 NC" aria-describedby="check-help" autocomplete="off" spellcheck="false">
+          <div class="check-result" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="choices reveal">
+        <article class="choice best">
+          <p class="tag">Recommended</p>
+          <h3>Installer</h3>
+          <p class="who">For most people. Sets up once and adds Headset Studio to your Start menu.</p>
+          <dl>
+            <dt>Size</dt><dd class="js-size">About 210 MB</dd>
+            <dt>Updates</dt><dd>By itself</dd>
+            <dt>After you click</dt><dd>A file downloads. Open it to install, just for you, no admin needed.</dd>
+          </dl>
+          <a class="btn btn-primary js-download" href="https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe">Download installer</a>
+        </article>
+        <article class="choice choice-portable" hidden>
+          <p class="tag">No installation</p>
+          <h3>Portable app</h3>
+          <p class="who">For trying the app without installing it.</p>
+          <dl>
+            <dt>Size</dt><dd class="js-portable-size"></dd>
+            <dt>Updates</dt><dd>No. Download the new one from here.</dd>
+            <dt>After you click</dt><dd>A file downloads. Double-click it to run. It takes longer to open than the installed app, and your settings are still saved on the PC.</dd>
+          </dl>
+          <a class="btn btn-ghost js-portable" href="https://github.com/AiwanSpartan/headset-studio/releases/latest">Download portable app</a>
+        </article>
+        <article class="choice">
+          <p class="tag">Look first</p>
+          <h3>In your browser</h3>
+          <p class="who">For seeing the 3D models before you download anything.</p>
+          <dl>
+            <dt>Size</dt><dd>Nothing to install</dd>
+            <dt>Limit</dt><dd>A preview only. It can’t connect to your headphones.</dd>
+            <dt>After you click</dt><dd>The 3D viewer opens on this page.</dd>
+          </dl>
+          <a class="btn btn-ghost" href="#try">Open the 3D viewer</a>
+        </article>
+      </div>
+      <p class="fine all-files">Every download file and older version is on the <a href="https://github.com/AiwanSpartan/headset-studio/releases/latest">official release page</a>.</p>
+
+      <div id="after" class="after">
+        <h3 tabindex="-1">After you download</h3>
+        <p class="started" role="status"></p>
+        <ol class="steps">
+          <li><span>1</span><b>Open the file</b><p>Find <code class="file-name">Headset-Studio-Setup.exe</code> in your Downloads folder or your browser’s download list, then double-click it.</p></li>
+          <li><span>2</span><b>Follow Windows</b><p>You may see a blue warning (<a href="#smartscreen">what it means</a>). In the installer, accept the licence, keep <em>Only for me</em>, choose <em>Install</em>, then <em>Finish</em>.<span class="portable-only" hidden> The portable app has no setup screens. It just opens.</span></p></li>
+          <li><span>3</span><b>Pair your headphones</b><p>Put them in pairing mode. In the Start menu, search <em>Bluetooth</em>, open the settings and add your device. Skip this if they’re already paired.</p></li>
+          <li><span>4</span><b>Press Connect</b><p>In Headset Studio, choose <em>Add your headset</em> and pick yours. <em>Live</em> in the title bar means you’re connected. Next time, press <em>Connect</em>.</p></li>
+        </ol>
+
+        <div id="smartscreen" class="panel">
+          <h3>“Windows protected your PC”</h3>
+          <p><b>Why it appears:</b> Headset Studio isn’t code-signed, so Windows can’t confirm who made the file. Microsoft Defender SmartScreen warns about apps like this. The warning doesn’t mean a virus was found, and it doesn’t prove the file is safe either.</p>
+          <p><b>If you want to continue:</b></p>
+          <ul>
+            <li>Check you got the file from this project’s <a href="https://github.com/AiwanSpartan/headset-studio/releases/latest">official release page</a> or a button on this site.</li>
+            <li>In the blue box, choose <em>More info</em>. Check the file name is <code class="file-name">Headset-Studio-Setup.exe</code>, then choose <em>Run anyway</em>.</li>
+          </ul>
+          <p><b>Not sure? Choose <em>Don’t run</em>.</b> Nothing gets installed, and you can delete the file. If there is no <em>Run anyway</em> button (Windows 11’s Smart App Control, or a work or school PC, can block the app), leave that protection on.</p>
+          <details>
+            <summary>Check the file is the published one (optional)</summary>
+            <p>Open <em>PowerShell</em> from the Start menu, paste this line and press Enter:</p>
+            <pre><code>Get-FileHash "$HOME\Downloads\<span class="file-name">Headset-Studio-Setup.exe</span>"</code></pre>
+            <p>Compare the <em>Hash</em> it shows with the SHA-256 for that file on the <a href="https://github.com/AiwanSpartan/headset-studio/releases/latest">release page</a>. Capital letters don’t matter. If they differ, delete the file. A match shows your copy is the published one, not that any program is harmless. The <a href="https://github.com/AiwanSpartan/headset-studio">source code</a> is public.</p>
+            <dl class="hashes" hidden></dl>
+          </details>
+        </div>
+
+        <div class="panel">
+          <h3>Mac, phone or 32-bit PC?</h3>
+          <ul>
+            <li><b>Mac or Linux:</b> there is no version. Use your headphone maker’s own app. You can still <a href="#try">view the 3D models</a>.</li>
+            <li><b>Phone or tablet:</b> the app doesn’t run there. Use your maker’s app, or open this page on a Windows PC.</li>
+            <li><b>32-bit Windows, or Windows 7 or 8:</b> not supported. To check, open <em>Settings</em>, <em>System</em>, <em>About</em> and look for “64-bit operating system”.</li>
+          </ul>
+        </div>
+      </div>
     </section>
 
     <!-- FAQ -->
@@ -392,7 +477,7 @@
       <div class="section-head reveal"><p class="eyebrow">FAQ</p><h2>Questions</h2></div>
       <div class="faq reveal">
         <details><summary>Is this an official Sony, Bose, Samsung or JBL app?</summary><p>No. Headset Studio is an independent, unofficial project and isn't affiliated with any headphone brand. It talks to your headset using the same Bluetooth commands as the phone apps.</p></details>
-        <details><summary>Windows warns me when I run the installer</summary><p>The installer isn't code-signed yet, so SmartScreen may show a warning. Click <b>More info</b>, then <b>Run anyway</b>. The full source and the build that made the installer are public on GitHub.</p></details>
+        <details><summary>Windows warns me when I run the installer</summary><p>The files aren't code-signed, so SmartScreen may show a warning. <a href="#smartscreen">What it means, how to check the file, and how to stop.</a></p></details>
         <details><summary>Can it break my headphones?</summary><p>It only changes the same settings the phone apps change (noise control, equalizer, controls and so on). It never updates firmware.</p></details>
         <details><summary>Do I need my headphones to try it?</summary><p>No. Every model has a demo mode with its controls working on a simulated headset. Models marked <b>Demo only</b> can't be controlled for real yet.</p></details>
         <details><summary>Mac or Linux?</summary><p>Windows 10 and 11 for now.</p></details>
@@ -408,7 +493,7 @@
         <h2>Ready when you are.</h2>
         <p>Free for everyone. No account. No ads.</p>
         <a class="btn btn-primary js-download" href="https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe">Download for Windows</a>
-        <p class="fine js-version"></p>
+        <p class="fine"><span class="js-version">Windows 10 &amp; 11 (64-bit)</span> · <a href="#download">Other options and help</a></p>
       </div>
     </section>
   </main>
@@ -430,7 +515,7 @@
       both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, recoloured and simplified. Earbud models made for Headset Studio.</p>
   </footer>
 
-  <script src="main.js?v=0692bccbda67" data-viewer="viewer.js?v=f09ffcbb91ca" defer></script>
+  <script src="main.js?v=5a53f0246ab8" data-viewer="viewer.js?v=f09ffcbb91ca" defer></script>
   <script src="audio-fx.js" defer></script>
 </body>
 </html>
