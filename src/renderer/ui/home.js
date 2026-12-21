@@ -28,6 +28,8 @@ const thumbOf = (model) => { const s = sceneOf(model); return localStorage.getIt
 const kindLabel = (M) => (M.kind === "earbuds" ? "Wireless earbuds" : "Over-ear headphones");
 const pad = (n) => String(n).padStart(2, "0");
 
+const thumbImg = (src) => h("img", { src, alt: "", draggable: "false" });
+
 function meter(label, pct) {
   const p = Math.max(0, Math.min(100, pct ?? 0));
   return h("div.hm-meter", { class: pct == null ? "none" : p <= 20 ? "low" : "" },
@@ -231,7 +233,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     const url = thumbOf(it.model);
     const sub = it.type === "device" ? shortBattery(it.d.battery) || ago(it.d.lastConnected) : "Demo";
     const t = h("button.hm-tile", { type: "button", class: it.key === sel ? "on" : "", title: it.type === "device" ? "Click to view, double-click to connect" : "Click to view, double-click to start" },
-      h("div.hm-thumb", {}, url ? h("img", { src: url, alt: "", draggable: "false" }) : icon(M.kind === "earbuds" ? "earbuds" : "device", 30)),
+      h("div.hm-thumb", { dataset: { scene: sceneOf(it.model) } }, url ? thumbImg(url) : icon(M.kind === "earbuds" ? "earbuds" : "device", 30)),
       h("div.hm-tile-name", {}, it.type === "device" ? it.d.name || M.name : M.name),
       h("div.hm-tile-sub", {}, sub));
     t.addEventListener("click", () => select(it.key));
@@ -286,5 +288,10 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     },
     get open() { return document.body.classList.contains("at-home"); },
     refresh() { if (this.open) render(); },
+    /** A picture just drawn: swap it in without redrawing the carousel (which would lose the scroll position). */
+    thumbReady(scene) {
+      const url = localStorage.getItem(THUMB_KEY(scene));
+      if (url) for (const box of rail.querySelectorAll(`.hm-thumb[data-scene="${scene}"]`)) box.replaceChildren(thumbImg(url));
+    },
   };
 }

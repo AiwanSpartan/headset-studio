@@ -526,7 +526,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
   /**
    * Get a model ready to appear without a hitch: build it if needed, link its shaders in parallel, and push its
    * geometry and textures to the GPU with a tiny off-screen render. Nothing visible changes. `api` is for a
-   * model that is loaded but not installed yet (see upgradeModel).
+   * model that is loaded but not installed yet (see upgradeModel). `onStep` is told how far it has got (0 to 1).
    */
   const warmed = new WeakSet();
   let warmRT = null;
@@ -534,7 +534,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
   // Let the page breathe only when this slice of work has really taken a while (each timer costs a few ms by itself).
   let sliceFrom = 0;
   const breathe = async () => { if (performance.now() - sliceFrom > 8) { await tick(); sliceFrom = performance.now(); } };
-  async function warm(id, api) {
+  async function warm(id, api, onStep = () => {}) {
     const m = api || built[id] || (builders[id] ? (built[id] = builders[id]()) : null);
     if (!m || warmed.has(m)) return;
     warmed.add(m);
@@ -542,7 +542,8 @@ export function createStage(container, { model = "overear", getState, onPick, on
     if (!warmRT) warmRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
     // Shaders: link them in parallel, a part at a time. Programs are keyed on what they render into, so
     // compile against the same kind of target the composer uses.
-    for (const part of m.root.children.length ? [...m.root.children] : [m.root]) {
+    const parts = m.root.children.length ? [...m.root.children] : [m.root];
+    for (const [n, part] of parts.entries()) {
       renderer.setRenderTarget(warmRT);
       // Most parts reuse shaders that earlier models already linked: only wait when there is a new one.
       const programs = renderer.info.programs.length;
@@ -552,6 +553,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
         if (renderer.info.programs.length > programs) ready = renderer.compileAsync(part, camera, scene);
       } finally { renderer.setRenderTarget(null); }
       if (ready) await ready;
+      onStep(((n + 1) / parts.length) * (shown ? 1 : 0.6));
       await breathe();
     }
     if (shown) return;
@@ -579,6 +581,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
         renderer.setRenderTarget(warmRT);
         try { renderer.render(scene, camera); } finally { renderer.setRenderTarget(prev); }
         for (const l of batch) l.o.visible = false;
+        onStep(0.6 + (i / leaves.length) * 0.4);
         if (i < leaves.length) await breathe();
       }
     } finally {
