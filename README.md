@@ -2,21 +2,41 @@
 
 Control your Bluetooth headphones and earbuds from Windows. Adjust noise cancellation, tune the equalizer and check battery levels alongside an interactive 3D model of your headset.
 
-**[Download for Windows (x64)](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe)** · [Check your model](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) · [Try the 3D viewer](https://aiwanspartan.github.io/headset-studio/?v=features2#try) · [Troubleshooting](#troubleshooting)
+**[Download for Windows (x64)](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe)** · [Other ways to get it](#install) · [Check your model](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) · [Try the 3D viewer](https://aiwanspartan.github.io/headset-studio/?v=features2#try) · [Troubleshooting](#troubleshooting)
 
 ## Install
 
-Headset Studio is free and open source. You’ll need **Windows 10 or 11 (64-bit)** and Bluetooth to connect a headset. You can try the demo without headphones.
+Headset Studio is free, open source and unofficial. It runs on **Windows 10 or 11 (64-bit)**. [Check that your headphones are listed](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) first: some models are demo only.
 
-1. **Run the installer.** [Download `Headset-Studio-Setup.exe`](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe), open it and follow the prompts. You can also find it under **Assets** on the [latest release](https://github.com/AiwanSpartan/headset-studio/releases/latest).
-2. **Pair your headset in Windows.** If it’s already paired with this PC, skip this step. Otherwise, put it in pairing mode, search for **Bluetooth** in the Start menu, open Bluetooth settings and add your device.
-3. **Connect in Headset Studio.** Open the app, select **Add your headset** and choose your headphones or earbuds under **Paired devices**.
-4. **Check the connection.** The title bar shows **Live** when you’re connected. Open **Sound** and try a noise mode, such as **Ambient** on the Sony WH-1000XM6 or **Transparency** on the soundcore Liberty 4 NC.
+| Choice | Who it’s for | Updates itself | What happens |
+| --- | --- | --- | --- |
+| **Installer** (recommended), about 210 MB | Most people | Yes | [Download `Headset-Studio-Setup.exe`](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe), open it and install. No admin needed with **Only for me**. |
+| **Portable app**, similar size | Trying it without installing | No | If `Headset-Studio-Portable.exe` is listed on the [latest release](https://github.com/AiwanSpartan/headset-studio/releases/latest), download it and double-click. It takes longer to open, and settings are still saved on the PC. |
+| **In your browser** | Looking first | Nothing to install | [Open the 3D viewer](https://aiwanspartan.github.io/headset-studio/?v=features2#try). It can’t connect to your headphones. |
 
-Next time, select your headset under **Yours** on the home screen and click **Connect**. Choose **Add a device** to connect another pair. You can always return home with **Devices** in the title bar.
+There’s no version for Mac, Linux, phones, tablets or 32-bit Windows. Use your headphone maker’s app there.
+
+### After you download
+
+1. **Open the file** from your Downloads folder.
+2. **Read any Windows warning** ([see below](#windows-protected-your-pc)). In the installer, accept the licence, keep **Only for me**, then choose **Install** and **Finish**.
+3. **Pair your headset in Windows.** Put it in pairing mode, search for **Bluetooth** in the Start menu, open the settings and add your device. Skip this if it’s already paired.
+4. **Connect.** In the app, choose **Add your headset** and pick yours under **Paired devices**. **Live** in the title bar means you’re connected. Next time, select it under **Yours** and click **Connect**.
+
+### “Windows protected your PC”
+
+The downloads aren’t code-signed, so Windows can’t confirm who made them, and Microsoft Defender SmartScreen may show this warning. It doesn’t mean a virus was found, and it doesn’t prove the file is safe either.
+
+To continue, check you got the file from [this project’s releases](https://github.com/AiwanSpartan/headset-studio/releases/latest), choose **More info**, check the file name, then **Run anyway**. **If you’re unsure, choose Don’t run.** If there’s no **Run anyway** button (Smart App Control, or a work or school PC, can block the app), leave that protection on.
+
+To check your copy, run this in PowerShell and compare the result with the SHA-256 shown for the file on the release page. A match means your copy is the published one.
+
+```powershell
+Get-FileHash "$HOME\Downloads\Headset-Studio-Setup.exe"
+```
 
 > [!TIP]
-> Want to explore first? Search for a model on the home screen and select **Start demo**. In **Demo mode**, you can try the controls without changing anything on a real headset.
+> Want to explore first? Search for a model on the app’s home screen and select **Start demo**. In **Demo mode**, you can try the controls without changing anything on a real headset.
 
 ![Headset Studio in demo mode with a 3D Sony WH-1000XM6, battery level and noise controls](site/img/shot-studio.webp)
 
@@ -43,7 +63,7 @@ See the [device table](docs/technical-reference.md#supported-devices) for model 
 
 | Problem | What to try |
 | --- | --- |
-| Windows shows a SmartScreen warning | The installer is unsigned. Check that you downloaded `Headset-Studio-Setup.exe` from [this project’s releases](https://github.com/AiwanSpartan/headset-studio/releases). If you’re unsure, cancel the installation. |
+| Windows shows a SmartScreen warning | The download is unsigned. [Read what it means and how to check the file](#windows-protected-your-pc). If you’re unsure, don’t run it. |
 | My headset is missing | Turn it on or take the earbuds out of their case. Check that Windows lists it as paired, then click **Refresh** beside **Paired devices**. Expand **Other paired devices** if needed. |
 | The connection is busy or times out | Close other headset apps on your PC and phone, including any second copy of Headset Studio. Keep the headset nearby and reconnect. |
 | Changing a setting does nothing | Check for **Live** in the title bar. If you see **Demo mode** or **Preview**, return to **Devices** and choose your paired headset. Check [model support](#supported-devices) for limitations. |
@@ -55,7 +75,7 @@ If you can’t connect, [open an issue](https://github.com/AiwanSpartan/headset-
 
 ## Run from source
 
-This section is for developers. The Windows installer includes everything you need to use the app.
+This section is for developers. The Windows downloads include everything you need to use the app.
 
 Install [Git for Windows](https://git-scm.com/downloads/win) and [Node.js](https://nodejs.org/en/download) with npm. The project’s Windows builds use Node.js 22. Open PowerShell in the folder where you want to keep the project.
 
@@ -73,7 +93,7 @@ npm start
 | --- | --- |
 | `npm test` | Runs protocol and simulated device tests without headphones. |
 | `npm run bake` | Prepares the 3D meshes for faster startup. The installer build includes this step. |
-| `npm run dist` | Builds the Windows installer at `release/Headset-Studio-Setup.exe`. |
+| `npm run dist` | Builds `Headset-Studio-Setup.exe` and `Headset-Studio-Portable.exe` in `release/`. |
 | `node scripts/probe.mjs` | Reads information from a paired WH-1000XM6. Disconnect it from Headset Studio first. |
 | `npm run build:site` | Rebuilds the website in `site/`. |
 | `npm run test:site` | Checks the website’s device comparisons and 3D meshes. |
@@ -82,7 +102,7 @@ npm start
 
 ## Privacy
 
-No account or telemetry. Your device history, saved equalizer presets and appearance settings stay on your PC. The GitHub version checks GitHub Releases for updates. [Read the privacy policy](PRIVACY.md).
+No account or telemetry. Your device history, saved equalizer presets and appearance settings stay on your PC. The installed GitHub version checks GitHub Releases for updates. [Read the privacy policy](PRIVACY.md).
 
 ## Credits
 
