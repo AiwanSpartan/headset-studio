@@ -20,6 +20,7 @@ import { SPECS as XM_SPECS, UUID as XM_UUID, REAL_LINK as XM_REAL_LINK } from ".
 import { SPECS as OPO_SPECS, UUID as OPO_UUID } from "../protocol/opo/commands.js";
 import { SONY_SPECS } from "../protocol/sony-models.js";
 import { SC_SPECS } from "../protocol/soundcore/models.js";
+import { EXTRA_DRIVERS, EXTRA_BRANDS, extraModels, extraFamily } from "./models-extra.js";
 
 export const DRIVERS = {
   sony: {
@@ -164,6 +165,7 @@ export const DRIVERS = {
   },
 };
 
+Object.assign(DRIVERS, EXTRA_DRIVERS);
 const model = (m) => ({ ...DRIVERS[m.driver], ...m, driverLabel: DRIVERS[m.driver].label });
 
 const SAMSUNG_NOISE = DRIVERS.samsung.noise;
@@ -445,6 +447,8 @@ export const MODELS = {
   "oneplus-buds4": opo("oneplus-buds4", "oneplus-buds4", /OnePlus Buds\s*4/i),
   // Any other Realme or OnePlus earbuds: shows the battery and firmware, changes nothing.
   "opo-generic": opo("opo-generic", "realme-air", null),
+
+  ...extraModels(model),
 };
 
 export const DEFAULT_MODEL = "xm6";
@@ -470,7 +474,7 @@ export const sceneOf = (id) => modelInfo(id).scene;
 export const allScenes = () => [...new Set(Object.values(MODELS).map((m) => m.scene))];
 // Brands as people pick them: sister brands share one group.
 const GROUP = { Nothing: "Nothing & CMF", CMF: "Nothing & CMF", Xiaomi: "Xiaomi & Redmi", Redmi: "Xiaomi & Redmi", realme: "realme & OnePlus", OnePlus: "realme & OnePlus" };
-export const BRAND_GROUPS = ["Sony", "soundcore", "Samsung", "JBL", "Bowers & Wilkins", "Bose", "Google", "Nothing & CMF", "Huawei", "Xiaomi & Redmi", "realme & OnePlus"];
+export const BRAND_GROUPS = ["Sony", "soundcore", "Samsung", "JBL", "Bowers & Wilkins", "Bose", "Google", "Nothing & CMF", "Huawei", "Xiaomi & Redmi", "realme & OnePlus", ...EXTRA_BRANDS];
 export const brandGroup = (id) => { const b = modelInfo(id).brand; return GROUP[b] || b; };
 /** The models (from `list`) that match every word typed, whatever the spacing or dashes; best matches first. */
 export function searchModels(text, list) {
@@ -489,6 +493,8 @@ export const previewModels = () => Object.values(MODELS).filter((m) => m.preview
 export function modelForName(name = "") {
   const exact = Object.values(MODELS).find((m) => m.match && m.match.test(name));
   if (exact) return exact.id;
+  const extra = extraFamily(name);
+  if (extra) return extra;
   if (DRIVERS.soundcore.family.test(name)) return "soundcore-generic";
   if (DRIVERS.samsung.family.test(name)) return "samsung-generic";
   if (DRIVERS.bw.family.test(name)) return "bw-generic";
@@ -508,7 +514,7 @@ export function matchScore(name = "") {
   return Object.values(DRIVERS).some((d) => d.family.test(name)) ? 2 : 0;
 }
 /** For a paired device: is it likely earbuds? (icons only) */
-export const looksLikeEarbuds = (name = "") => /^(LE_)?WF-|LinkBuds|Liberty|Buds|FreeClip|Space A|Sport X|\b(Beam|Flex|Tour Pro|Endurance|Soundgear)\b|^(?:B&W |Bowers (?:&|and) Wilkins )?Pi[5-8]\b|^Nothing\s+Ear|^Ear\s*\(|^CMF\s+Buds/i.test(name);
+export const looksLikeEarbuds = (name = "") => /^(LE_)?WF-|LinkBuds|Liberty|Buds|FreeClip|Space A|Sport X|\b(Beam|Flex|Tour Pro|Endurance|Soundgear)\b|^(?:B&W |Bowers (?:&|and) Wilkins )?Pi[5-8]\b|^Nothing\s+Ear|^Ear\s*\(|^CMF\s+Buds|AirPods(?! Max)|MOMENTUM\s*(TW|True)|EarFun/i.test(name);
 
 const SC_TO_GENERIC = { nc: "anc", transparency: "ambient", normal: "off" };
 export const GENERIC_TO_SC = { anc: "nc", ambient: "transparency", off: "normal" };

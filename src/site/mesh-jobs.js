@@ -16,8 +16,10 @@ import { createRealmeBuds } from "../renderer/scene/realme-buds.js";
 import { createSoundcoreBudsMore } from "../renderer/scene/soundcore-buds-more.js";
 import { createSonyBudsMore } from "../renderer/scene/sony-buds-more.js";
 import { createNothingBuds } from "../renderer/scene/nothing-buds.js";
+import { EXTRA_BUD_JOBS } from "../renderer/scene/extra-buds.js";
 
 export const JOBS = {
+  ...EXTRA_BUD_JOBS,
   earbuds: createEarbuds,
   "sony-wfxm5": () => createSonyBuds("wfxm5"),
   "sony-wfxm4": () => createSonyBuds("wfxm4"),
