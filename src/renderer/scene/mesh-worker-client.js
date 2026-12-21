@@ -10,6 +10,8 @@ export function createMeshWorker(scenes, workerUrl, { thumbnails = false, pool =
   const images = new Map(), imageWaiting = {};
   const listeners = new Set();
   const workers = []; // { worker, busy }
+  const urgent = new Set(); // scenes someone is looking at or waiting to see
+  let most = Infinity; // how many ordinary jobs may run at once
   let jobs = null;
   const finish = (scene) => {
     if (!scene || done.has(scene)) return;
@@ -30,9 +32,20 @@ export function createMeshWorker(scenes, workerUrl, { thumbnails = false, pool =
     for (const scene of [...queue, ...busy, ...Object.keys(waiting)]) finish(scene);
     queue.length = 0;
   };
+  // Urgent scenes go to the front of the queue, in the order they were asked for.
+  const moveUp = (scene) => {
+    const index = queue.indexOf(scene);
+    if (index < 0) return;
+    queue.splice(index, 1);
+    let at = 0;
+    if (!urgent.has(scene)) while (at < queue.length && urgent.has(queue[at])) at++;
+    queue.splice(at, 0, scene);
+  };
   const dispatch = () => {
     for (const w of workers) {
       if (w.busy || !queue.length) continue;
+      // An urgent scene starts on any free worker; the rest wait their turn under the limit.
+      if (!urgent.has(queue[0]) && workers.filter((x) => x.busy).length >= most) continue;
       w.busy = queue.shift();
       const scene = w.busy;
       const job = { scene, thumbnail: typeof thumbnails === "function" ? !!thumbnails(scene) : thumbnails, cache };
@@ -57,6 +70,7 @@ export function createMeshWorker(scenes, workerUrl, { thumbnails = false, pool =
               if (jobs.has(scene)) queue.push(scene);
               else finish(scene);
             }
+            [...urgent].reverse().forEach(moveUp); // asked for before the workers reported in
           }
           dispatch();
           return;
@@ -91,12 +105,16 @@ export function createMeshWorker(scenes, workerUrl, { thumbnails = false, pool =
   return {
     ready: (scene) => done.has(scene) || (jobs !== null && !jobs.has(scene)),
     // A requested scene moves ahead of background work (but never interrupts a running worker job).
-    get(scene) {
+    get(scene, now = false) {
       if (this.ready(scene)) return Promise.resolve();
-      const index = queue.indexOf(scene);
-      if (index > 0) { queue.splice(index, 1); queue.unshift(scene); }
-      return new Promise((resolve) => (waiting[scene] ||= []).push(resolve));
+      if (now) urgent.add(scene);
+      moveUp(scene);
+      const landed = new Promise((resolve) => (waiting[scene] ||= []).push(resolve));
+      dispatch();
+      return landed;
     },
+    /** Build at most `n` scenes at once from now on (urgent ones aside), to leave the processor to the page. */
+    limit(n) { most = Math.max(1, n); dispatch(); },
     thumbnail(scene) {
       if (images.has(scene)) return Promise.resolve(images.get(scene));
       if (done.has(scene)) return Promise.resolve(null);
