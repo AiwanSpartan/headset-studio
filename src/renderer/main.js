@@ -7,6 +7,7 @@ import { createMeshWorker } from "./scene/mesh-worker-client.js";
 import { createGlbHeadphones, MODEL_FILE, XM4_FILE, XM4_CREDIT, XM4_FINISHES } from "./scene/xm-glb.js";
 import { titleBar, deviceCard, noiseDock, viewToolbar, hotspotLayer, connectDialog, toast, toastBox, hotspotsFor } from "./ui/chrome.js";
 import { soundPanel, controlsPanel, devicePanel, GESTURES } from "./ui/panels.js";
+import { EXTRA_PANELS } from "./ui/extra-panels.js";
 import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./ui/liberty-panels.js";
 import { samsungSoundPanel, samsungControlsPanel, samsungDevicePanel } from "./ui/samsung-panels.js";
 import { xiaomiSoundPanel, xiaomiControlsPanel, xiaomiDevicePanel } from "./ui/xiaomi-panels.js";
@@ -45,6 +46,7 @@ const TABS = [
 ];
 // Settings panels per driver (protocol family).
 const PANEL_BUILDERS = {
+  ...EXTRA_PANELS,
   sony: { sound: soundPanel, controls: controlsPanel, device: devicePanel },
   soundcore: { sound: libertySoundPanel, controls: libertyControlsPanel, device: libertyDevicePanel },
   samsung: { sound: samsungSoundPanel, controls: samsungControlsPanel, device: samsungDevicePanel },

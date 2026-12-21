@@ -161,3 +161,17 @@ realme("realme-t100", "eq volume latency gestures firmware", "https://www.gadget
 realme("realme-wireless5", "noise strength eq spatial bass latency gestures dual firmware", [buttons, "https://m.media-amazon.com/images/I/81T2WcgkN5L.pdf#page=1"], true);
 realme("realme-wireless3", "noise eq spatial bass latency gestures firmware", "https://c.realme.com/in/post-details/1708889902613008384", true);
 app("HeyMelody / OnePlus settings")("oneplus-buds4", "noise strength eq custom spatial bass hd latency gestures cycle wear dual golden fit firmware", ["https://www.oneplus.com/bd/oneplus-buds-4", "https://www.gadgets360.com/audio/reviews/oneplus-buds-4-review-8963667", "https://www.gsmarena.com/oneplus_buds_4_review-news-68528.php"]);
+
+const airpods = app("iPhone / iPad AirPods settings", "https://support.apple.com/en-us/108764");
+const listening = "https://support.apple.com/en-us/108918";
+airpods("airpodspro3 airpodspro2 airpods5 airpods4anc", "noise cycle gestures wear custom name", listening, true);
+airpods("airpods4", "wear custom name", "https://support.apple.com/en-us/108764", true);
+airpods("airpodsmax", "noise wear name", listening, true);
+
+const sennheiser = app("Smart Control Plus", "https://apps.apple.com/us/app/smart-control-plus/id6448098057");
+sennheiser("momentum4", "noise ambient eq custom firmware", "https://apps.apple.com/us/app/smart-control-plus/id6448098057", true);
+sennheiser("momentumtw4", "noise ambient eq custom fit find firmware", "https://apps.apple.com/us/app/smart-control-plus/id6448098057", true);
+
+const earfun = app("EarFun Audio", "https://apps.apple.com/us/app/earfun-audio/id1612795156");
+earfun("earfun-airpro4", "eq custom hd find firmware", "https://www.notebookcheck.net/EarFun-Air-Pro-4-wireless-earbuds-review-Solid-sound-ANC-and-some-quirks-on-a-budget.1185965.0.html", true);
+earfun("earfun-freepro3 earfun-airs", "eq firmware", "https://apps.apple.com/us/app/earfun-audio/id1612795156", true);

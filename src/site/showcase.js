@@ -21,4 +21,7 @@ export const SHOWCASE = [
   { brand: "Huawei", ids: ["huawei-pro4", "huawei-freebuds6", "huawei-freebuds6i", "huawei-freeclip", "huawei-freebudsstudio"] },
   { brand: "Xiaomi & Redmi", ids: ["xiaomi-buds-5-pro", "redmi-buds-5-pro", "redmi-buds-6-active"] },
   { brand: "realme & OnePlus", ids: ["realme-air7", "realme-t200", "realme-wireless5", "oneplus-buds4"] },
+  { brand: "Apple", ids: ["airpodspro3", "airpods4anc", "airpodsmax"] },
+  { brand: "Sennheiser", ids: ["momentum4", "momentumtw4"] },
+  { brand: "EarFun", ids: ["earfun-airpro4", "earfun-freepro3", "earfun-airs"] },
 ];

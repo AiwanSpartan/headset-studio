@@ -187,7 +187,8 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     const M = modelInfo(it.model);
     const name = it.type === "device" ? it.d.name || M.name : M.name;
     const isPaired = it.type === "device" && paired ? paired.has(String(it.d.address || "").toLowerCase()) : null;
-    const badge = M.status !== "verified" ? h("span.home-badge", { title: "Not yet tested on this model. Some settings may not work." }, "Experimental") : null;
+    const badge = M.driver === "apple" ? h("span.home-badge", { title: "The app cannot change AirPods settings from Windows." }, "Demo only")
+      : M.status !== "verified" ? h("span.home-badge", { title: "Not yet tested on this model. Some settings may not work." }, "Experimental") : null;
 
     let eyebrow, stats, actions, note;
     if (it.type === "device") {
