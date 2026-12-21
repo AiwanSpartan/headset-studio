@@ -1,6 +1,7 @@
 // Protocol self-test: framing round trips and a full session against the simulated headset.
 import "./virtual-clock.mjs"; // first: the sessions and simulators below run on a simulated clock
 import assert from "node:assert/strict";
+import { isWindows, sonyLdacNote, soundcoreLdacNote } from "../src/renderer/ldac.js";
 import { encodeFrame, FrameParser, MT, hex } from "../src/protocol/framing.js";
 import { Set, decode, gsSlotFor } from "../src/protocol/commands.js";
 import { Session } from "../src/protocol/session.js";
@@ -2278,6 +2279,23 @@ const HW_FRAMES = {
   assert.equal(batteryOf("redmi-buds-5-pro", { batteryL: 80, batteryR: 60, batteryCase: 90 }).pct, 60);
   assert.equal(modelForName("Realme Buds Air 7"), "realme-air7", "other families are not taken over");
   ok("Xiaomi / Redmi catalogue (12 models + generic, scenes, demo only, fallbacks)");
+}
+
+{
+  const win = isWindows("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+  assert.equal(win, true);
+  assert.equal(isWindows("Mozilla/5.0 (X11; Linux x86_64)"), false);
+  const sony = (o) => sonyLdacNote({ connected: true, preferQuality: true, windows: true, ...o });
+  assert.match(sony({ codec: "AAC" }), /report AAC.*has no LDAC/);
+  assert.match(sony({ codec: "AAC", preferQuality: false }), /needs Prioritize sound quality/);
+  assert.doesNotMatch(sony({ codec: "LDAC" }), /has no LDAC/, "LDAC already in use: no how-to");
+  assert.doesNotMatch(sony({ codec: "Unknown" }), /report/);
+  assert.doesNotMatch(sony({ codec: "AAC", connected: false, preferQuality: false }), /report|Prioritize/, "nothing claimed while disconnected");
+  assert.equal(sony({ codec: "SBC", windows: false }), "The headphones report SBC.");
+  assert.match(soundcoreLdacNote({ model: "liberty", windows: true }), /has no LDAC.*soundcore phone app/);
+  assert.doesNotMatch(soundcoreLdacNote({ model: "liberty4", windows: true }), /phone app/);
+  assert.equal(soundcoreLdacNote({ model: "liberty", windows: false }), "");
+  ok("LDAC notes (codec reported, Windows limit, soundcore)");
 }
 
 console.log(`\n${passed} checks passed`);
