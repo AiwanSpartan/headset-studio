@@ -227,6 +227,34 @@ export function createStage(container, { model = "overear", getState, onPick, on
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
+  // White and silver finishes catch far more light than black ones and used to bloom into a white blob. Measure how
+  // light the headset is (now and then, so a new finish is noticed too) and ease the lights and the glow down to match.
+  const KEY = key.intensity, TOP = top.intensity, HAZE = bloom.threshold;
+  let pale = 0, paleGoal = 0, paleWait = 0, paleOf = null;
+  function measurePale() {
+    let sum = 0, area = 0;
+    hp.root.traverse((o) => {
+      const m = o.isMesh && (Array.isArray(o.material) ? o.material[0] : o.material);
+      if (!m || !m.color || !o.visible || (m.transparent && m.opacity < 0.6)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const w = o.geometry.boundingSphere.radius ** 2, avg = m.userData.avg || { r: 1, g: 1, b: 1 };
+      sum += w * Math.min(1, 0.2126 * m.color.r * avg.r + 0.7152 * m.color.g * avg.g + 0.0722 * m.color.b * avg.b);
+      area += w;
+    });
+    return THREE.MathUtils.smoothstep(area ? sum / area : 0, 0.12, 0.6);
+  }
+  function balanceLight(dt) {
+    if ((paleWait -= dt) <= 0 || paleOf !== hp) {
+      paleGoal = measurePale();
+      if (paleOf !== hp) pale = paleGoal;
+      paleOf = hp; paleWait = 0.5;
+    }
+    pale += (paleGoal - pale) * Math.min(1, dt * 5);
+    key.intensity = KEY * (1 - 0.45 * pale);
+    top.intensity = TOP * (1 - 0.6 * pale);
+    bloom.threshold = HAZE + 0.7 * pale;
+  }
+
   /* ---------------- sizing (the scene centres in the space left of the sidebar) ---------------- */
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
@@ -454,6 +482,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
     }
     hp.update(dt, clock, s);
     fx.update(dt, clock, s, accent, live);
+    balanceLight(dt);
     composer.render(dt);
   }
 
