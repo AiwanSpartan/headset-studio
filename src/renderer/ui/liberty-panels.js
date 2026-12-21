@@ -48,9 +48,9 @@ export function libertySoundPanel(ctx) {
     }
     const custom = h("button.chip", { type: "button", dataset: { code: EQ_CUSTOM } }, "Custom");
     custom.addEventListener("click", () => sc.eq(EQ_CUSTOM, ctx.store.state.eqBands));
-    presetRow.appendChild(custom);
+    if (hasCap(ctx, "eq")) presetRow.appendChild(custom);
     myRow.innerHTML = "";
-    for (const p of actions.myPresets()) {
+    for (const p of hasCap(ctx, "eq") ? actions.myPresets() : []) {
       const del = h("span.chip-x", { title: "Delete" }, icon("x", 12));
       const b = h("button.chip.chip-mine", { type: "button" }, icon("sparkle", 12), p.name, del);
       b.addEventListener("click", (e) => {
@@ -98,7 +98,7 @@ export function libertySoundPanel(ctx) {
   );
 
   return h("div.panel", {},
-    card("Noise control", "anc", { id: "card-noise" },
+    !has("noise") ? card("Noise control", "anc", { id: "card-noise" }, note("This model has no noise cancelling or transparency mode.")) : card("Noise control", "anc", { id: "card-noise" },
       segmented({
         options: [
           { value: "nc", label: "Noise cancelling", icon: "anc" },
@@ -126,13 +126,13 @@ export function libertySoundPanel(ctx) {
     ),
 
     card("Equalizer", "sound", { id: "card-eq", action: h("button.icon-btn", { type: "button", title: "Back to Soundcore Signature", onclick: () => sc.eq(0, EQ_PRESETS[0].v) }, icon("refresh", 15)) },
-      profiles,
+      has("eq") ? profiles : null,
       h("div.pf-label", {}, "soundcore presets"),
       presetRow,
       myRow,
-      eq.el,
+      has("eq") ? eq.el : null,
       orNull(has("hearId"), showIf(note("HearID is on. Picking a preset or drawing a curve replaces it."), (s) => !!(s.hearId && s.hearId.enabled))),
-      h("div.eq-actions", {},
+      !has("eq") ? null : h("div.eq-actions", {},
         h("button.btn.ghost.sm", { type: "button", onclick: () => { saveBox.classList.add("open"); saveInput.focus(); } }, icon("plus", 14), "Save as my preset"),
         h("span.eq-hint", {}, "Drag points · double-click to zero")),
       saveBox,
@@ -190,6 +190,7 @@ export function libertyControlsPanel(ctx) {
       cycle("normal", "Normal", "off"),
     )),
     orNull(!has("buttons") && !has("cycle"), card("Controls", "touch", { id: "card-touch" },
+      orNull(has("touchTone"), toggle({ label: "Touch tone", sub: "A soft click when a tap is recognised", iconName: "volume", get: (s) => s.touchTone, set: (v) => sc.flag("touchTone", v) })),
       note("No button or gesture settings are known for this model. Sound and device settings are on the other tabs."))),
   );
 }

@@ -446,11 +446,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     "Galaxy Buds (1A2B)": "galaxybuds", "Galaxy Buds+ (C3D4)": "galaxybudsplus", "Galaxy Buds Live (AAAA)": "galaxybudslive", "Galaxy Buds Pro": "galaxybudspro",
     "Galaxy Buds2 (11FF)": "galaxybuds2", "Galaxy Buds2 Pro (11FF)": "galaxybuds2pro", "Galaxy Buds FE (BEEF)": "galaxybudsfe",
     "Galaxy Buds3 (0001)": "galaxybuds3", "Galaxy Buds3 Pro (0001)": "galaxybuds3pro",
-    "Galaxy Buds3 FE": "samsung-generic", "Galaxy Buds Core": "samsung-generic",
+    "Galaxy Buds3 FE": "galaxybuds3fe", "Galaxy Buds Core": "galaxybudscore",
+    "Galaxy Buds4 (0001)": "galaxybuds4", "Galaxy Buds4 Pro (0001)": "galaxybuds4pro", "Galaxy Buds5 (0001)": "samsung-generic",
   };
   for (const [name, id] of Object.entries(expect)) assert.equal(modelForName(name), id, name);
   const scenes = { galaxybuds: "galaxy-buds", galaxybudsplus: "galaxy-budsplus", galaxybudslive: "galaxy-buds-live", galaxybudspro: "galaxy-buds-pro", galaxybuds2: "galaxy-buds2",
-    galaxybuds2pro: "galaxy-buds2-pro", galaxybudsfe: "galaxy-buds-fe", galaxybuds3: "galaxy-buds3", galaxybuds3pro: "galaxy-buds3-pro" };
+    galaxybuds2pro: "galaxy-buds2-pro", galaxybudsfe: "galaxy-buds-fe", galaxybuds3: "galaxy-buds3", galaxybuds3pro: "galaxy-buds3-pro",
+    galaxybudscore: "galaxy-buds-fe", galaxybuds3fe: "galaxy-buds3-pro", galaxybuds4: "galaxy-buds4", galaxybuds4pro: "galaxy-buds4-pro" };
   for (const [id, scene] of Object.entries(scenes)) {
     const m = MODELS[id];
     assert.equal(m.scene, scene); assert.equal(m.driver, "samsung"); assert.equal(m.status, "experimental"); assert.equal(m.preview, true);
@@ -653,7 +655,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   // Which models get real control: every one with a documented protocol; the rest are demo only.
   const demoOnly = jbls.filter((m) => !m.link).map((m) => m.id).sort();
-  assert.deepEqual(demoOnly, ["jbl-generic", "jbl-generic-buds", "live-670nc", "live-770nc", "live-beam-3", "live-buds-3", "live-flex-3", "tourone-m2", "tune-510bt", "tune-520bt", "tune-720bt", "tune-760nc"]);
+  assert.deepEqual(demoOnly, ["jbl-generic", "jbl-generic-buds", "live-670nc", "live-770nc", "live-beam-3", "live-buds-3", "live-flex-3", "tourone-m2", "tune-510bt", "tune-520bt", "tune-720bt", "tune-760nc", "tune-buds-2", "tune-flex-2"]);
   assert.deepEqual(MODELS["tune-530bt"].noise, []);
   assert.deepEqual(MODELS["tune-780nc"].noise.map((n) => n.value), ["anc", "ambient", "talk", "off"]);
   assert.equal(batteryOf("tune-780nc", { batteryL: 80, chargingL: true }).pct, 80);
@@ -1057,7 +1059,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.deepEqual(dec(1, 3, "21").patch, { promptsOn: true, promptLang: 1 });
   assert.deepEqual(dec(1, 11, "0f0203").patch, { sidetone: 2 });
   assert.deepEqual(dec(1, 4, "14").patch, { autoOff: 20 });
-  assert.equal(BO.decode({ fblock: 31, func: 3, payload: new Uint8Array(0) }), null);
+  assert.equal(BO.decode({ fblock: 31, func: 9, payload: new Uint8Array(0) }), null);
   // Framing: a stream with two packets glued together and a stray byte
   const P = new BF.Parser();
   const out = P.push([0x02, 0x02, 0x03, 0x01, 0x52, 0x01, 0x06, 0x03, 0x02, 0x01, 0x0b]);
@@ -1072,7 +1074,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.match(g(4, 1, 5, [1, 2, 3, 4, 5, 6]), /paired-device/);
   assert.match(g(4, 2, 2, []), /paired-device/);
   assert.match(g(5, 1, 2, [0]), /firmware update/);
-  assert.match(g(31, 3, 5, [1]), /only reads and SETGET/, "START is never sent");
+  assert.match(g(31, 3, 5, [1, 0]), /not a message this app sends/, "the QC35 gets no START");
+  assert.equal(BO.guard({ fblock: 31, func: 3, op: 5, payload: [1, 0] }, BO.SPECS.qcultra), null, "the mode switch");
+  assert.match(BO.guard({ fblock: 31, func: 3, op: 5, payload: [4, 0] }, BO.SPECS.qcultra), /bad listening mode/);
+  assert.match(BO.guard({ fblock: 31, func: 3, op: 2, payload: [1, 0] }, BO.SPECS.qcultra), /not a message this app sends/, "the mode is never SETGET");
+  assert.match(BO.guard({ fblock: 1, func: 11, op: 2, payload: [1, 1] }, BO.SPECS.qcultra), /not changed on this model/);
+  assert.deepEqual(BO.Set.noise(BO.SPECS.qc45, "ambient").map((r) => [r.fblock, r.func, r.op, ...r.payload]), [[31, 3, 5, 1, 0]]);
+  assert.deepEqual(BO.decode({ fblock: 31, func: 3, payload: Uint8Array.from([0]) }).patch, { modeIndex: 0, noise: "anc" });
   assert.match(g(1, 5, 2, [1, 1]), /not changed on this model/, "the QC35 has no CNC level");
   assert.match(g(1, 4, 2, [7]), /bad auto-off/);
   assert.match(g(3, 3, 1), /not a message this app sends/);
@@ -1103,7 +1111,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       for (const [k, v] of Object.entries(expected)) assert.deepEqual(s.state[k], v, `${id}: ${label} -> ${k}`);
       n++;
     };
-    if (BO.supports(spec, "noise")) for (const m of ["low", "off", "anc"]) await check(`noise ${m}`, BO.Set.noise(spec, m), { noise: m });
+    if (BO.supports(spec, "noise")) for (const m of [...spec.modes.slice(1), spec.modes[0]]) await check(`noise ${m}`, BO.Set.noise(spec, m), { noise: m });
     if (id === "nc700") {
       assert.equal(t.device.s.notify, true, "the 700's notification set-up was sent first");
       for (const step of [3, 10, 0]) await check(`level ${step}`, BO.Set.cnc(step), { cnc: step });
@@ -1125,7 +1133,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     s.close(); t.close();
     return n;
   }
-  const ids = ["qc35", "nc700"];
+  const ids = ["qc35", "nc700", "qc45", "qcheadphones", "qcultra"];
   const counts = await Promise.all(ids.map(exercise));
   ok(`simulated Bose sessions: ${ids.length} models, ${counts.reduce((a, b) => a + b, 0)} settings round-tripped`);
 
@@ -1164,7 +1172,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const names = {
     "Bose QC35 II": "qc35ii", "Bose QuietComfort 35 II": "qc35ii", "LE-Bose QuietComfort 35": "qc35", "Bose QC35": "qc35",
     "Bose NC 700": "nc700", "LE-NC 700": "nc700", "Bose Noise Cancelling Headphones 700": "nc700",
-    "Bose QuietComfort Ultra Headphones": "bose-generic", "Bose QuietComfort 45": "bose-generic", "Bose": "bose-generic",
+    "Bose QC Ultra HP": "qcultra", "Bose QuietComfort Ultra Headphones": "qcultra", "Bose QuietComfort 45": "qc45", "Bose QC45": "qc45",
+    "Bose QC Headphones": "qcheadphones", "Bose QuietComfort Headphones": "qcheadphones", "Bose QuietComfort Ultra Earbuds": "bose-generic", "Bose": "bose-generic",
   };
   for (const [n, id] of Object.entries(names)) assert.equal(modelForName(n), id, n);
   for (const id of ["qc35", "qc35ii"]) assert.equal(MODELS[id].scene, "bose-qc35");
@@ -1177,12 +1186,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.deepEqual(MODELS["bose-generic"].uuids, [BO.UUID.bmap, BO.UUID.spp], "newer models use the BMAP record first");
   assert.deepEqual(MODELS.qc35.noise.map((n) => n.value), ["anc", "low", "off"]);
   assert.deepEqual(MODELS["bose-generic"].noise, []);
-  assert.deepEqual(Object.keys(BO.SPECS).filter((k) => BO.SPECS[k].writes.size).sort(), ["nc700", "qc35"], "real control only where there is evidence");
+  assert.deepEqual(Object.keys(BO.SPECS).filter((k) => BO.SPECS[k].writes.size).sort(), ["nc700", "qc35", "qc45", "qcheadphones", "qcultra"], "real control only where there is evidence");
   assert.equal(fallbackScene("nc700"), "overear");
   assert.deepEqual(batteryOf("nc700", { battery: 66 }), { pct: 66, charging: false, parts: null });
   assert.equal(noiseOf("qc35", { noise: "low" }), "low");
-  assert.ok(matchScore("Bose QC35 II") === 3 && matchScore("Bose QuietComfort Ultra Headphones") === 2);
-  ok("Bose catalogue (QC35, QC35 II, 700, generic; scenes, services, noise modes)");
+  assert.ok(matchScore("Bose QC35 II") === 3 && matchScore("Bose QuietComfort Ultra Headphones") === 3);
+  for (const id of ["qc45", "qcheadphones", "qcultra"]) assert.deepEqual(MODELS[id].noise.map((n) => n.value), ["anc", "ambient"], id);
+  ok("Bose catalogue (QC35, QC35 II, 700, QC45, QC Headphones, QC Ultra, generic; scenes, services, noise modes)");
 }
 
 // 21. Nothing / CMF framing: the Ear (2) captures from bharadwaj-raju's write-up, the checksum, resynchronising.
@@ -1388,7 +1398,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const expect = {
     "Nothing ear (1)": "nothingear1", "Nothing Ear (2)": "nothingear2", "Nothing ear (a)": "nothingeara", "Nothing Ear": "nothingear2024", "Ear (2024)": "nothingear2024",
     "Nothing Ear (stick)": "nothingstick", "Nothing Ear (open)": "nothingopen", "CMF Buds Pro 2": "cmfbudspro2", "CMF Buds Pro": "cmfbudspro", "CMF Buds 2 Plus": "cmfbuds2plus",
-    "CMF Buds 2a": "cmfbuds2a", "CMF Buds 2": "cmfbuds2", "CMF Buds": "cmfbuds", "Nothing Ear (3)": "nothing-generic", "CMF Neckband Pro": "nothing-generic",
+    "CMF Buds 2a": "cmfbuds2a", "CMF Buds 2": "cmfbuds2", "CMF Buds": "cmfbuds", "Nothing Ear (3)": "nothingear3", "Nothing Ear (3a)": "nothingear3a", "CMF Neckband Pro": "nothing-generic",
     "Galaxy Buds2 Pro (1234)": "galaxybuds2pro", "Pixel Buds Pro": "pixelbudspro",
   };
   for (const [name, id] of Object.entries(expect)) assert.equal(modelForName(name), id, name);
@@ -1405,7 +1415,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.deepEqual(MODELS.nothingstick.noise, []); assert.deepEqual(MODELS.nothingopen.noise, []);
   assert.deepEqual(MODELS.cmfbuds2.noise.map((n) => n.value), ["anc", "ambient", "off"]);
   assert.equal(MODELS.nothingear1.brand, "Nothing"); assert.equal(MODELS.cmfbuds2.brand, "CMF");
-  assert.equal(matchScore("Nothing Ear (2)"), 3); assert.equal(matchScore("Nothing Ear (3)"), 2);
+  assert.equal(matchScore("Nothing Ear (2)"), 3); assert.equal(matchScore("Nothing Ear (3)"), 3); assert.equal(matchScore("CMF Neckband Pro"), 2);
   assert.deepEqual(batteryOf("nothingeara", { batteryL: 80, batteryR: 70, batteryCase: 50, chargingR: true }), { pct: 70, charging: true, parts: { L: 80, R: 70, C: 50 } });
   assert.equal(noiseOf("nothingeara", { noise: "ambient" }), "ambient");
   assert.equal(NT.UUID, DRIVERS.nothing.uuids[0]);
@@ -1698,7 +1708,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES, "google-pixel-buds-pro", "google-pixel-buds-pro2", "bose-qc35", "bose-nc700", "realme-air", "realme-t-series", "realme-neckband", "oneplus-buds4", "xiaomi-redmi-buds-pro", "xiaomi-redmi-buds-lite", "xiaomi-buds-pro", "sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n", "sony-wfxm3", "sony-linkbuds-ring", "sony-linkbuds-open", "sony-linkbuds-fit", "sony-wfc700n", "sc-liberty4", "sc-liberty4-pro", "sc-liberty3-pro", "sc-space-one", "sc-space-q45", "sc-life-q30"].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES, "google-pixel-buds-pro", "google-pixel-buds-pro2", "bose-qc35", "bose-nc700", "realme-air", "realme-t-series", "realme-neckband", "oneplus-buds4", "xiaomi-redmi-buds-pro", "xiaomi-redmi-buds-lite", "xiaomi-buds-pro", "sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n", "sony-wfxm3", "sony-linkbuds-ring", "sony-linkbuds-open", "sony-linkbuds-fit", "sony-wfc700n", "sc-liberty4", "sc-liberty4-pro", "sc-liberty3-pro", "sc-space-one", "sc-space-q45", "sc-life-q30", "sony-wfxm6", "galaxy-buds4", "galaxy-buds4-pro", "bose-qc-ultra", "sc-p20i"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }

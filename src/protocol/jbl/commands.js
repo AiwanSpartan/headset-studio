@@ -82,6 +82,9 @@ export const JBL_MODELS = [
   M("live-buds-3", "Live Buds 3", BUDS, "jbl-live-buds", /Live\s*Buds\s*3/i, null),
   M("live-beam-3", "Live Beam 3", BUDS, "jbl-live-beam", /Live\s*Beam\s*3/i, null),
   M("live-flex-3", "Live Flex 3", BUDS, "jbl-live-flex", /Live\s*Flex\s*3/i, null),
+  // Very common previous-generation earbuds. Gadgetbridge speaks an older JBL protocol to them that this app doesn't, so demo only.
+  M("tune-buds-2", "Tune Buds 2", BUDS, "jbl-tune-buds", /Tune\s*Buds\s*2/i, null),
+  M("tune-flex-2", "Tune Flex 2", BUDS, "jbl-tune-flex", /Tune\s*Flex\s*2/i, null),
   // Any other JBL headphones or earbuds: nothing is sent
   M("jbl-generic", "JBL headphones", OVER, "jbl-tune-over", null, null, { generic: true }),
   M("jbl-generic-buds", "JBL earbuds", BUDS, "jbl-tune-buds", null, null, { generic: true }),

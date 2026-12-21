@@ -174,7 +174,7 @@ export function queriesV2(spec) {
   if (has("autoOff")) q.push(Get.autoOffCapability, Get.autoOff);
   if (has("noise")) {
     const v = spec.ncVariant;
-    q.push(v === 0x17 ? Get.noise17 : Get.noise);
+    q.push(v === 0x17 ? Get.noise17 : v === 0x19 ? Get.noiseNa : Get.noise);
     if (has("nonc")) q.push(Get.noise22);
   }
   if (has("dsee")) q.push(Get.dsee);

@@ -236,7 +236,7 @@ export const actions = {
     },
     flag(key, v) {
       patchState({ [key]: v });
-      send(ScCmd.flag(key, v));
+      send((scSetters(actions.sc.layout()).flag || ScCmd.flag)(key, v));
     },
     button(slot, action) {
       const buttons = [...store.state.buttons];

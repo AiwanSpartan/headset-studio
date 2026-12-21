@@ -309,6 +309,10 @@ const BOSE_OVEREAR_HOTSPOTS = {
 };
 for (const id of ["google-pixel-buds-pro", "google-pixel-buds-pro2"]) HOTSPOTS_BY_SCENE[id] = GOOGLE_BUDS_HOTSPOTS;
 for (const id of ["bose-qc35", "bose-nc700"]) HOTSPOTS_BY_SCENE[id] = BOSE_OVEREAR_HOTSPOTS;
+HOTSPOTS_BY_SCENE["sony-wfxm6"] = SONY_BUDS_HOTSPOTS;
+for (const id of ["galaxy-buds4", "galaxy-buds4-pro"]) HOTSPOTS_BY_SCENE[id] = SAMSUNG_HOTSPOTS;
+HOTSPOTS_BY_SCENE["bose-qc-ultra"] = BOSE_OVEREAR_HOTSPOTS;
+HOTSPOTS_BY_SCENE["sc-p20i"] = SC_BUDS_HOTSPOTS;
 export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {

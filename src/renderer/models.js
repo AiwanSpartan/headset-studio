@@ -192,9 +192,13 @@ const google = (id, name, scene, match, noise = GOOGLE_NOISE) => model({
   id, name, brand: "Google", kind: "earbuds", driver: "google", scene, match, status: "experimental", preview: true, noise,
 });
 // One Bose model. The QC35 and the 700 have evidence for their noise control (protocol/bose/commands.js); others only read.
-const bose = (id, name, scene, match, uuids = [BOSE_UUID.spp, BOSE_UUID.bmap]) => model({
-  id, name, brand: "Bose", kind: "headphones", driver: "bose", scene, match, status: "experimental", preview: true, uuids,
+const bose = (id, name, scene, match, uuids = [BOSE_UUID.spp, BOSE_UUID.bmap], noise = DRIVERS.bose.noise) => model({
+  id, name, brand: "Bose", kind: "headphones", driver: "bose", scene, match, status: "experimental", preview: true, uuids, noise,
 });
+const BOSE_MODES = [
+  { value: "anc", label: "Quiet", icon: "anc", hint: "Full noise cancelling" },
+  { value: "ambient", label: "Aware", icon: "ambient", hint: "Hearing your surroundings" },
+];
 const JBL_NOISE = DRIVERS.jbl.noise;
 // One JBL model from the protocol table: the modes it has become its noise options (none for models without noise control),
 // and a Protocol4 model lists the GATT service/characteristics (opened over Bluetooth LE) where a RACE model lists its RFCOMM service.
@@ -251,6 +255,15 @@ export const MODELS = {
     id, name, brand: "soundcore", kind, driver: "soundcore", scene, match, status: "experimental", preview: true,
     demoOnly: SC_SPECS[id].demoOnly || undefined,
   })])),
+  // The budget sellers (OpenSCQ30 a3949 and a3004). The P20i has no noise control; P25i and R50i report the same hardware code.
+  p20i: model({
+    id: "p20i", name: "P20i / R50i", brand: "soundcore", kind: "earbuds", driver: "soundcore", scene: "sc-p20i",
+    match: /\b(?:P20i|P25i|R50i)(?!\s*NC)\b/i, status: "experimental", preview: true, noise: [],
+  }),
+  q20i: model({
+    id: "q20i", name: "Q20i", brand: "soundcore", kind: "headphones", driver: "soundcore", scene: "sc-life-q30",
+    match: /\bQ20i\b/i, status: "experimental", preview: true,
+  }),
   // Any other soundcore model: demo only, nothing is sent to a real one.
   "soundcore-generic": model({
     id: "soundcore-generic", name: "soundcore earbuds", brand: "soundcore", kind: "earbuds", driver: "soundcore", scene: "earbuds",
@@ -263,6 +276,11 @@ export const MODELS = {
   xm4: model({ id: "xm4", name: "WH-1000XM4", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear-xm4", match: /WH-1000XM4/i, status: "experimental", preview: true }),
   wfxm5: model({ id: "wfxm5", name: "WF-1000XM5", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm5", match: /WF-1000XM5/i, status: "experimental" }),
   wfxm4: model({ id: "wfxm4", name: "WF-1000XM4", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm4", match: /WF-1000XM4/i, status: "experimental" }),
+  // Capabilities from BudsLink (protocol/sony-models.js); not checked on hardware.
+  wfxm6: model({
+    id: "wfxm6", name: "WF-1000XM6", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-wfxm6", match: /WF-1000XM6/i,
+    status: "experimental", preview: true,
+  }),
   linkbudss: model({ id: "linkbudss", name: "LinkBuds S", brand: "Sony", kind: "earbuds", driver: "sony", scene: "sony-linkbuds", match: /LinkBuds S\b/i, status: "experimental" }),
   // More Sony models. Which settings each one has comes from src/protocol/sony-models.js (Gadgetbridge's per-model lists);
   // the older ones (WH-1000XM2 / XM3, WF-1000XM3) speak Sony's older message set (commands-v1.js). Models with no per-model
@@ -307,7 +325,11 @@ export const MODELS = {
   galaxybudslive: samsung("galaxybudslive", "galaxy-buds-live", /Galaxy Buds\s*Live/i, SAMSUNG_NOISE.filter((n) => n.value !== "ambient")),
   galaxybudsplus: samsung("galaxybudsplus", "galaxy-budsplus", /Galaxy Buds\s*\+/i, SAMSUNG_NOISE.filter((n) => n.value !== "anc")),
   galaxybuds: samsung("galaxybuds", "galaxy-buds", /Galaxy Buds(?!\s*[+\d]|\s+(?:Live|Pro|FE|Core))/i, SAMSUNG_NOISE.filter((n) => n.value !== "anc")),
-  // Any other Galaxy Buds (Buds3 FE, Buds Core, a renamed pair): shows the battery, changes nothing.
+  galaxybuds4pro: samsung("galaxybuds4pro", "galaxy-buds4-pro", /Galaxy Buds4\s*Pro/i),
+  galaxybuds4: samsung("galaxybuds4", "galaxy-buds4", /Galaxy Buds4(?!\s*(?:Pro|FE))/i),
+  galaxybuds3fe: samsung("galaxybuds3fe", "galaxy-buds3-pro", /Galaxy Buds3\s*FE/i),
+  galaxybudscore: samsung("galaxybudscore", "galaxy-buds-fe", /Galaxy Buds\s*Core/i),
+  // Any other Galaxy Buds (a newer or renamed pair): shows the battery, changes nothing.
   "samsung-generic": model({
     id: "samsung-generic", name: "Samsung earbuds", brand: "Samsung", kind: "earbuds", driver: "samsung", scene: "galaxy-buds2",
     match: null, status: "experimental", generic: true, uuids: SPECS["samsung-generic"].uuids,
@@ -326,7 +348,9 @@ export const MODELS = {
   pi6: bw("pi6", "Pi6", "earbuds", "bw-pi6", /\bPi6\b/i),
   pi8: bw("pi8", "Pi8", "earbuds", "bw-pi8", /\bPi8\b/i),
   // Nothing and CMF earbuds. Real control where Gadgetbridge or EarA documents the model's values; Ear (2024), CMF Buds and CMF Buds Pro
-  // are read-only (battery, firmware, mode), and any other Nothing earbuds (Ear (3) and later) the same. The scenes are the 3D models.
+  // are read-only (battery, firmware, mode), and any other Nothing earbuds the same. The scenes are the 3D models.
+  nothingear3a: nothing("nothingear3a", "Nothing", "nothing-ear-a", /Ear\s*\(3a\)/i),
+  nothingear3: nothing("nothingear3", "Nothing", "nothing-ear", /Ear\s*\(3\)/i),
   nothingear1: nothing("nothingear1", "Nothing", "nothing-ear1", /Ear\s*\(1\)/i),
   nothingear2: nothing("nothingear2", "Nothing", "nothing-ear", /Ear\s*\(2\)/i),
   nothingeara: nothing("nothingeara", "Nothing", "nothing-ear-a", /Ear\s*\(a\)/i),
@@ -378,6 +402,10 @@ export const MODELS = {
   qc35ii: bose("qc35ii", "QuietComfort 35 II", "bose-qc35", /QuietComfort\s*35\s*(?:II|2)\b|\bQC\s*-?35\s*(?:II|2)\b/i),
   qc35: bose("qc35", "QuietComfort 35", "bose-qc35", /QuietComfort\s*35|\bQC\s*-?35\b/i),
   nc700: bose("nc700", "Noise Cancelling Headphones 700", "bose-nc700", /\bNC\s*700\b|Noise Cancelling Headphones 700|Headphones 700\b/i),
+  // QuietComfort 45, the 2023 QuietComfort Headphones and the first QC Ultra switch between Quiet and Aware (bosectl, BudsLink).
+  qc45: bose("qc45", "QuietComfort 45", "bose-qc35", /QuietComfort\s*45|\bQC\s*-?45\b/i, undefined, BOSE_MODES),
+  qcheadphones: bose("qcheadphones", "QuietComfort Headphones", "bose-qc35", /Bose\s+QC\s+Headphones|QuietComfort\s+Headphones/i, undefined, BOSE_MODES),
+  qcultra: bose("qcultra", "QuietComfort Ultra Headphones", "bose-qc-ultra", /(?:QC|QuietComfort)\s*Ultra\s*(?:HP|Headphones)(?!\s*(?:\(?2|II))/i, undefined, BOSE_MODES),
   // Any other Bose headset: name, firmware and battery, nothing changed.
   "bose-generic": model({
     id: "bose-generic", name: "Bose headphones", brand: "Bose", kind: "headphones", driver: "bose", scene: "bose-qc35",
