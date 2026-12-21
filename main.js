@@ -1,17 +1,75 @@
-// Page behaviour: latest download link and scroll reveals. (The 3D viewer is viewer.js.)
+// Page behaviour: download choices and scroll reveals. (The 3D viewer is viewer.js.)
 (() => {
-  // The buttons already link straight to the newest installer (a fixed file name in the latest release);
-  // this only adds the version number and size, and copes with older releases' versioned file names.
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const all = (selector, run) => document.querySelectorAll(selector).forEach(run);
+
+  // The installer buttons already link straight to the newest one (a fixed file name in the latest release);
+  // this adds the version and size. The portable choice only appears when the release has that file, so
+  // there is never a broken link: when GitHub can't be reached or rate-limits, the page stays as written.
   fetch("https://api.github.com/repos/AiwanSpartan/headset-studio/releases/latest")
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((rel) => {
-      const exe = (rel.assets || []).find((a) => /\.exe$/i.test(a.name));
-      if (!exe) return;
-      const mb = Math.round(exe.size / 1e6);
-      document.querySelectorAll(".js-download").forEach((a) => { a.href = exe.browser_download_url; });
-      document.querySelectorAll(".js-version").forEach((p) => { p.textContent = `Version ${rel.tag_name.replace(/^v/, "")} · ${mb} MB · Windows 10 & 11 (64-bit)`; });
+      const assets = rel.assets || [];
+      // Older releases put the version in the installer's name.
+      const setup = assets.find((a) => a.name === "Headset-Studio-Setup.exe") || assets.find((a) => /setup.*\.exe$/i.test(a.name));
+      const portable = assets.find((a) => a.name === "Headset-Studio-Portable.exe");
+      const size = (a) => `${Math.round(a.size / 1e6)} MB`;
+      const version = rel.tag_name.replace(/^v/, "");
+      if (setup) {
+        all(".js-download", (a) => { a.href = setup.browser_download_url; });
+        all(".js-version", (p) => { p.textContent = `Version ${version} · ${size(setup)} · Windows 10 & 11 (64-bit)`; });
+        all(".js-size", (p) => { p.textContent = size(setup); });
+      }
+      if (portable) {
+        all(".js-portable", (a) => { a.href = portable.browser_download_url; });
+        all(".js-portable-size", (p) => { p.textContent = size(portable); });
+        all(".choice-portable, .portable-only", (el) => { el.hidden = false; });
+      }
+      const hashes = document.querySelector(".hashes");
+      for (const file of [setup, portable]) {
+        const sha = file?.digest?.match(/^sha256:([0-9a-f]{64})$/i)?.[1];
+        if (!hashes || !sha) continue;
+        const name = document.createElement("dt");
+        name.textContent = `SHA-256 of ${file.name}, version ${version}`;
+        const value = document.createElement("dd");
+        value.textContent = sha;
+        hashes.append(name, value);
+        hashes.hidden = false;
+      }
     })
-    .catch(() => {}); // the links already go to the releases page
+    .catch(() => {});
+
+  // Say so before someone downloads an app their device can't run.
+  const platform = (text) => all(".platform-note", (p) => { p.textContent = text; p.hidden = false; });
+  const ua = navigator.userAgent;
+  const windows = /Windows NT (\d+)/.exec(ua);
+  if (/Android|iPhone|iPad|iPod|Mobile/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) {
+    platform("You’re on a phone or tablet. The download only runs on a Windows PC, so open this page there.");
+  } else if (!windows) {
+    platform("This computer doesn’t look like Windows. The download only runs on Windows 10 and 11 (64-bit).");
+  } else if (Number(windows[1]) < 10) {
+    platform("This looks like an older version of Windows. You need Windows 10 or 11 (64-bit).");
+  } else {
+    navigator.userAgentData?.getHighEntropyValues(["bitness"])
+      .then(({ bitness }) => { if (bitness === "32") platform("This looks like a 32-bit system or browser. The app needs 64-bit Windows."); })
+      .catch(() => {});
+  }
+
+  // After a download click, show what to do next. The link itself still starts the download.
+  const after = document.getElementById("after");
+  if (after) {
+    addEventListener("click", (e) => {
+      const link = e.target.closest?.(".js-download, .js-portable");
+      if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      const file = link.matches(".js-portable") ? "Headset-Studio-Portable.exe" : "Headset-Studio-Setup.exe";
+      all(".file-name", (el) => { el.textContent = file; });
+      after.querySelector(".started").textContent = `Your download of ${file} should start now. Here is what to do next.`;
+      setTimeout(() => {
+        after.querySelector("h3").focus({ preventScroll: true });
+        after.scrollIntoView({ block: "start", behavior: calm() ? "instant" : "smooth" });
+      }, 300);
+    });
+  }
 
   // Fade sections in as they scroll into view.
   const io = new IntersectionObserver((entries) => {
@@ -54,7 +112,7 @@
       dismiss.onclick = () => { close(); summary.focus(); };
       panel.querySelector("header").prepend(dismiss);
       if (panel.getBoundingClientRect().top > innerHeight * 0.55) {
-        summary.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+        summary.scrollIntoView({ block: "start", behavior: calm() ? "instant" : "smooth" });
       }
     }, true);
     const q = document.getElementById("device-q");
@@ -149,6 +207,42 @@
     };
     search();
     q.addEventListener("input", search);
+
+    // The short check beside the download buttons answers from the same cards.
+    const check = document.getElementById("check-q");
+    if (check) {
+      const answers = {
+        Verified: "Tested on real hardware.",
+        Experimental: "May work. Not yet tested on real hardware.",
+        "Read-only": "Shows information such as battery. It can’t change settings.",
+        "Demo only": "Demo only. It can’t control your headphones.",
+      };
+      const models = [...devices.querySelectorAll(".device")].flatMap((card) => {
+        const maker = card.querySelector("figcaption > span").textContent.split(" · ")[0];
+        const status = card.querySelector("em").textContent;
+        const ids = card.dataset.ids.split(" ");
+        return [...card.querySelectorAll("b > span")].map((node, i) => (
+          { name: `${maker} ${node.textContent}`, status, terms: norm(maker + node.textContent + ids[i]) }));
+      });
+      const result = check.parentElement.querySelector(".check-result");
+      check.addEventListener("input", () => {
+        const words = check.value.trim().split(/\s+/).map(norm).filter(Boolean);
+        result.replaceChildren();
+        if (words.join("").length < 2) return;
+        const hits = models.filter((m) => words.every((word) => m.terms.includes(word)));
+        const line = (name, text) => {
+          const p = document.createElement("p");
+          const b = document.createElement("b");
+          b.textContent = name;
+          p.append(b, " " + text);
+          result.append(p);
+        };
+        for (const { name, status } of hits.slice(0, 4)) line(`${name}:`, answers[status] || status);
+        if (hits.length > 4) line(`${hits.length - 4} more match.`, "Type more of the name.");
+        if (!hits.length) line("Not in the list.", "It may not work. Check the spelling, or try the demo first.");
+      });
+      check.parentElement.hidden = false;
+    }
     q.addEventListener("keydown", (e) => { if (e.key === "Escape") { q.value = ""; search(); } });
     addEventListener("keydown", (e) => {
       if (e.key === "/" && !/^(input|textarea|select)$/i.test(document.activeElement?.tagName || "") && !e.ctrlKey && !e.metaKey) {
