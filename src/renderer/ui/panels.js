@@ -7,6 +7,7 @@ import { ambientDial } from "./dial.js";
 import { eqEditor } from "./eq-editor.js";
 import { eqPresetsFor, eqRangeOf, BUTTON_MODES, XM6_EQ_PRESETS, XM6_AUTO_OFF, AUTO_OFF, NC_BUTTON_MODES, QUICK_ACCESS, VOICE_ASSISTANT, S2C_SENSITIVITY, S2C_TIMEOUT } from "../../protocol/commands.js";
 import { actions } from "../store.js";
+import { isWindows, sonyLdacNote } from "../ldac.js";
 import { sonySpecOf, sonyHas } from "../../protocol/sony-models.js";
 import { SURROUND_MODES, SOUND_POSITIONS, NC_BUTTON_FUNCTIONS } from "../../protocol/commands-v1.js";
 
@@ -164,12 +165,20 @@ export function soundPanel(ctx) {
     has("position") ? selectRow({ label: "Sound position", sub: "Where the sound seems to come from", options: SOUND_POSITIONS.map((m) => ({ value: m.code, label: m.label })), get: (s) => s.soundPosition, set: (v) => actions.setPosition(v) }) : null,
   );
 
+  const ldacNote = note("");
+  bind((s, st) => {
+    const text = sonyLdacNote({ connected: st.conn.status === "connected", codec: s.codec, preferQuality: s.preferQuality, windows: isWindows(navigator.userAgent) });
+    ldacNote.lastChild.textContent = text;
+    ldacNote.style.display = text ? "" : "none";
+  });
+
   const qualityCard = card("Sound quality", "sparkle", { id: "card-quality" },
     has("dsee") ? toggle({ label: spec && spec.dialect === "v1" ? "DSEE HX" : "DSEE Extreme", sub: "Upscales compressed music", iconName: "sparkle", get: (s) => s.dsee, set: (v) => actions.toggle("dsee", v) }) : null,
     has("quality") ? h("div.row.stack", {},
       h("div.row-head", {}, h("div.row-icon", {}, icon("bt", 17)), h("div.row-text", {}, h("span", {}, "Bluetooth connection"), h("small", {}, "Quality uses LDAC when the source supports it. The headphones reconnect for a few seconds when you switch."))),
       segmented({ options: [{ value: true, label: "Prioritize sound quality" }, { value: false, label: "Prioritize stable connection" }], get: (s) => s.preferQuality, set: (v) => actions.toggle("preferQuality", v) }),
     ) : null,
+    has("quality") ? ldacNote : null,
   );
 
   return h("div.panel", {},
