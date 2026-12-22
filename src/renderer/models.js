@@ -21,6 +21,7 @@ import { SPECS as OPO_SPECS, UUID as OPO_UUID } from "../protocol/opo/commands.j
 import { SONY_SPECS } from "../protocol/sony-models.js";
 import { SC_SPECS } from "../protocol/soundcore/models.js";
 import { EXTRA_DRIVERS, EXTRA_BRANDS, extraModels, extraFamily } from "./models-extra.js";
+import { demoOnly, desktopSettings } from "../site/desktop-settings.js";
 import { GAMING_DRIVER, GAMING_BRANDS, gamingModels } from "./models-gaming.js";
 
 export const DRIVERS = {
@@ -457,6 +458,23 @@ export const MODELS = {
 export const DEFAULT_MODEL = "xm6";
 export const modelInfo = (id) => MODELS[id] || MODELS[DEFAULT_MODEL];
 export const driverOf = (id) => modelInfo(id).driver;
+
+/** How far to trust the app with a model. The website shows the same four levels (src/site/comparison.js; a test compares them). */
+export const SUPPORT = {
+  verified: { level: "verified", label: "Verified", hint: "Tested on a real one." },
+  experimental: { level: "experimental", label: "Experimental", hint: "Not tested on a real one yet. Some settings may not work." },
+  readonly: { level: "readonly", label: "Read-only", hint: "Shows the battery and device information. Settings can't be changed." },
+  demo: { level: "demo", label: "Demo only", hint: "The app can't control a real one yet. The demo simulates its settings." },
+};
+const supportCache = {};
+export function supportOf(id) {
+  return (supportCache[id] ??= (() => {
+    const m = modelInfo(id);
+    if (demoOnly(m)) return SUPPORT.demo;
+    if (m.readOnly || !Object.keys(desktopSettings(m)).length) return SUPPORT.readonly;
+    return m.status === "verified" ? SUPPORT.verified : SUPPORT.experimental;
+  })());
+}
 export const isSoundcore = (id) => driverOf(id) === "soundcore";
 export const isSamsung = (id) => driverOf(id) === "samsung";
 export const isJbl = (id) => driverOf(id) === "jbl";
@@ -516,6 +534,12 @@ export function modelForName(name = "") {
 export function matchScore(name = "") {
   if (Object.values(MODELS).some((m) => m.match && m.match.test(name))) return 3;
   return Object.values(DRIVERS).some((d) => d.family.test(name)) ? 2 : 0;
+}
+/** supportOf for a connected or saved headset. An unknown name (renamed, or not in the catalogue) is only a guess at the model, so never "Verified". */
+export function supportOfDevice(model, { kind, name } = {}) {
+  const s = supportOf(model);
+  if (s !== SUPPORT.verified || kind === "demo" || kind === "hid" || !name || matchScore(name)) return s;
+  return { ...SUPPORT.experimental, hint: `The app doesn't recognise this headset's name, so it treats it as a ${modelInfo(model).name}. Some settings may not work.` };
 }
 /** For a paired device: is it likely earbuds? (icons only) */
 export const looksLikeEarbuds = (name = "") => /^(LE_)?WF-|LinkBuds|Liberty|Buds|FreeClip|Space A|Sport X|\b(Beam|Flex|Tour Pro|Endurance|Soundgear)\b|^(?:B&W |Bowers (?:&|and) Wilkins )?Pi[5-8]\b|^Nothing\s+Ear|^Ear\s*\(|^CMF\s+Buds|AirPods(?! Max)|MOMENTUM\s*(TW|True)|EarFun/i.test(name);

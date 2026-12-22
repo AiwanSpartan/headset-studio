@@ -1,29 +1,20 @@
 // "Report my device": gathers what the app learned about the connected headset (model match, what it
-// reported, recent protocol traffic) into a report people can review, edit and post as a GitHub issue.
-// Bluetooth addresses are removed; nothing is sent anywhere unless the person posts it themselves.
+// reported) into a report people can review, edit and post as a GitHub issue. The headset's name, serial number and
+// Bluetooth address are left out (report-privacy.js), and the report travels by clipboard, never inside a link.
 import { h, icon } from "./dom.js";
 import { tilt } from "./controls.js";
 import { store } from "../store.js";
-import { modelInfo } from "../models.js";
+import { modelInfo, supportOfDevice } from "../models.js";
+import { isFactoryName, publicLog, publicState, redact, secretsOf } from "../report-privacy.js";
 
 const REPO = "https://github.com/AiwanSpartan/headset-studio";
-const MAX_URL = 7000; // browsers and GitHub start refusing much longer issue URLs
 
-const scrub = (text) => String(text)
-  .replace(/\b([0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi, "xx:xx:xx:xx:xx:xx")
-  .replace(/\b[0-9a-f]{12}\b/gi, "xxxxxxxxxxxx");
 const hexList = (a) => (Array.isArray(a) ? a.map((v) => (typeof v === "number" ? v.toString(16).padStart(2, "0") : String(v))).join(" ") : String(a));
+const secrets = () => secretsOf({ conn: store.conn, state: store.state, model: modelInfo(store.model) });
+const nameLine = (c, M) => (c.kind === "demo" ? "demo" : !c.name ? "not connected" : isFactoryName(c.name, M) ? "the model's name" : "not the model's name, left out");
 
-function stateSummary(s) {
-  const out = {};
-  for (const [k, v] of Object.entries(s)) {
-    if (v == null || typeof v === "function") continue;
-    if (Array.isArray(v)) out[k] = v.length > 24 ? `[${v.length} values]` : v;
-    else if (typeof v === "object") out[k] = v;
-    else out[k] = v;
-  }
-  return JSON.stringify(out, null, 1).replace(/\n\s*/g, " ").slice(0, 2400);
-}
+/** The GitHub page to post on. Its link only ever holds the catalogue's model name: links are kept in browser history. */
+export const issueUrl = (M) => `${REPO}/issues/new?template=device-report.yml&title=${encodeURIComponent(`Device report: ${M.generic ? `unlisted ${M.brand} model` : M.name}`)}`;
 
 export async function buildReport() {
   const c = store.conn;
@@ -33,8 +24,8 @@ export async function buildReport() {
   try { app = (await window.native?.info?.()) || {}; } catch {}
   const lines = [
     "### Device",
-    `- ${M.driver === "hid" ? "USB headset" : "Bluetooth name"}: ${c.name || "(not connected)"}`,
-    `- Matched as: ${M.name} (\`${M.id}\`, ${M.driverLabel} protocol, ${M.status})`,
+    `- Matched as: ${M.name} (\`${M.id}\`, ${M.driverLabel} protocol, ${supportOfDevice(M.id, c).label})`,
+    `- Headset name: ${nameLine(c, M)}`,
     `- Connection: ${c.status}${c.kind ? " via " + c.kind : ""}${c.service ? ", service " + c.service : ""}`,
     `- Firmware: ${s.firmware || "unknown"}`,
     "",
@@ -49,45 +40,57 @@ export async function buildReport() {
     );
   }
   lines.push(`- Settings it reported: ${store.known && store.known.size ? [...store.known].map((k) => (typeof k === "number" ? "0x" + k.toString(16) : k)).join(", ") : "none"}`);
-  lines.push("", "<details><summary>State</summary>", "", "```json", stateSummary(s), "```", "</details>");
-  const log = store.logs.slice(-120).map((l) => `${l.time.toISOString().slice(11, 23)} ${l.kind.padEnd(4)} ${l.text}`);
-  lines.push("", "<details><summary>Protocol log (last " + log.length + " lines)</summary>", "", "```", ...log, "```", "</details>");
+  lines.push("", "<details><summary>State</summary>", "", "```json", JSON.stringify(publicState(s)).slice(0, 2400), "```", "</details>");
   lines.push("", `App ${app.version || "?"} · Electron ${app.electron || "?"} · ${navigator.userAgent.match(/Windows NT [\d.]+/)?.[0] || app.platform || ""}`);
-  return scrub(lines.join("\n"));
+  return redact(lines.join("\n"), secrets());
 }
 
-/** A dialog to review the report, then copy it and open a pre-filled GitHub issue. */
+/** What the headset and the app said to each other: only added when the person ticks the box. */
+export function buildLog() {
+  const log = publicLog(store.logs.slice(-120), secrets());
+  return ["<details><summary>Technical log (last " + log.length + " lines)</summary>", "", "```", ...log, "```", "</details>"].join("\n");
+}
+
+/** A dialog to review the report, copy it and open a GitHub issue to paste it in. */
 export function openReportDialog(toast) {
-  const area = h("textarea.rp-text", { spellcheck: "false" });
-  const what = h("textarea.rp-what", { placeholder: "What works and what doesn't? (e.g. \"EQ works, noise cancelling switch does nothing\")", rows: 3 });
+  const M = modelInfo(store.model);
+  const area = h("textarea.rp-text", { spellcheck: "false", "aria-label": "Report" });
+  const model = h("input.rp-model", { type: "text", spellcheck: "false", placeholder: "Exact model, for example Sony WH-1000XM5", "aria-label": "Exact model", value: M.generic ? "" : M.name });
+  const what = h("textarea.rp-what", { placeholder: "What works and what doesn't? (e.g. \"EQ works, noise cancelling switch does nothing\")", "aria-label": "What works and what doesn't", rows: 3 });
+  const log = h("textarea.rp-text.rp-log.hidden", { spellcheck: "false", "aria-label": "Technical log" });
+  const withLog = h("input", { type: "checkbox" });
+  withLog.addEventListener("change", () => {
+    if (withLog.checked && !log.value) log.value = buildLog();
+    log.classList.toggle("hidden", !withLog.checked);
+  });
   const box = h("div.cd.rp.glass", {},
     h("header.cd-head", {},
       h("div", {}, h("h2", {}, "Report my device"),
-        h("p", {}, "Help add or fix support for your headset. Review the report below: it will be public on GitHub. Bluetooth addresses are already removed; if your headset's name includes your own name, edit it out.")),
+        h("p", {}, "Help add or fix support for your headset. Your headset's name, serial number and Bluetooth address are left out. Nothing is sent until you post it on GitHub, where everyone can read it.")),
       h("button.icon-btn", { type: "button", title: "Close", onclick: () => close() }, icon("x", 16))),
+    model,
     what,
     area,
+    h("label.rp-check", {}, withLog, h("span", {}, h("b", {}, "Add the technical log"), " Helps when a setting doesn't work. Readable text is blanked, but look it over first.")),
+    log,
     h("div.rp-actions", {},
       h("button.btn.ghost.sm", { type: "button", onclick: () => copy() }, icon("copy", 14), "Copy report"),
-      h("button.btn.primary.sm", { type: "button", onclick: () => post() }, icon("send", 14), "Open GitHub issue")),
+      h("button.btn.primary.sm", { type: "button", onclick: () => post() }, icon("send", 14), "Copy and open GitHub")),
   );
   const overlay = h("div.modal", { onclick: (e) => { if (e.target === overlay) close(); } }, box);
   tilt(box, 1);
 
-  const body = () => (what.value.trim() ? `### What works / what doesn't\n${what.value.trim()}\n\n` : "") + area.value;
-  async function copy(quiet = false) {
-    try { await navigator.clipboard.writeText(body()); if (!quiet) toast("Report copied"); return true; } catch { if (!quiet) toast("Couldn't copy the report", "err"); return false; }
+  const body = () => redact([
+    model.value.trim() && `### Headset\n${model.value.trim()}`,
+    what.value.trim() && `### What works / what doesn't\n${what.value.trim()}`,
+    area.value,
+    withLog.checked && log.value,
+  ].filter(Boolean).join("\n\n"));
+  async function copy(done = "Report copied") {
+    try { await navigator.clipboard.writeText(body()); toast(done, "info", 6000); return true; } catch { toast("Couldn't copy the report. Select the text and press Ctrl+C.", "err", 6000); return false; }
   }
   async function post() {
-    const copied = await copy(true);
-    const M = modelInfo(store.model);
-    const title = `Device report: ${store.conn.name || M.name}`;
-    let url = `${REPO}/issues/new?template=device-report.yml&title=${encodeURIComponent(title)}&report=${encodeURIComponent(body())}`;
-    if (url.length > MAX_URL) {
-      url = `${REPO}/issues/new?template=device-report.yml&title=${encodeURIComponent(title)}&report=${encodeURIComponent("(The report was too long for the link: paste it here from your clipboard.)")}`;
-      toast(copied ? "Report copied. Paste it into the issue." : "Copy the report and paste it into the issue.", "info", 5000);
-    }
-    window.open(url, "_blank");
+    if (await copy("Report copied. On GitHub, click the Report box and press Ctrl+V.")) window.open(issueUrl(M), "_blank");
   }
   function close() { overlay.classList.remove("in"); setTimeout(() => overlay.remove(), 250); }
 

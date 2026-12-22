@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks! In the app, connect the headset, open the **Device** tab and press **Report my device**: it fills in the report below for you.
+        Thanks! In the app, connect the headset, open the **Device** tab and press **Report my device**: it copies a report for you to paste below.
         Without the app's report, tell us the exact model name and what you tried.
   - type: input
     id: model
@@ -19,7 +19,7 @@ body:
     id: report
     attributes:
       label: Report
-      description: Pasted from the app (Bluetooth addresses are removed automatically). Please also say what works and what doesn't.
+      description: Click here and press Ctrl+V to paste the report from the app. This page is public: the app leaves out your headset's name, serial number and Bluetooth address, but read it through before you post.
       render: markdown
     validations:
       required: true

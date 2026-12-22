@@ -7,9 +7,11 @@ import { CMD } from "./commands.js";
 import { scSpecOf } from "./models.js";
 import { A3953_OFF, A3028_OFF, A3949_OFF, A3004_OFF } from "./layouts.js";
 
+// Device-specific serial number digits are zeroed in every sample: they belong to somebody's real earbuds.
+
 // Known-good A3947 state body (OpenSCQ30 a3947.rs tests). Firmware 05.88, case 2/5, NC manual 5.
 export const SAMPLE_STATE = [
-  1, 1, 4, 4, 0, 0, 48, 53, 46, 56, 56, 48, 53, 46, 56, 56, 51, 57, 52, 55, 66, 54, 54, 50, 70, 68, 67, 67, 69, 69, 69, 56,
+  1, 1, 4, 4, 0, 0, 48, 53, 46, 56, 56, 48, 53, 46, 56, 56, 51, 57, 52, 55, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
   48, 48, 46, 48, 48, 254, 254, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 255, 255, 255, 255, 255, 255, 255, 255,
   255, 255, 0, 0, 112, 117, 140, 148, 150, 142, 134, 131, 60, 60, 112, 117, 140, 148, 150, 142, 134, 131, 60, 60, 104, 100,
   34, 64, 0, 112, 117, 140, 148, 150, 142, 134, 131, 60, 60, 112, 117, 140, 148, 150, 142, 134, 131, 60, 60, 0, 0, 18, 17,
@@ -26,7 +28,7 @@ const FLAG_OFF = { "0183": OFF.touchTone, "0181": OFF.autoPlay, "018c": OFF.wear
 
 // Known-good A3953 (Liberty 4) state body, a real capture from OpenSCQ30's tests. Firmware 03.23, ambient mode Normal, 30 min auto-off.
 export const SAMPLE_A3953 = [
-  1, 1, 5, 5, 0, 0, 48, 51, 46, 50, 51, 48, 51, 46, 50, 51, 51, 57, 53, 51, 53, 52, 67, 54, 51, 51, 67, 67, 69, 69, 69, 56,
+  1, 1, 5, 5, 0, 0, 48, 51, 46, 50, 51, 48, 51, 46, 50, 51, 51, 57, 53, 51, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
   0, 0, 120, 120, 120, 120, 120, 120, 120, 120, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 60, 60, 60,
   60, 60, 60, 60, 60, 0, 0, 60, 60, 60, 60, 60, 60, 60, 60, 0, 0, 0, 0, 0, 0, 0, 60, 60, 60, 60, 60, 60, 60, 60, 0, 0, 60,
   60, 60, 60, 60, 60, 60, 60, 0, 0, 0, 0, 18, 17, 102, 17, 102, 17, 52, 17, 52, 17, 36, 17, 36, 17, 82, 17, 83, 3, 2, 48,
@@ -40,13 +42,12 @@ const Q30_CORE = [
   ...Array(23).fill(0), // gender, age range, basic Hear ID
   2, 0, 1, 0, // sound modes: Normal, Transport, vocal transparency, custom level 0
   0x30, 0x32, 0x2e, 0x33, 0x30, // firmware "02.30"
-  0x30, 0x32, 0x39, 0x30, 0x38, 0x36, 0x45, 0x43, 0x38, 0x32, 0x46, 0x31, 0x32, 0x41, 0x43, 0x30, // serial
+  0x30, 0x32, 0x39, 0x30, ...Array(12).fill(0x30), // serial
 ];
 export const SAMPLE_A3028 = [...Q30_CORE, 0, 1, 0, 1, 2, 1, 1];
 export const SAMPLE_A3027 = [...Q30_CORE, 1, 1];
 
 // Known-good A3949 (R50i, the same hardware code as the P20i) state body, a real capture from OpenSCQ30's tests. Firmware 19.43.
-// The serial number's device-specific digits are zeroed.
 export const SAMPLE_A3949 = [
   0, 1, 3, 3, 0, 0, 49, 57, 46, 52, 51, 49, 57, 46, 52, 51, 51, 57, 52, 57, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
   0, 0, 120, 120, 120, 120, 120, 120, 120, 120, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14, 1, 246, 1, 246, 1, 98, 1, 99, 1, 51, 1, 51,

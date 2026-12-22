@@ -69,7 +69,7 @@ See the [device table](docs/technical-reference.md#supported-devices) for model 
 | Changing a setting does nothing | Check for **Live** in the title bar. If you see **Demo mode** or **Preview**, return to **Devices** and choose your paired headset. Check [model support](#supported-devices) for limitations. |
 | I’m connected but hear no audio | Open **Windows Settings → System → Sound** and select your headset under **Output**. Windows handles audio playback separately. |
 
-Still stuck? Open **Device → Report my device** in the app. Remove any personal details from the report, then select **Open GitHub issue**. Check the title and description before posting publicly.
+Still stuck? Open **Device → Report my device** in the app. The report leaves out your headset’s name, serial number and Bluetooth address. Read it through, select **Copy and open GitHub**, then paste it into the **Report** box with `Ctrl+V`. Anything you post there is public.
 
 If you can’t connect, [open an issue](https://github.com/AiwanSpartan/headset-studio/issues/new/choose) with your model, Windows version and the error message.
 

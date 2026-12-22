@@ -1,6 +1,6 @@
 {
   "name": "headset-studio",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Unofficial desktop controller for the Sony WH-1000XM6 and soundcore Liberty 4 NC, with an interactive 3D interface",
   "main": "app/main.cjs",
   "private": true,
@@ -9,7 +9,7 @@
     "build:site": "node scripts/build-site.mjs",
     "watch": "node scripts/build.mjs --watch",
     "start": "node scripts/build.mjs && electron .",
-    "test": "node scripts/test-protocol.mjs",
+    "test": "node scripts/test-protocol.mjs && node scripts/test-safety.mjs",
     "test:site": "node scripts/test-site.mjs",
     "bake": "node scripts/bake-meshes.mjs",
     "build:bridge": "node scripts/build-bridge.mjs",
@@ -33,7 +33,19 @@
   },
   "type": "module",
   "productName": "Headset Studio",
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
+  },
   "build": {
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "appId": "com.aiwanspartan.headsetstudio",
     "productName": "Headset Studio",
     "directories": {

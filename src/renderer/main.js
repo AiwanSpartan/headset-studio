@@ -30,6 +30,7 @@ import { bridge } from "./transports.js";
 import { sonySpecOf } from "../protocol/sony-models.js";
 import { homeScreen, saveThumb, thumbsToRender } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
+import { supportOfDevice } from "./models.js";
 import { updateDevice } from "./devices.js";
 import { hidSoundPanel, hidControlsPanel, hidDevicePanel } from "./ui/hid-panels.js";
 
@@ -324,13 +325,21 @@ new MutationObserver(() => { dockFit.disconnect(); const d = dockSlot.querySelec
   .observe(dockSlot, { childList: true });
 addEventListener("resize", placeDock);
 
+/** The first time a model connects, say so if nobody has tested it on a real one. */
+function supportNotice(model) {
+  const s = supportOfDevice(model, store.conn), key = "studio.supportSeen." + model;
+  if (s.level === "verified" || localStorage.getItem(key) === s.level) return;
+  localStorage.setItem(key, s.level);
+  toast(`${s.label}: ${s.hint}`, "warn", 8000);
+}
+
 // Shared by every driver: send what the app learned about this headset to the project.
 function reportCard() {
   const M = modelInfo(store.model);
   return card("Help improve support", "info", { id: "card-report" },
-    h("p.hint", {}, M.status === "verified"
+    h("p.hint", {}, supportOfDevice(store.model, store.conn).level === "verified"
       ? "Something not working on your headset? Send a report with what the app sees, so it can be fixed."
-      : `Support for this headset is experimental. A report from you helps make it work fully.`),
+      : `${supportOfDevice(store.model, store.conn).label}: ${supportOfDevice(store.model, store.conn).hint} A report from you helps make it work fully.`),
     h("button.btn.ghost.sm", { type: "button", onclick: () => openReportDialog(toast) }, icon("send", 14), "Report my device"));
 }
 
@@ -484,6 +493,7 @@ subscribe((st, keys, source) => {
     if (c.status === "connected") {
       stage.celebrate();
       toast(c.kind === "demo" ? `Demo ${modelInfo(st.model).name} connected` : `Connected to ${c.name}`);
+      if (c.kind !== "demo") supportNotice(st.model);
     }
     if (lastStatus === "connected" && c.status === "idle" && c.error) toast(c.error, "warn", 4200);
     lastStatus = c.status;

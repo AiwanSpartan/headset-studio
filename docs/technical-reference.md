@@ -533,7 +533,9 @@ src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   ui/google-panels.js   Pixel Buds Sound / Controls / Device panels
   ui/bose-panels.js     Bose Sound / Controls / Device panels
   ui/opo-panels.js      Realme / OnePlus panels; ui/xiaomi-panels.js Xiaomi / Redmi panels
-  ui/report.js          "Report my device" (capability report → GitHub issue)
+  ui/report.js          "Report my device" (capability report → clipboard → GitHub issue)
+  report-privacy.js     what a report may contain: hides names, serial numbers and addresses, also as raw bytes
+  ui/support-badge.js   the Verified / Experimental / Read-only / Demo only label (levels: supportOf in models.js)
   ui/eq-profiles.js     "Sound for" EQ profiles
   scene/xm-glb.js       glTF over-ear model: recolouring, part grouping, explode, touch overlay
   scene/headphones.js   procedural XM6 (shown until the glTF model has loaded)

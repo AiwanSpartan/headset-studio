@@ -8,10 +8,14 @@ Control your wireless headphones from your PC, with a live 3D model of your head
 **Description:**
 Headset Studio lets you change your headphones' settings from your Windows PC instead of your phone.
 
-Works with:
+Tested on real hardware:
 • Sony WH-1000XM6
 • soundcore Liberty 4 NC
-More headsets are on the way.
+
+Experimental: about 130 more models from Sony, soundcore, Samsung, JBL, Bose, Google, Nothing, Huawei, realme, OnePlus,
+Sennheiser, EarFun and others, including USB gaming headsets. These haven't been tested on real hardware, so some settings may not work.
+Other models are read-only or demo only, including AirPods and Xiaomi. The app labels every model Verified, Experimental,
+Read-only or Demo only, so you can check yours before you connect. You can try any model as a demo without owning it.
 
 What you can do:
 • Switch noise cancelling, ambient sound and transparency, and set the ambient level
@@ -22,10 +26,12 @@ What you can do:
 • Explore an interactive 3D model of your headset that reacts to every setting
 
 Your headsets are remembered, so reconnecting is one click. There are no accounts, ads or tracking.
+The app doesn't play or stream sound: Windows does that.
 
-Headset Studio is an independent, open-source project and is not affiliated with Sony or Anker (soundcore).
+Headset Studio is an independent, open-source project and is not affiliated with Sony, Anker (soundcore) or any other
+headphone brand.
 Product names are trademarks of their owners.
 
 **Search terms:** headphones, earbuds, equalizer, noise cancelling, bluetooth, WH-1000XM6, soundcore
 
-**What's new (first release):** First Store release (0.2.0).
+**What's new (first release):** First Microsoft Store release.

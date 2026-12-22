@@ -4,6 +4,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { hidAllowed } = require("./hid-allow.cjs");
+const { PERMISSIONS, linkAllowed, bridgeLineAllowed, assetPath, serialAllowed, powershell, UPDATE_HEADERS } = require("./security.cjs");
 
 // Laptops with two GPUs otherwise render on the low-power integrated chip; ask for the
 // discrete one (e.g. NVIDIA) so the 3D scenes stay smooth.
@@ -15,6 +16,9 @@ let win = null;
 let bridge = null;
 let bridgeBuf = "";
 
+// Developer aid (see runScriptedSnapshots): it runs any script it is given, so the installed app ignores it.
+const STEPS_FILE = app.isPackaged ? null : process.env.XM6_STEPS_FILE;
+
 function bridgeDir() {
   const packed = path.join(process.resourcesPath || "", "bridge");
   return fs.existsSync(packed) ? packed : path.join(__dirname, "..", "bridge");
@@ -24,8 +28,8 @@ function bridgeDir() {
 function bridgeCommand() {
   const dir = bridgeDir();
   const exe = path.join(dir, "HeadsetBridge.exe");
-  if (fs.existsSync(exe)) return [exe, []];
-  return ["powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(dir, "bridge.ps1")]];
+  if (fs.existsSync(exe) || app.isPackaged) return [exe, []];
+  return [powershell(), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(dir, "bridge.ps1")]];
 }
 
 function startBridge() {
@@ -37,6 +41,12 @@ function startBridge() {
     windowsHide: true,
   });
   bridgeBuf = "";
+  // The program is missing or blocked (an antivirus can remove it): say so instead of crashing.
+  bridge.on("error", (e) => {
+    bridge = null;
+    if (win && !win.isDestroyed()) win.webContents.send("bridge:line", `EXIT ${e.code || "failed"}`);
+  });
+  bridge.stdin.on("error", () => {});
   bridge.stdout.on("data", (chunk) => {
     bridgeBuf += chunk.toString("ascii");
     let i;
@@ -78,11 +88,7 @@ function createWindow() {
   });
   win.once("ready-to-show", () => win.show());
   win.loadFile(path.join(__dirname, "index.html"));
-  if (process.env.XM6_STEPS_FILE) runScriptedSnapshots(win, process.env.XM6_STEPS_FILE);
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) shell.openExternal(url);
-    return { action: "deny" };
-  });
+  if (STEPS_FILE) runScriptedSnapshots(win, STEPS_FILE);
 }
 
 // Dev aid: XM6_STEPS_FILE points at JSON [[delayMs, "js to run" | null, "screenshot.png" | null], ...].
@@ -106,6 +112,23 @@ function runScriptedSnapshots(w, file) {
   });
 }
 
+// The window only ever shows index.html: no other page, no pop-ups, no embedded pages. Links open in the browser.
+app.on("web-contents-created", (_e, contents) => {
+  contents.on("will-navigate", (event) => event.preventDefault());
+  contents.on("will-redirect", (event) => event.preventDefault());
+  contents.on("will-attach-webview", (event) => event.preventDefault());
+  contents.setWindowOpenHandler(({ url }) => {
+    if (linkAllowed(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+});
+
+/** ipcMain.handle, but only the app's own page may call it. */
+const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => {
+  if (!win || event.sender !== win.webContents || !event.senderFrame || event.senderFrame.parent) throw new Error("Not allowed");
+  return fn(event, ...args);
+});
+
 app.whenReady().then(() => {
   const ses = session.defaultSession;
 
@@ -113,37 +136,38 @@ app.whenReady().then(() => {
   ses.on("select-serial-port", (event, portList, _wc, callback) => {
     event.preventDefault();
     const sony = portList.find((p) => SONY_UUIDS.includes(String(p.bluetoothServiceClassId || "").toLowerCase()));
+    portList = portList.filter(serialAllowed);
     if (win) win.webContents.send("serial:ports", portList.map((p) => ({ id: p.portId, name: p.displayName || p.portName, uuid: p.bluetoothServiceClassId })));
     callback(sony ? sony.portId : portList[0] ? portList[0].portId : "");
   });
-  ses.setPermissionCheckHandler((_wc, permission) => permission === "serial" || permission === "hid" || permission === "clipboard-sanitized-write");
+  ses.setPermissionCheckHandler((_wc, permission) => PERMISSIONS.has(permission));
+  ses.setPermissionRequestHandler((_wc, permission, callback) => callback(PERMISSIONS.has(permission))); // without this Electron says yes to everything
   // USB HID: only the gaming headset dongles listed in hid-allow.cjs; every other HID device (mice, keyboards) is refused.
-  ses.setDevicePermissionHandler((details) => details.deviceType === "serial" || (details.deviceType === "hid" && hidAllowed(details.device)));
+  ses.setDevicePermissionHandler((details) => (details.deviceType === "serial" && serialAllowed(details.device)) || (details.deviceType === "hid" && hidAllowed(details.device)));
   ses.on("select-hid-device", (event, details, callback) => {
     event.preventDefault();
     const found = details.deviceList.find(hidAllowed);
     callback(found ? found.deviceId : null);
   });
 
-  ipcMain.handle("bridge:start", () => startBridge());
-  ipcMain.handle("bridge:send", (_e, line) => {
-    if (!bridge) return false;
-    bridge.stdin.write(String(line).replace(/[\r\n]/g, " ") + "\n");
+  handle("bridge:start", () => startBridge());
+  handle("bridge:send", (_e, line) => {
+    if (!bridge || !bridgeLineAllowed(line)) return false;
+    bridge.stdin.write(line + "\n");
     return true;
   });
   // Read a bundled asset (3D models) from the project's assets folder, never outside it.
-  ipcMain.handle("asset:read", async (_e, rel) => {
+  handle("asset:read", async (_e, rel) => {
     // Installed: resources/assets next to the app; from source: the project's assets folder.
     const packed = path.join(process.resourcesPath || "", "assets");
-    const base = path.resolve(fs.existsSync(packed) ? packed : path.join(__dirname, "..", "assets"));
-    const file = path.resolve(base, String(rel));
-    if (!file.startsWith(base + path.sep)) throw new Error("Asset path outside assets/");
+    const file = assetPath(fs.existsSync(packed) ? packed : path.join(__dirname, "..", "assets"), rel);
+    if (!file) throw new Error("Not a bundled 3D model");
     return fs.promises.readFile(file);
   });
-  ipcMain.handle("app:info", () => ({ platform: process.platform, version: app.getVersion(), electron: process.versions.electron }));
+  handle("app:info", () => ({ platform: process.platform, version: app.getVersion(), electron: process.versions.electron }));
 
-  require("./ldac.cjs")(ipcMain);
-  ipcMain.handle("update:install", () => { if (updater) updater.quitAndInstall(true, true); });
+  require("./ldac.cjs")({ handle });
+  handle("update:install", () => { if (updateReady) updater.quitAndInstall(true, true); });
 
   createWindow();
   setupAutoUpdate();
@@ -153,9 +177,10 @@ app.whenReady().then(() => {
 // offers "Restart to update"; otherwise the update installs the next time the app quits.
 // The portable version never updates: the update is the installer, which would install the app.
 let updater = null;
+let updateReady = false;
 function setupAutoUpdate() {
   // The Microsoft Store version is updated by the Store itself.
-  if (!app.isPackaged || process.windowsStore || process.env.PORTABLE_EXECUTABLE_DIR || process.env.XM6_STEPS_FILE) return;
+  if (!app.isPackaged || process.windowsStore || process.env.PORTABLE_EXECUTABLE_DIR) return;
   try {
     ({ autoUpdater: updater } = require("electron-updater"));
   } catch (e) {
@@ -164,9 +189,13 @@ function setupAutoUpdate() {
   }
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
+  updater.allowDowngrade = false; // never swap a fixed version for an older one
+  updater.allowPrerelease = false;
+  updater.disableWebInstaller = true;
+  updater.requestHeaders = UPDATE_HEADERS;
   const send = (state, extra = {}) => { if (win && !win.isDestroyed()) win.webContents.send("update:state", { state, ...extra }); };
   updater.on("update-available", (i) => send("downloading", { version: i.version }));
-  updater.on("update-downloaded", (i) => send("ready", { version: i.version }));
+  updater.on("update-downloaded", (i) => { updateReady = true; send("ready", { version: i.version }); });
   updater.on("error", (e) => console.warn("Update check failed:", e && e.message));
   const check = () => updater.checkForUpdates().catch(() => {});
   setTimeout(check, 8000);

@@ -3,7 +3,8 @@
 // connected to before and the demo devices.
 import { h, icon } from "./dom.js";
 import { knownDevices, forgetDevice, ago } from "../devices.js";
-import { modelInfo, previewModels, sceneOf, BRAND_GROUPS, brandGroup, searchModels } from "../models.js";
+import { modelInfo, previewModels, sceneOf, BRAND_GROUPS, brandGroup, searchModels, supportOf, supportOfDevice } from "../models.js";
+import { supportBadge } from "./support-badge.js";
 import { bridge } from "../transports.js";
 
 const THUMB_KEY = (scene) => `studio.thumb.${scene}`;
@@ -190,9 +191,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     const M = modelInfo(it.model);
     const name = it.type === "device" ? it.d.name || M.name : M.name;
     const isPaired = it.type === "device" && it.d.kind !== "hid" && paired ? paired.has(String(it.d.address || "").toLowerCase()) : null;
-    const badge = M.driver === "apple" ? h("span.home-badge", { title: "The app cannot change AirPods settings from Windows." }, "Demo only")
-      : M.driver === "hid" && M.demoOnly ? h("span.home-badge", { title: "The app cannot control a real one." }, "Demo only")
-      : M.status !== "verified" ? h("span.home-badge", { title: "Not yet tested on this model. Some settings may not work." }, "Experimental") : null;
+    const support = it.type === "device" ? supportOfDevice(it.model, it.d) : supportOf(it.model);
 
     let eyebrow, stats, actions, note;
     if (it.type === "device") {
@@ -224,12 +223,13 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
       if (M.driver === "hid" && !M.demoOnly) {
         actions[1] = h("button.btn.ghost.hm-ghost", { type: "button", onclick: () => onConnect({ kind: "hid", model: it.model }) }, icon("link", 15), "Connect USB");
         note = "Plug in the headset's USB dongle to control a real one, or explore a simulated one first.";
-      } else if (M.driver === "hid") note = "Demo only: the app can't control a real one of these yet.";
+      }
     }
     return [
       h("div.hm-eyebrow", {}, eyebrow),
       h("h1.hm-title", {}, name),
-      h("div.hm-brand", {}, `${M.brand} · ${kindLabel(M)}`, badge),
+      h("div.hm-brand", {}, `${M.brand} · ${kindLabel(M)}`, supportBadge(support)),
+      h("p.hm-support", {}, support.hint),
       stats,
       h("div.hm-actions", {}, ...actions),
       h("p.hm-note", {}, note),
@@ -239,11 +239,11 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
   function tileFor(it) {
     const M = modelInfo(it.model);
     const url = thumbOf(it.model);
-    const sub = it.type === "device" ? shortBattery(it.d.battery) || ago(it.d.lastConnected) : "Demo";
+    const sub = it.type === "device" ? shortBattery(it.d.battery) || ago(it.d.lastConnected) : supportOf(it.model).label;
     const t = h("button.hm-tile", { type: "button", class: it.key === sel ? "on" : "", title: it.type === "device" ? "Click to view, double-click to connect" : "Click to view, double-click to start" },
       h("div.hm-thumb", { dataset: { scene: sceneOf(it.model) } }, url ? thumbImg(url) : icon(M.kind === "earbuds" ? "earbuds" : "device", 30)),
       h("div.hm-tile-name", {}, it.type === "device" ? it.d.name || M.name : M.name),
-      h("div.hm-tile-sub", {}, sub));
+      h("div.hm-tile-sub", { class: it.type === "demo" ? "sup-" + supportOf(it.model).level : "" }, sub));
     t.addEventListener("click", () => select(it.key));
     t.addEventListener("dblclick", () => go(it));
     return t;

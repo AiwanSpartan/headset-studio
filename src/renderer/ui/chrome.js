@@ -6,7 +6,8 @@ import { actions, store, setUI } from "../store.js";
 import { bridge, webSerialAvailable, detectHid } from "../transports.js";
 import { EXTRA_HOTSPOTS } from "./extra-hotspots.js";
 import { GAMING_HOTSPOTS } from "./gaming-hotspots.js";
-import { BRAND_GROUPS, brandGroup, searchModels, modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf } from "../models.js";
+import { BRAND_GROUPS, brandGroup, searchModels, modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf, supportOf, supportOfDevice, modelForName } from "../models.js";
+import { supportBadge } from "./support-badge.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../../protocol/samsung/commands.js";
 import { specOf as bwSpec } from "../../protocol/bw/commands.js";
 import { ANC_LEVELS as NT_LEVELS } from "../../protocol/nothing/commands.js";
@@ -68,7 +69,7 @@ export function deviceCard({ openConnect }) {
       if (M.driver === "sony" && s.codec) bits.push(s.codec);
       if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw" || M.driver === "huawei" || M.driver === "nothing" || M.driver === "google" || M.driver === "opo" || M.driver === "xiaomi" || M.driver === "sennheiser" || M.driver === "earfun" || M.driver === "apple") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
       if (M.driver === "soundcore" && s.ldac) bits.push("LDAC");
-      if (M.status !== "verified") bits.push(M.driver === "apple" ? "Demo only" : "Experimental");
+      bits.push(supportOfDevice(st.model, c).label);
     } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
     else bits.push("Not connected · changes preview only");
     meta.textContent = bits.join(" · ");
@@ -364,7 +365,7 @@ export function connectDialog() {
     const q = demoSearch.value.trim();
     const hits = q ? searchModels(q, demos) : BRAND_GROUPS.map((b) => demos.find((m) => brandGroup(m.id) === b)).filter(Boolean);
     demoList.replaceChildren(...hits.map((m) => h("button.cd-alt", { type: "button", onclick: () => go({ kind: "demo", model: m.id, name: `${m.name} (demo)` }) }, icon("play", 18),
-      h("div", {}, h("b", {}, m.name), h("small", {}, `${m.brand} · ${m.kind === "earbuds" ? "earbuds" : "headphones"}`)))));
+      h("div", {}, h("b", {}, m.name), h("small", {}, `${m.brand} · ${m.kind === "earbuds" ? "earbuds" : "headphones"}`)), supportBadge(supportOf(m.id)))));
     if (!hits.length) demoList.append(h("div.cd-status", {}, `No demo matches “${q}”.`));
     demoList.scrollTop = 0;
   };
@@ -404,6 +405,7 @@ export function connectDialog() {
       const row = (d) => h("button.cd-dev" + (score(d) === 3 ? ".best" : ""), { type: "button", onclick: () => go({ kind: "native", address: d.address, name: d.name }) },
         icon(looksLikeEarbuds(d.name) ? "earbuds" : score(d) ? "device" : "bt", 18),
         h("div.cd-dev-text", {}, h("b", {}, d.name), h("small", {}, d.address.toUpperCase().match(/../g).join(":") + (last && last.address === d.address ? " · last used" : ""))),
+        score(d) ? supportBadge(supportOf(modelForName(d.name))) : null,
         h("span.cd-go", {}, icon("link", 15)));
       sony.forEach((d) => list.appendChild(row(d)));
       if (rest.length) {

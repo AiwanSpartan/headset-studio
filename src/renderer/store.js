@@ -593,7 +593,7 @@ export const actions = {
     actions.setModel(model, true);
     const M = modelInfo(model);
     setConn({ status: "connecting", kind: target.kind, name: target.name || null, address: target.address || null, error: null, info: target.kind === "hid" ? "Opening the USB dongle…" : "Opening Bluetooth link…" });
-    log("info", `Connecting via ${target.kind}${target.address ? " to " + maskAddress(target.address) : ""}`);
+    log("info", `Connecting via ${target.kind}`);
     let t;
     try {
       if (M.driver === "apple" && target.kind !== "demo") throw new Error(APPLE_UNSUPPORTED);
@@ -662,7 +662,7 @@ async function autoReconnect(target) {
     setConn({ status: "idle", error: null, info: "Reconnecting…" });
     await new Promise((r) => setTimeout(r, wait));
     if (store.reconnectToken !== token || store.conn.status === "connected") return;
-    log("info", "Reconnecting to " + (target.name || target.address));
+    log("info", "Reconnecting"); // names and addresses stay out of the log: it can go into a public report
     if (await actions.connect(target)) return;
   }
   if (store.reconnectToken === token) setConn({ status: "idle", info: "", error: "The headphones disconnected. Press Connect when they're back." });
@@ -670,7 +670,6 @@ async function autoReconnect(target) {
 
 const JBL_BUSY = "Close the JBL Headphones app on your phone, then try again.";
 /** Bluetooth addresses are not logged in full. */
-const maskAddress = (a) => String(a).replace(/[0-9a-f]{2}([:-]?)(?=(?:[0-9a-f]{2}\1?){2,}[0-9a-f]{2}$)/gi, "••$1");
 
 function friendlyError(e) {
   const m = String(e && e.message || e);

@@ -189,7 +189,7 @@ assert.equal(scHex(scEncode([0x01, 0x01], [])), "08 ee 00 00 00 01 01 0a 00 02")
   const body = [...SAMPLE_STATE]; body[2] = 2; body[60] = 1; body[139] = 2;
   const st = SC.decodeState(body);
   assert.equal(st.batteryL, 2); assert.equal(st.batteryR, 4); assert.equal(st.caseBattery, 2);
-  assert.equal(st.firmwareL, "05.88"); assert.equal(st.serial, "3947B662FDCCEEE8");
+  assert.equal(st.firmwareL, "05.88"); assert.equal(st.serial, "3947000000000000");
   assert.equal(st.ambient, "nc"); assert.equal(st.ncMode, 0); assert.equal(st.ncManual, 5);
   assert.equal(st.envDetection, true); assert.equal(st.transport, 3); assert.equal(st.transparency, 1);
   assert.equal(st.volumeLimit, true); assert.equal(st.volumeLimitDb, 80); assert.equal(st.volumeRefresh, 1);
@@ -1599,7 +1599,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 {
   // A3953 (Liberty 4): OpenSCQ30's real capture decodes to the values its own test asserts.
   const a = decodeA3953(SAMPLE_A3953);
-  assert.equal(a.firmwareL, "03.23"); assert.equal(a.firmwareR, "03.23"); assert.equal(a.serial, "395354C633CCEEE8");
+  assert.equal(a.firmwareL, "03.23"); assert.equal(a.firmwareR, "03.23"); assert.equal(a.serial, "3953000000000000");
   assert.equal(a.ambient, "normal"); assert.equal(a.windNoise, true);
   assert.deepEqual(a.cycle, { nc: true, transparency: true, normal: false });
   assert.equal(a.wearingDetection, true); assert.equal(a.caseBattery, 5); assert.equal(a.batteryL, 5);
@@ -1626,7 +1626,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(SAMPLE_A3028.length, 67);
   assert.equal(q.ambient, "normal"); assert.equal(q.ncMode, 0); assert.equal(q.transparency, 1);
   assert.deepEqual(q.eqBands, [-60, 60, 23, 40, 22, 60, -4, 16]); assert.equal(q.eqPreset, 0xfefe);
-  assert.equal(q.batteryL, 5); assert.equal(q.firmwareL, "02.30"); assert.equal(q.serial, "029086EC82F12AC0");
+  assert.equal(q.batteryL, 5); assert.equal(q.firmwareL, "02.30"); assert.equal(q.serial, "0290000000000000");
   assert.equal(q.autoOff, true); assert.equal(q.autoOffCode, 2); assert.equal(q.touchLock, false);
   assert.equal(decodeA3028(SAMPLE_A3028.slice(0, 60)).autoOff, undefined); // the trailing block is optional
   const q35 = decodeA3028(SAMPLE_A3027, { wearing: true });
