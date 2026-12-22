@@ -43,7 +43,10 @@
 | soundcore Liberty 4 Pro, Liberty 3 Pro, Space One, Space One Pro, Space Q45 | soundcore | **Demo only**: no usable protocol evidence, nothing is sent to a real device |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
-| Apple AirPods | | Not yet. Battery and status are possible; settings need a kernel driver on Windows ([notes](apple-airpods.md)) |
+| AirPods Pro 3, AirPods Pro 2, AirPods 5, AirPods 4 (with and without ANC), AirPods Max | Apple | **Demo only**: settings need a kernel driver on Windows, so nothing is sent ([notes](apple-airpods.md)) |
+| Sennheiser MOMENTUM 4, MOMENTUM True Wireless 4 | Sennheiser | Experimental: noise control, equalizer and switches from open-source protocol notes; not tried on hardware ([details](#sennheiser-and-earfun-protocols)) |
+| EarFun Air Pro 4, Free Pro 3, Air S | EarFun | Experimental: noise control, equalizer and switches from Gadgetbridge; not tried on hardware |
+| Other Sennheiser and EarFun headsets | Sennheiser / EarFun | Experimental: battery and firmware only |
 
 [Send a device report](../README.md#troubleshooting) or [add a device in code](../CONTRIBUTING.md).
 
@@ -481,6 +484,17 @@ The code in `src/protocol/xiaomi/` is written from scratch; `npm test` round-tri
   handshake hook sends them), and every configuration id that is not listed. Custom equalizer levels are limited to +-6 dB,
   which is an assumption: the open-source projects do not state the range.
 
+## Sennheiser and EarFun protocols
+
+Both use GAIA framing over an RFCOMM serial port (`src/protocol/gaia.js`), with one request on the line at a time and an
+allow-list of commands (`commands.js` in each driver). Nothing here has been run against real hardware.
+
+- Sennheiser: service `a2129ff3-081b-4c45-8afe-469d9c4842ec` (serial port profile as a fallback), GAIA v3, vendor `0x0495`.
+  A write is followed by a read. The MOMENTUM 4 also gets its sound mode written after an equalizer change.
+- EarFun: serial port profile, vendor `0x000A` (equalizer: `0x001D`). The equalizer is a set of fixed filters that can be
+  written but not read back.
+- Never sent: factory reset, reboot, renaming, paired-device changes and anything to do with firmware updates.
+
 ## Code map
 
 ```text
@@ -497,6 +511,9 @@ src/protocol/google/    Pixel Buds: HDLC + Pigweed RPC framing, Maestro commands
 src/protocol/bose/      Bose BMAP framing, allow-listed commands (QC35, Noise Cancelling Headphones 700), session, simulated headphones
 src/protocol/opo/       Realme / OnePlus earbuds: packet framing, per-model command tables, allow-listed session, simulator
 src/protocol/xiaomi/    Xiaomi / Redmi Buds: framing, configuration messages, allow-listed session (handshake hook), simulator
+src/protocol/sennheiser/ Sennheiser MOMENTUM 4 / True Wireless 4: commands, session, simulator
+src/protocol/earfun/    EarFun: commands, session, simulator
+src/protocol/apple/     AirPods demo (no protocol)
 src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   models.js             device catalogue: drivers (protocol families) and models (products)
   ui/jbl-panels.js      JBL Sound / Controls / Device panels
@@ -540,6 +557,8 @@ We used GPL-licensed projects as references for protocol facts and wrote our own
 | Project | Used for | Licence |
 | --- | --- | --- |
 | [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing and per-model capability lists (read as facts only); Bowers & Wilkins P-series messages (Pi5 S2); Huawei FreeBuds service id, names and noise-control messages; Redmi Buds and Realme / OPPO earbuds | AGPL-3.0 |
+| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) Sennheiser and EarFun support | MOMENTUM True Wireless 4 and EarFun commands, byte examples used as test vectors (facts only) | AGPL-3.0 |
+| [seg6/momentum](https://github.com/seg6/momentum), [mislavperi/momentum-control](https://github.com/mislavperi/momentum-control), [glaucomaa/hushd](https://github.com/glaucomaa/hushd) | MOMENTUM 4 commands and replies | MIT |
 | [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) | soundcore (Liberty 4 NC, Liberty 4, Life Q30/Q35 layouts, command ids and test vectors) | GPL-3.0 |
 | [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) | Sony older-dialect message layouts, cross-check of the XM6 noise-control layout | MIT |
 | [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) | Samsung Galaxy Buds | GPL-3.0 |

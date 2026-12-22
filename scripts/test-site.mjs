@@ -107,3 +107,15 @@ for (const scene of scenes) {
   exportGeometry(cachedKeys());
 }
 console.log(`${files} compressed meshes validated across ${scenes.size} viewer scenes`);
+
+// Download choices: installer links keep the fixed file name; the portable file is only linked once a
+// release has it, and both names must match what electron-builder publishes.
+const main = readFileSync("site/main.js", "utf8");
+const { build } = JSON.parse(readFileSync("package.json"));
+const installers = [...page.matchAll(/<a [^>]*js-download[^>]*href="([^"]+)"/g)];
+assert(installers.length >= 4 && installers.every(([, href]) => href.endsWith("/releases/latest/download/Headset-Studio-Setup.exe")));
+for (const target of [build.nsis, build.portable]) assert(main.includes(target.artifactName.replace("${ext}", "exe")), target.artifactName);
+assert.match(page, /<article class="choice choice-portable" hidden>/);
+assert.doesNotMatch(page, /href="[^"]*Portable\.exe/);
+for (const [, id] of page.matchAll(/href="#([^"]+)"/g)) assert(page.includes(`id="${id}"`), `Missing #${id}`);
+console.log("Download choices checked");

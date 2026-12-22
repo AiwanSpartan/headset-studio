@@ -8,6 +8,8 @@
 //   layout "a3947": Liberty 4 NC             (verified on hardware by the project owner)
 //   layout "a3953": Liberty 4                (OpenSCQ30 a3953, real captures in its tests)
 //   layout "a3028": Life Q30, Life Q35       (OpenSCQ30 a3028 / a3027, byte-exact tests for sound modes and EQ)
+//   layout "a3949": P20i, R50i               (OpenSCQ30 a3949, real captures in its tests)
+//   layout "a3004": Q20i                     (OpenSCQ30 a3004 packet definition; no capture, the demo packet is made up from it)
 //
 // `demoOnly` models have no usable protocol evidence: the catalogue shows them with a simulated device
 // (using the layout named here for the demo) and refuses to open a real connection, so nothing is ever sent.
@@ -26,6 +28,9 @@ export const SC_SPECS = {
   },
   lifeq30: { code: "A3028", layout: "a3028", headphones: true, caps: ["noise", "ncLegacy", "eq", "presets", "autoOff"] },
   lifeq35: { code: "A3027", layout: "a3028", headphones: true, caps: ["noise", "ncLegacy", "eq", "presets"] },
+
+  p20i: { code: "A3949", layout: "a3949", caps: ["presets", "gaming", "touchTone", "buds"] },
+  q20i: { code: "A3004", layout: "a3004", headphones: true, caps: ["noise", "eq", "presets"] },
 
   // No per-model source the app can parse yet: demo only.
   liberty4pro: { code: "A3954", layout: "a3953", demoOnly: true, caps: ["noise", "wind", "eq", "presets", "ldac", "cycle", "buds", "case"] },

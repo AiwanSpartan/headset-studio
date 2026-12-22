@@ -34,6 +34,7 @@ sony("ultwear", "noise ambient adaptive eq custom dsee quality lock cycle quick 
 sony("ch720n", "noise ambient adaptive eq custom dsee quality cycle assistant dual timer power prompts language audio360 firmware", "https://helpguide.sony.net/mdr/2966/v1/en/contents/TP1000776844.html");
 sony("xb910n", "noise ambient adaptive eq custom dsee quality lock cycle assistant dual timer power prompts language firmware", "https://helpguide.sony.net/mdr/whxb910n/v1/en/contents/TP1000442829.html");
 sony("wfxm5", "noise ambient adaptive eq custom dsee quality conversation gestures cycle quick assistant side dual wear timer power prompts promptVolume language services le head fit safe audio360 autoPlay firmware", "https://helpguide.sony.net/mdr/2963/v1/en/contents/TP1000781980.html");
+sony("wfxm6", "noise ambient conversation eq custom dsee quality audio360 spatial tracking assistant gestures quick head wear timer side prompts language firmware", ["https://helpguide.sony.net/mdr/2985/v1/en/contents/F002_Using_the_Sound_Connect_app.html", "https://helpguide.sony.net/mdr/2985/v1/en/contents/F045_Speaking_with_someone_in_front_of_you.html"]);
 sony("wfxm4", "noise ambient wind adaptive eq custom dsee quality conversation gestures cycle dual wear timer power prompts language fit wake firmware", "https://helpguide.sony.net/mdr/wf1000xm4/v1/en/contents/TP1000241109.html");
 sony("wfxm3", "noise ambient adaptive eq custom dsee quality gestures wear timer power prompts language firmware", "https://helpguide.sony.net/mdr/wf1000xm3/v1/en/contents/TP0002289900.html");
 sony("linkbudss", "noise ambient adaptive eq custom dsee quality conversation gestures cycle quick assistant dual wear timer power prompts language services le fit safe audio360 autoPlay firmware", "https://helpguide.sony.net/mdr/linkbudss/v1/en/contents/TP1000539670.html");
@@ -49,6 +50,8 @@ const sc = app("soundcore", "https://service.soundcore.com/eu/article-descriptio
 sc("liberty", "noise strength voice wind eq custom hd spatial latency gestures cycle lock touchTone wear timer limit hearid dual fit firmware", ["https://www.soundcore.com/products/liberty-4-nc-a3947z11", "https://www.soundguys.com/anker-soundcore-liberty-4-nc-review-100100/", "https://manuals.plus/soundcore/liberty-4-nc-wireless-noise-cancelling-earbuds-manual.pdf#page=4"]);
 sc("liberty4", "noise wind eq custom hd cycle timer spatial gestures hearid dual health firmware", ["https://www.soundcore.com/products/liberty-4-a3953z21", "https://service.soundcore.com/article-description/Get-Started-with-Liberty-4"]);
 sc("lifeq30", "noise strength eq custom firmware", "https://ru.soundcore.com/upload/iblock/e1c/3zx1fqjjfy8w8bnni5qwbs92dqadubv6/A3028_INT%20manual.pdf#page=8");
+sc("p20i", "eq latency gestures", "https://www.soundcore.com/products/p20i");
+sc("q20i", "noise eq custom", "https://www.soundcore.com/products/q20i-a3004z31");
 sc("lifeq35", "noise strength eq custom hd wear sounds firmware", ["https://www.soundcore.com/products/a3027012", "https://service.soundcore.com/article-description/What-if-Soundcore-Life-Q35-has-the-Wearing-Detection-issue"]);
 sc("liberty4pro", "noise strength eq custom gestures hearid spatial fit firmware", ["https://www.soundcore.com/products/a3954-liberty-4-pro-tws-earbuds", "https://service.soundcore.com/article-description/How-to-Wear-soundcore-Liberty-4-Pro-Correctly"]);
 sc("liberty3pro", "noise eq custom gestures hearid hd firmware", ["https://service.soundcore.com/article-description/Touch-controls-for-Liberty-3-Pro", "https://ru.soundcore.com/upload/iblock/bd2/ktb1bbg41grzwcpke68ewremkj4iq78v/A3952_Manual_INT_WEB_20211025.pdf#page=11"]);
@@ -66,6 +69,9 @@ galaxy("galaxybuds2pro", "noise one ambient loud conversation eq balance side la
 galaxy("galaxybudsfe", "noise ambient eq balance lock gestures cycle switch notifications fit find firmware", "https://www.samsung.com/us/support/answer/ANS10001322/", true);
 galaxy("galaxybuds3", "noise eq custom balance lock gestures spatial tracking commands notifications find firmware", "https://www.samsung.com/us/support/answer/ANS10004610/", true);
 galaxy("galaxybuds3pro", "noise ambient conversation eq custom balance lock gestures spatial tracking commands siren notifications fit find firmware", ["https://www.samsung.com/us/support/answer/ANS10004610/", "https://www.samsung.com/us/support/answer/ANS10003394/"], true);
+galaxy("galaxybuds4pro", "noise strength ambient conversation siren eq custom gestures lock switch find", "https://downloadcenter.samsung.com/content/UM/202603/20260311043809413/WEA_R540_R640_EN_UG_YLA_022626_FINAL.pdf", true);
+galaxy("galaxybuds4", "noise eq custom gestures lock find", "https://downloadcenter.samsung.com/content/UM/202603/20260311043809413/WEA_R540_R640_EN_UG_YLA_022626_FINAL.pdf", true);
+galaxy("galaxybuds3fe galaxybudscore", "noise eq gestures find", "https://www.samsung.com/us/support/answer/ANS10001318/", true);
 
 const jbl = app("JBL Headphones", "https://apps.apple.com/us/app/jbl-headphones/id1053136947");
 jbl("tourone-m3", "noise strength gestures conversation eq custom spatial personifi side balance timer prompts firmware", "https://support.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw5f65bce5/pdfs/LS_JBL_Tour%20ONE%20M3_QSG_Multilingual.pdf#page=13");
@@ -75,6 +81,7 @@ jbl("live-780nc live-680nc", "noise side spatial balance gestures eq custom pers
 jbl("tune-770nc tune-670nc", "noise ambient side eq custom video assistant prompts timer limit firmware", "https://support.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw325cde0c/pdfs/JBL_TUNE%20770NC_QSG_Multilingual.pdf#page=9", true);
 jbl("live-beam-4 live-buds-4 live-flex-4", "noise strength side spatial gestures eq custom case timer firmware", "https://support.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw233b6602/pdfs/LS_JBL_Live_Beam_4_QSG_Multilingual.pdf#page=17", true);
 jbl("tune-beam-3 tune-buds-3 tune-flex-3", "noise ambient side spatial gestures eq custom personifi prompts sounds firmware", "https://fi.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw5583988e/pdfs/JBL_TUNE_BUDS_3_EN.pdf#page=2", true);
+jbl("tune-buds-2 tune-flex-2", "noise strength ambient gestures personifi fit find sounds", "https://www.jbl.com/TUNE-BUDS-2.html", true);
 jbl("wave-beam-3 wave-buds-3 wave-flex-3 vibe-beam-3 vibe-buds-3 vibe-flex-3", "noise gestures sensitivity eq custom prompts promptVolume style firmware", ["https://support.jbl.com/us/en/howto/expanded-customization-in-jbl-headphones-app-mw3ulvc42ps-us/000055687.html", "https://global.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwb387afce/pdfs/JBL_WAVE%20BUDS%203_QSG_Multilingual.pdf#page=12", "https://support.jbl.com/us/en/howto/jbl-headphones-app-software-update-release-notes-us/000043762.html"], true);
 jbl("tour-pro-3", "noise strength wear gestures eq custom case spatial personifi timer firmware", "https://support.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw67bbe66b/pdfs/LS_JBL_Tour%20Pro%203_QSG_Multilingual.pdf#page=19");
 jbl("tourone-m2", "noise strength gestures eq custom spatial personifi firmware", "https://www.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw9b2a4a97/pdfs/JBL_TOUR%20One%20M2_QSG%20Multilingual.pdf#page=12");
@@ -98,6 +105,9 @@ bw("pi8", "noise custom wear gestures connections name firmware", ["https://www.
 const bose = app("Bose Connect", "https://support.bose.com/article/qc35-headphonearn-setting-the-adjustable-active-noise-cancellation-mode---ka08c000001bucxaaa", "https://support.bose.com/article/qc35ii-headphonearn-enabling-or-disabling-auto-off-mode---ka08c000001buaxaaa");
 bose("qc35", "noise side prompts language timer name connections firmware", "https://support.bose.com/article/qc35-headphonearn-software-and-firmware-versions---ka08c000001bufsaaa", true);
 bose("qc35ii", "noise side prompts language timer name connections action firmware", "https://assets.bose.com/content/dam/Bose_DAM/Web/consumer_electronics/global/products/headphones/qc35_ii/PDF/795754_og_quietcomfort-35-ii_nc_ml.pdf#page=21", true);
+bose("qc45", "noise tone side timer dual", ["https://support.bose.com/article/qc45-headphonearn-setting-the-adjustable-active-noise-cancellation-mode---ka08c000001bucxaaa", "https://support.bose.com/article/qc45-headphonearn-enabling-or-disabling-auto-off-mode---ka08c000001buaxaaa"]);
+app("Bose")("qcheadphones", "noise tone action", "https://assets.bose.com/content/dam/Bose_DAM/Web/consumer_electronics/global/pressroom/2023/bose-announces-new-quietcomfort-ultra-headphones-and-earbuds/Bose%20QuietComfort%20Headphones%20Release_FINAL_enUK.pdf", true);
+app("Bose")("qcultra", "noise spatial tone side dual action", ["https://support.bose.com/article/quietcomfort-ultra-headphones-using-modes", "https://assets.bose.com/content/dam/Bose_DAM/Web/consumer_electronics/global/products/headphones/QCUH-HEADPHONEARN/pdf/884885_OG_QCUH-HEADPHONEARN_en.pdf"]);
 app("Bose")("nc700", "noise favorites custom side assistant prompts language timer connections firmware", ["https://support.bose.com/article/nc700-headphonearn-setting-the-adjustable-active-noise-cancellation-mode---ka08c000001bucxaaa", "https://support.bose.com/article/nc700-headphonearn-adjusting-the-tone-controls-on-your-product---ka08c000001pxamaae", "https://support.bose.com/article/nc700-headphonearn-changing-the-voice-prompt-language---ka08c000001buhoaaq"], true);
 
 const pixel = app("Google Pixel Buds / Pixel settings", "https://support.google.com/googlepixelbuds/answer/7560934", "https://support.google.com/googlepixelbuds/answer/15437308");
@@ -109,6 +119,8 @@ const nothing = app("Nothing X");
 nothing("nothingear1", "noise strength wear gestures eq find firmware", "https://support.nothing.tech/hc/en-us/articles/7455071277969-What-can-I-do-with-the-Nothing-X-app");
 nothing("nothingear2", "noise strength wear gestures eq custom advanced latency personal dual find firmware", ["https://support.nothing.tech/hc/en-us/articles/13597608399377-Does-Ear-2-support-Dual-Connection", "https://support.nothing.tech/hc/en-us/sections/13561710833041-Product-Feature"]);
 nothing("nothingear2024", "noise strength wear gestures eq custom advanced bass latency personal dual find firmware", ["https://support.nothing.tech/hc/en-us/articles/23726280844561-How-do-I-use-the-Advanced-Equaliser", "https://support.nothing.tech/hc/en-us/articles/23726191204113-Does-Nothing-Ear-support-Dual-Connection"]);
+nothing("nothingear3", "noise eq custom advanced bass latency dual", "https://us.nothing.tech/products/ear-3");
+nothing("nothingear3a", "noise", "https://us.nothing.tech/products/ear-3a");
 nothing("nothingeara", "noise strength wear gestures eq custom bass latency dual find firmware", "https://checkout-us.nothing.tech/products/ear-a");
 nothing("nothingstick", "wear gestures eq custom find firmware", ["https://support.nothing.tech/hc/en-us/articles/10095588065937-What-can-I-do-on-the-NOTHING-X-app", "https://support.nothing.tech/hc/en-us/articles/10095624008209-How-do-I-adjust-the-EQ"]);
 nothing("nothingopen", "wear eq advanced bass gestures latency dual find firmware", ["https://support.nothing.tech/hc/en-us/articles/28228824088465-Does-Ear-open-support-Dual-Connection", "https://checkout-my.nothing.tech/products/ear-open"]);
@@ -161,3 +173,17 @@ realme("realme-t100", "eq volume latency gestures firmware", "https://www.gadget
 realme("realme-wireless5", "noise strength eq spatial bass latency gestures dual firmware", [buttons, "https://m.media-amazon.com/images/I/81T2WcgkN5L.pdf#page=1"], true);
 realme("realme-wireless3", "noise eq spatial bass latency gestures firmware", "https://c.realme.com/in/post-details/1708889902613008384", true);
 app("HeyMelody / OnePlus settings")("oneplus-buds4", "noise strength eq custom spatial bass hd latency gestures cycle wear dual golden fit firmware", ["https://www.oneplus.com/bd/oneplus-buds-4", "https://www.gadgets360.com/audio/reviews/oneplus-buds-4-review-8963667", "https://www.gsmarena.com/oneplus_buds_4_review-news-68528.php"]);
+
+const airpods = app("iPhone / iPad AirPods settings", "https://support.apple.com/en-us/108764");
+const listening = "https://support.apple.com/en-us/108918";
+airpods("airpodspro3 airpodspro2 airpods5 airpods4anc", "noise cycle gestures wear custom name", listening, true);
+airpods("airpods4", "wear custom name", "https://support.apple.com/en-us/108764", true);
+airpods("airpodsmax", "noise wear name", listening, true);
+
+const sennheiser = app("Smart Control Plus", "https://apps.apple.com/us/app/smart-control-plus/id6448098057");
+sennheiser("momentum4", "noise ambient eq custom firmware", "https://apps.apple.com/us/app/smart-control-plus/id6448098057", true);
+sennheiser("momentumtw4", "noise ambient eq custom fit find firmware", "https://apps.apple.com/us/app/smart-control-plus/id6448098057", true);
+
+const earfun = app("EarFun Audio", "https://apps.apple.com/us/app/earfun-audio/id1612795156");
+earfun("earfun-airpro4", "eq custom hd find firmware", "https://www.notebookcheck.net/EarFun-Air-Pro-4-wireless-earbuds-review-Solid-sound-ANC-and-some-quirks-on-a-budget.1185965.0.html", true);
+earfun("earfun-freepro3 earfun-airs", "eq firmware", "https://apps.apple.com/us/app/earfun-audio/id1612795156", true);

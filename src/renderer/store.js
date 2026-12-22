@@ -27,6 +27,7 @@ import { OpoSession, DEFAULT_STATE as OPO_DEFAULT } from "../protocol/opo/sessio
 import { Set as OpoCmd, Get as OpoGet, specOf as opoSpec, supports as opoSupports } from "../protocol/opo/commands.js";
 import { XiaomiSession, DEFAULT_STATE as XM_DEFAULT } from "../protocol/xiaomi/session.js";
 import { Set as XmCmd, Get as XmGet, specOf as xiaomiSpec } from "../protocol/xiaomi/commands.js";
+import { EXTRA_SESSION, EXTRA_STATE, extraActions, extraRaw, isExtraDriver, APPLE_UNSUPPORTED, APPLE_UNSUPPORTED_TEXT } from "./brands-extra.js";
 import { openNative, openBle, openWebSerial, openDemo, openHid, bridge } from "./transports.js";
 import { HidSession, DEFAULT_STATE as HID_DEFAULT } from "../protocol/hid/session.js";
 import { HID_SPECS } from "../protocol/hid/specs.js";
@@ -41,6 +42,8 @@ const LAST_MODEL = "studio.model";
 // Each session is built with the transport and the model id (the Samsung one needs it to pick the message layout).
 const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession, huawei: HuaweiSession, nothing: NothingSession, google: GoogleSession, bose: BoseSession, opo: OpoSession, xiaomi: XiaomiSession, hid: HidSession };
 const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT, huawei: HW_DEFAULT, nothing: NT_DEFAULT, google: GOOGLE_DEFAULT, bose: BOSE_DEFAULT, opo: OPO_DEFAULT, xiaomi: XM_DEFAULT, hid: HID_DEFAULT };
+Object.assign(DRIVER_SESSION, EXTRA_SESSION);
+Object.assign(DRIVER_STATE, EXTRA_STATE);
 const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
 const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
 
@@ -116,6 +119,9 @@ export const actions = {
     else if (isBose(store.model)) actions.bose.noise(mode);
     else if (isOpo(store.model)) actions.opo.noise(mode);
     else if (isXiaomi(store.model)) actions.xm.noise(mode);
+    else if (modelInfo(store.model).driver === "apple") actions.apple.noise(mode);
+    else if (modelInfo(store.model).driver === "sennheiser") actions.senn.noise(mode);
+    else if (modelInfo(store.model).driver === "earfun") actions.earfun.noise(mode);
     else if (modelInfo(store.model).driver === "hid") actions.hid.noise(mode);
     else actions.setNoise({ noiseMode: mode });
   },
@@ -190,6 +196,7 @@ export const actions = {
   refreshAll() {
     if (!connected() || isSamsung(store.model) || isOpo(store.model) || isXiaomi(store.model)) return; // Galaxy Buds, Realme / OnePlus and Xiaomi earbuds push their status themselves
     if (modelInfo(store.model).driver === "hid") { store.session.refresh(); return; }
+    if (isExtraDriver(modelInfo(store.model).driver)) { store.session.refresh(); return; }
     if (isGoogle(store.model) || isBose(store.model)) { store.session.refresh(); return; }
     if (isJbl(store.model)) { store.session._readAll(); return; }
     if (isHuawei(store.model)) { store.session.refresh(); return; }
@@ -202,6 +209,7 @@ export const actions = {
   refreshBattery() {
     if (!connected() || isSamsung(store.model)) return;
     if (modelInfo(store.model).driver === "hid") { store.session.refresh(); return; }
+    if (isExtraDriver(modelInfo(store.model).driver)) { store.session.refresh(); return; }
     if (isGoogle(store.model)) { store.session.refresh(); return; } // the battery also arrives by itself
     if (isBose(store.model)) { store.session.send(BoseGet.battery()); return; }
     if (isOpo(store.model)) { store.session.send(OpoGet.battery()); return; }
@@ -218,7 +226,8 @@ export const actions = {
   },
   sendRaw(type, bytes) {
     if (!connected()) { log("err", "Not connected"); return; }
-    if (isJbl(store.model)) store.session.sendRaw(bytes); // checked against the allow-list like everything else
+    if (isExtraDriver(modelInfo(store.model).driver)) extraRaw(store.session, bytes);
+    else if (isJbl(store.model)) store.session.sendRaw(bytes); // checked against the allow-list like everything else
     else if (isSamsung(store.model)) store.session.sendRaw(bytes[0], bytes.slice(1));
     else if (isOpo(store.model)) store.session.sendRaw((bytes[0] << 8) | bytes[1], bytes.slice(2)); // command id (2 bytes), then the payload
     else if (isXiaomi(store.model)) store.session.sendRaw(bytes[0], bytes.slice(1)); // opcode, then the payload
@@ -250,7 +259,7 @@ export const actions = {
     },
     flag(key, v) {
       patchState({ [key]: v });
-      send(ScCmd.flag(key, v));
+      send((scSetters(actions.sc.layout()).flag || ScCmd.flag)(key, v));
     },
     button(slot, action) {
       const buttons = [...store.state.buttons];
@@ -587,6 +596,7 @@ export const actions = {
     log("info", `Connecting via ${target.kind}${target.address ? " to " + maskAddress(target.address) : ""}`);
     let t;
     try {
+      if (M.driver === "apple" && target.kind !== "demo") throw new Error(APPLE_UNSUPPORTED);
       if (M.driver === "jbl" && target.kind !== "demo" && !M.link) throw new Error("JBL-UNSUPPORTED");
       if (M.driver === "xiaomi" && target.kind !== "demo" && !M.link) throw new Error("XIAOMI-UNSUPPORTED");
       // soundcore models without a parsed protocol only run in the demo: nothing is ever sent to a real one.
@@ -643,6 +653,8 @@ export const actions = {
   },
 };
 
+Object.assign(actions, extraActions({ store, patchState, send }));
+
 /** Try to rejoin a headset that dropped the link, a few times with growing gaps. */
 async function autoReconnect(target) {
   const token = (store.reconnectToken = {});
@@ -662,6 +674,7 @@ const maskAddress = (a) => String(a).replace(/[0-9a-f]{2}([:-]?)(?=(?:[0-9a-f]{2
 
 function friendlyError(e) {
   const m = String(e && e.message || e);
+  if (m === APPLE_UNSUPPORTED) return APPLE_UNSUPPORTED_TEXT;
   if (m === "JBL-UNSUPPORTED") return "This JBL model isn't supported yet (its control protocol isn't documented), so the app only shows it in the demo.";
   if (m === "XIAOMI-UNSUPPORTED") return "Xiaomi and Redmi earbuds only answer after a security handshake this app doesn't have yet, so they are shown in the demo only. Nothing is sent to your earbuds.";
   if (m === "SC-UNSUPPORTED") return "This soundcore model isn't supported yet (its control protocol isn't documented well enough), so the app only shows it in the demo.";

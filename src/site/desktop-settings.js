@@ -12,6 +12,8 @@ import * as huawei from "../protocol/huawei/commands.js";
 import * as google from "../protocol/google/commands.js";
 import * as bose from "../protocol/bose/commands.js";
 import * as opo from "../protocol/opo/commands.js";
+import * as sennheiser from "../protocol/sennheiser/commands.js";
+import * as earfun from "../protocol/earfun/commands.js";
 
 export const demoOnly = (m) => !!m.demoOnly || m.link === null;
 
@@ -54,6 +56,26 @@ const modes = (m) => m.noise.map((item) => item.label).join(" / ");
 const countEQ = (n) => `${n} EQ presets`;
 
 const controls = {
+  sennheiser(m) {
+    const spec = sennheiser.specOf(m.id);
+    if (spec.readOnly) return {};
+    const has = (key) => spec.extras.includes(key);
+    return settings({
+      noise: modes(m), ambient: spec.levelStep > 1 ? "Transparency level in quarter steps" : "Transparency level 0–100%",
+      strength: has("adaptive") && "Adaptive noise cancelling on or off", wind: true, custom: "Five-band EQ (±6 dB)", bass: "Bass boost on or off",
+      wear: has("onHead") ? "Smart pause and on-head detection" : "Smart pause", lock: true, answer: true,
+    });
+  },
+  earfun(m) {
+    const spec = earfun.specOf(m.id);
+    if (spec.readOnly) return {};
+    const has = (key) => spec.features.includes(key);
+    return settings({
+      noise: modes(m), strength: has("modes") && "Five noise cancelling types and two transparency types",
+      custom: `${spec.bands.length}-band EQ (±6 dB), write only`, latency: "Game mode",
+      lock: has("touch"), wear: has("inEar") && "In-ear detection", promptVolume: has("prompt"),
+    });
+  },
   sony(m) {
     const has = (key) => sonyHas(m.id, key);
     const v1 = sonySpecOf(m.id)?.dialect === "v1";
@@ -61,7 +83,7 @@ const controls = {
       noise: has("noise") && modes(m), ambient: has("noise") && "Ambient level 0–20 and voice focus",
       autoAmbient: m.id === "xm6" && "Auto Ambient Sound with three sensitivity levels", wind: has("wind"),
       eq: has("eqFull") || has("eqSimple"),
-      custom: has("eqFull") && (m.id === "xm6" ? "10-band EQ, −6 to +6" : "Custom bands and Clear Bass when reported"),
+      custom: has("eqFull") && (m.id === "xm6" || m.id === "wfxm6" ? "10-band EQ, −6 to +6" : "Custom bands and Clear Bass when reported"),
       dsee: has("dsee"), quality: has("quality"), surround: has("surround"), position: has("position"),
       conversation: has("s2c") && "Speak-to-Chat sensitivity and timeout", lock: has("touch"),
       gestures: (has("buttons") && "Left and right earbud assignments") || (v1 && has("ncButton") && "NC button function"),

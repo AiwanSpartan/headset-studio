@@ -22,6 +22,7 @@ import { createBwBuds } from "./bw-buds.js";
 import { createSonyHeadphonesMore } from "./sony-headphones-more.js";
 import { createPixelBuds } from "./pixel-buds.js";
 import { createBoseHeadphones } from "./bose-headphones.js";
+import { createBoseQcUltra } from "./bose-qc-ultra.js";
 import { createHuaweiBuds } from "./huawei-buds.js";
 import { createXiaomiBuds } from "./xiaomi-buds.js";
 import { createRealmeBuds } from "./realme-buds.js";
@@ -44,7 +45,10 @@ export const VIEWS = {
 
 // Keep this public so lightweight hosts (the website) can avoid offering a catalogue
 // entry before its scene has a corresponding builder here.
+import { EXTRA_BUILDERS } from "./extra-scenes.js";
+
 export const STAGE_SCENES = new Set([
+  ...Object.keys(EXTRA_BUILDERS),
   "overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds",
   "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro",
   "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro",
@@ -62,6 +66,7 @@ export const STAGE_SCENES = new Set([
   "realme-air", "realme-t-series", "oneplus-buds4", "realme-neckband",
   "sc-liberty4", "sc-liberty4-pro", "sc-liberty3-pro",
   "sc-space-one", "sc-space-q45", "sc-life-q30",
+  "sony-wfxm6", "galaxy-buds4", "galaxy-buds4-pro", "bose-qc-ultra", "sc-p20i",
   "huawei-studio",
 ]);
 
@@ -121,6 +126,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
   // Headset + effects. Each model is built on first use and kept for quick switching.
   // 3D scenes by kind; each catalogue model names the scene it uses.
   const builders = {
+    ...EXTRA_BUILDERS,
     overear: createHeadphones,
     "overear-xm4": createHeadphones, // replaced by the WH-1000XM4 glTF once it loads
     earbuds: createEarbuds,
@@ -192,6 +198,11 @@ export function createStage(container, { model = "overear", getState, onPick, on
     "cmf-buds": () => createNothingBuds("cmf-buds"),
     "cmf-buds-pro": () => createNothingBuds("cmf-buds-pro"),
     "huawei-studio": () => createHuaweiStudio(),
+    "sony-wfxm6": () => createSonyBuds("wfxm6"),
+    "galaxy-buds4": () => createGalaxyBuds3("buds4"),
+    "galaxy-buds4-pro": () => createGalaxyBuds3("buds4pro"),
+    "bose-qc-ultra": createBoseQcUltra,
+    "sc-p20i": () => createSoundcoreBudsMore("sc-p20i"),
   };
   const built = {};
   let modelId = builders[model] ? model : "overear";
@@ -215,6 +226,34 @@ export function createStage(container, { model = "overear", getState, onPick, on
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.55, 0.82);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+
+  // White and silver finishes catch far more light than black ones and used to bloom into a white blob. Measure how
+  // light the headset is (now and then, so a new finish is noticed too) and ease the lights and the glow down to match.
+  const KEY = key.intensity, TOP = top.intensity, HAZE = bloom.threshold;
+  let pale = 0, paleGoal = 0, paleWait = 0, paleOf = null;
+  function measurePale() {
+    let sum = 0, area = 0;
+    hp.root.traverse((o) => {
+      const m = o.isMesh && (Array.isArray(o.material) ? o.material[0] : o.material);
+      if (!m || !m.color || !o.visible || (m.transparent && m.opacity < 0.6)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const w = o.geometry.boundingSphere.radius ** 2, avg = m.userData.avg || { r: 1, g: 1, b: 1 };
+      sum += w * Math.min(1, 0.2126 * m.color.r * avg.r + 0.7152 * m.color.g * avg.g + 0.0722 * m.color.b * avg.b);
+      area += w;
+    });
+    return THREE.MathUtils.smoothstep(area ? sum / area : 0, 0.12, 0.6);
+  }
+  function balanceLight(dt) {
+    if ((paleWait -= dt) <= 0 || paleOf !== hp) {
+      paleGoal = measurePale();
+      if (paleOf !== hp) pale = paleGoal;
+      paleOf = hp; paleWait = 0.5;
+    }
+    pale += (paleGoal - pale) * Math.min(1, dt * 5);
+    key.intensity = KEY * (1 - 0.45 * pale);
+    top.intensity = TOP * (1 - 0.6 * pale);
+    bloom.threshold = HAZE + 0.7 * pale;
+  }
 
   /* ---------------- sizing (the scene centres in the space left of the sidebar) ---------------- */
   function resize() {
@@ -443,6 +482,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
     }
     hp.update(dt, clock, s);
     fx.update(dt, clock, s, accent, live);
+    balanceLight(dt);
     composer.render(dt);
   }
 
@@ -526,7 +566,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
   /**
    * Get a model ready to appear without a hitch: build it if needed, link its shaders in parallel, and push its
    * geometry and textures to the GPU with a tiny off-screen render. Nothing visible changes. `api` is for a
-   * model that is loaded but not installed yet (see upgradeModel).
+   * model that is loaded but not installed yet (see upgradeModel). `onStep` is told how far it has got (0 to 1).
    */
   const warmed = new WeakSet();
   let warmRT = null;
@@ -534,7 +574,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
   // Let the page breathe only when this slice of work has really taken a while (each timer costs a few ms by itself).
   let sliceFrom = 0;
   const breathe = async () => { if (performance.now() - sliceFrom > 8) { await tick(); sliceFrom = performance.now(); } };
-  async function warm(id, api) {
+  async function warm(id, api, onStep = () => {}) {
     const m = api || built[id] || (builders[id] ? (built[id] = builders[id]()) : null);
     if (!m || warmed.has(m)) return;
     warmed.add(m);
@@ -542,7 +582,8 @@ export function createStage(container, { model = "overear", getState, onPick, on
     if (!warmRT) warmRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
     // Shaders: link them in parallel, a part at a time. Programs are keyed on what they render into, so
     // compile against the same kind of target the composer uses.
-    for (const part of m.root.children.length ? [...m.root.children] : [m.root]) {
+    const parts = m.root.children.length ? [...m.root.children] : [m.root];
+    for (const [n, part] of parts.entries()) {
       renderer.setRenderTarget(warmRT);
       // Most parts reuse shaders that earlier models already linked: only wait when there is a new one.
       const programs = renderer.info.programs.length;
@@ -552,6 +593,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
         if (renderer.info.programs.length > programs) ready = renderer.compileAsync(part, camera, scene);
       } finally { renderer.setRenderTarget(null); }
       if (ready) await ready;
+      onStep(((n + 1) / parts.length) * (shown ? 1 : 0.6));
       await breathe();
     }
     if (shown) return;
@@ -579,6 +621,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
         renderer.setRenderTarget(warmRT);
         try { renderer.render(scene, camera); } finally { renderer.setRenderTarget(prev); }
         for (const l of batch) l.o.visible = false;
+        onStep(0.6 + (i / leaves.length) * 0.4);
         if (i < leaves.length) await breathe();
       }
     } finally {

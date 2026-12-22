@@ -222,10 +222,12 @@ export function samsungControlsPanel(ctx) {
       g("gestureDoubleCall", "Double tap during a call", "Answer or end the call", "voice", "advTouchCalls"),
       g("gestureHoldCall", "Touch and hold during a call", "Decline the call", "voice", "advTouchCalls"),
     );
-  } else {
+  } else if (has("touchLock")) {
     kids.push(note("Tap plays or pauses, double tap skips ahead, triple tap goes back."));
   }
-  kids.push(
+  // The Buds4 pair lays its touch settings out differently and the app doesn't write them, so it shows none.
+  if (!has("touchLock")) kids.push(note("Pinch and swipe settings can't be changed from here for this model. Use the Galaxy Wearable app."));
+  else kids.push(
     h("div.pf-label", {}, "Touch and hold"),
     selectRow({ label: "Left earbud", iconName: "earbuds", options: holdOpts, get: (s) => s.touchL, set: (v) => sm.touchAction("L", v), disabled: (s) => s.touchLock }),
     (() => { const p = h("p.mode-text"); bind((s) => (p.textContent = holdSub(s, "L"))); return p; })(),

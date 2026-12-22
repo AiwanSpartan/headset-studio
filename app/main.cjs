@@ -150,10 +150,11 @@ app.whenReady().then(() => {
 
 // Auto-update from GitHub Releases (installed app only). Downloads in the background, then the renderer
 // offers "Restart to update"; otherwise the update installs the next time the app quits.
+// The portable version never updates: the update is the installer, which would install the app.
 let updater = null;
 function setupAutoUpdate() {
   // The Microsoft Store version is updated by the Store itself.
-  if (!app.isPackaged || process.windowsStore || process.env.XM6_STEPS_FILE) return;
+  if (!app.isPackaged || process.windowsStore || process.env.PORTABLE_EXECUTABLE_DIR || process.env.XM6_STEPS_FILE) return;
   try {
     ({ autoUpdater: updater } = require("electron-updater"));
   } catch (e) {

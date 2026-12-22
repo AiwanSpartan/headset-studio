@@ -165,7 +165,17 @@ export const SPECS = {
     levels: ["high"], transparency: true, latency: true, eq: "styles", presets: styles("pop", "rock", "electronic", "vocals", "classical", "dirac"), bass: true, gestures: ALL_GESTURES,
     evidence: "Gadgetbridge (experimental there: the developers have no CMF Buds 2a)",
   }),
-  // Any other Nothing or CMF earbuds (Ear (3) and later): the battery and the current mode, nothing changed.
+  // Ear (3) and Ear (3a): noise values, in-ear and low latency from BudsLink's profiles (GPL-3.0). Its equaliser names use other
+  // codes than the ones above and its gestures another layout, so neither is written.
+  nothingear3: base("nothingear3", "Nothing Ear (3)", {
+    levels: SIX, transparency: true, inEar: true, latency: true,
+    evidence: "BudsLink (noise control, in-ear, low latency)",
+  }),
+  nothingear3a: base("nothingear3a", "Nothing Ear (3a)", {
+    levels: SIX, transparency: true, inEar: true, latency: true,
+    evidence: "BudsLink (noise control, in-ear, low latency)",
+  }),
+  // Any other Nothing or CMF earbuds: the battery and the current mode, nothing changed.
   "nothing-generic": base("nothing-generic", "Nothing earbuds", {
     readOnly: true, levels: SIX, transparency: true, inEar: true, generic: true,
     evidence: "none: read-only",

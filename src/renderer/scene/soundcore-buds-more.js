@@ -6,6 +6,9 @@
 //                    glossy case with a smoked translucent lid that slides back, a small display and a touch bar.
 //   sc-liberty3-pro  Liberty 3 Pro (A3952): stemless, a flat oval face in a chrome rim on a soft body, a swept silicone ear
 //                    wing round the nozzle, a chrome nozzle ring; an oval pebble case whose matte lid slides up and back.
+//   sc-p20i          P20i / R50i (A3949): small buds with a rounded head on a short thick stem, glossy stem face; a flat
+//                    matte, rounded-square case (about 53 x 53 x 23 mm) with a wrist lanyard. Proportions from
+//                    published descriptions, not checked against photos.
 // Real sizes: one unit here is about 55 mm. Buds 4.6 to 6 g; cases 51 to 59 g.
 // Same API as createSonyBuds (sony-buds.js), so the stage, effects, hotspots and UI drive these unchanged. The case
 // wells are cut from the bud shapes themselves, so every bud sits snugly in its own pocket.
@@ -60,6 +63,15 @@ const VARIANTS = {
     trim: { color: 0x0a0b0e, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 },
     tray: { color: 0x07080a, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.1 },
     tip: { color: 0x15161a, roughness: 0.5 }, tipSheen: 0x4a4e58,
+  },
+  "sc-p20i": {
+    body: { color: 0x1b1c1f, roughness: 0.46, clearcoat: 0.4, clearcoatRoughness: 0.4 },
+    glass: { color: 0x101114, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, metalness: 0.3 },
+    caseBase: { color: 0x1c1d20, roughness: 0.78, bump: 0.16 },
+    caseLid: { color: 0x1c1d20, roughness: 0.78, bump: 0.16 },
+    trim: { color: 0x0a0b0e, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.2 },
+    tray: { color: 0x0a0b0e, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.15 },
+    tip: { color: 0x2a2c31, roughness: 0.55 }, tipSheen: 0x565b66,
   },
   "sc-liberty3-pro": {
     body: { color: 0x1a1b1f, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.5, bump: 0.08 },
@@ -224,6 +236,11 @@ const LIB4PRO = {
   grooves: { y0: -0.04, y1: -0.4, z: 0.032 }, micTop: true,
 };
 
+const P20I = {
+  top: 0.09, bottom: -0.29, wTop: 0.096, wBot: 0.07, t: 0.068, rr: 0.055, plate: true, depth: 0.006, inset: 0.02,
+  head: { x: -0.11, y: 0.035, z: 0.0, r: 0.14 }, noz: { a: [-0.15, 0.015, 0.01], b: [-0.215, -0.015, 0.045], r: 0.056 },
+};
+
 // Liberty 3 Pro: a flat oval face cap in a chrome rim on a soft, wide body, a chrome nozzle ring and a swept silicone wing.
 const roundOvalX = (h, a, b, rr, cz = 0) => (x, y, z) => {
   const r2 = (Math.hypot(y / a, (z - cz) / b) - 1) * Math.min(a, b);
@@ -280,6 +297,7 @@ const SHAPES = {
   "sc-liberty4": () => stemBudShape(LIB4),
   "sc-liberty4-pro": () => stemBudShape(LIB4PRO),
   "sc-liberty3-pro": lib3Shape,
+  "sc-p20i": () => stemBudShape(P20I),
 };
 
 /* ------------------------------------------------------------------ buds: parts */
@@ -354,7 +372,7 @@ function budLib3(side, M, reg, S, v) {
   return { group: g, head, tipGroup, driverGroup: drv, stemGroup: new THREE.Group(), touch, micMat, micAt: V3(S.H + 0.012, 0.115, -0.075), tipBase, drvBase, ring };
 }
 
-const BUDS = { "sc-liberty4": budStem, "sc-liberty4-pro": budStem, "sc-liberty3-pro": budLib3 };
+const BUDS = { "sc-liberty4": budStem, "sc-liberty4-pro": budStem, "sc-liberty3-pro": budLib3, "sc-p20i": budStem };
 
 /* ------------------------------------------------------------------ cases */
 
@@ -391,6 +409,10 @@ const CASES = {
   "sc-liberty4-pro": {
     hw: 0.6, hd: 0.54, n: 3.6, rr: 0.21, H: 0.78, LH: 0.3, dome: 0.05, lid: { type: "slide", dz: 0.7, dy: 0.04, tilt: 0.0 }, led: "display", margin: 0.016,
     pose: { x: 0.25, y: 0.0, z: -0.14, rot: eul({ lie: "stem", roll: -0.75, yaw: -0.14 }) }, view: 7.2,
+  },
+  "sc-p20i": {
+    hw: 0.52, hd: 0.5, n: 3.4, rr: 0.19, H: 0.52, LH: 0.19, dome: 0.035, lid: { type: "flip", ang: 1.7, slide: 0.0 }, led: "dots", margin: 0.016,
+    pose: { x: 0.23, y: 0.03, z: -0.1, rot: eul({ lie: "stem", roll: -0.45, yaw: -0.18 }) }, view: 6.6, lanyard: true,
   },
   "sc-liberty3-pro": {
     hw: 0.66, hd: 0.5, n: 2.5, rr: 0.18, H: 0.74, LH: 0.3, dome: 0.1, lid: { type: "slide", dz: 0.5, dy: 0.006, tilt: 0.05 }, led: "dots", margin: 0.016, band: true,
@@ -527,6 +549,13 @@ function buildCase(v, S, M, reg) {
   port.scale.z = 0.3;
   port.position.set(0, HB * 0.42, usbZ + 0.004);
   caseGroup.add(port);
+  if (C.lanyard) {
+    // A wrist cord looped through the right side of the case, lying out on the surface beside it.
+    const at = (x, y, z) => V3(hw + x, y, z);
+    const curve = new THREE.CatmullRomCurve3([at(-0.02, HB * 0.55, -0.05), at(0.12, HB * 0.3, -0.09), at(0.34, 0.03, -0.1), at(0.52, 0.02, 0.05), at(0.4, 0.02, 0.19), at(0.18, 0.05, 0.12), at(0.09, HB * 0.3, 0.06), at(-0.02, HB * 0.55, 0.05)]);
+    const cord = reg(new THREE.Mesh(new THREE.TubeGeometry(curve, 96, 0.016, 10), new THREE.MeshStandardMaterial({ color: 0x23252a, roughness: 0.85 })), "case");
+    caseGroup.add(cord);
+  }
   return { caseGroup, lidPivot, leds, HB, D: hd * 2, C };
 }
 

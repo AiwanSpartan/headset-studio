@@ -12,10 +12,13 @@ import { actions } from "../store.js";
 const bose = actions.bose;
 const on = (st) => st.conn.status === "connected";
 const showIf = (el, fn) => { bind((s, st) => (el.style.display = fn(s, st) ? "" : "none")); return el; };
+const QUIET_TEXT = "Quiet mode: full noise cancelling.";
 const MODE_TEXT = {
   anc: "Full noise cancelling.",
   low: "Some noise cancelling. You still hear a little of what is around you.",
   off: "No noise cancelling. The headphones play as they are.",
+  ambient: "Aware mode: the microphones let your surroundings in.",
+  custom: "A mode you made in the Bose app.",
 };
 
 const READ_ONLY = "The app has no confirmed settings for this model yet, so it only reads the battery, name and firmware. Changes you make here only move the 3D preview; nothing is sent to the headphones.";
@@ -29,7 +32,7 @@ export function boseSoundPanel(ctx) {
 
   if (M.noise.length) {
     const modeText = h("p.mode-text");
-    bind((s) => (modeText.textContent = MODE_TEXT[s.noise] || ""));
+    bind((s) => (modeText.textContent = (s.noise === "anc" && spec.noiseStyle === "mode" ? QUIET_TEXT : MODE_TEXT[s.noise]) || ""));
     const kids = [
       segmented({ options: M.noise.map((n) => ({ value: n.value, label: n.label, icon: n.icon })), get: (s) => s.noise, set: (v) => bose.noise(v), size: "lg" }),
       modeText,

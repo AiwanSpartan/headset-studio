@@ -5,7 +5,7 @@
 // tests decode those captures and this simulator's output with the same decoder.
 
 import { Parser, encode } from "./framing.js";
-import { MSG, GEN, EQ_CUSTOM, CYCLES, SPECS, specOf, supports } from "./commands.js";
+import { MSG, GEN, EQ_CUSTOM, CYCLES, SPECS, specOf, supports, isFeTail } from "./commands.js";
 import { DEFAULT_STATE } from "./session.js";
 
 /** Status message revision each model's simulator reports (the revisions of GalaxyBudsClient's captures where there is one). */
@@ -106,8 +106,11 @@ export function encodeExtended(spec, s) {
   const chargeByte = (s.chargingL ? 16 : 0) | (s.chargingR ? 4 : 0) | (s.chargingCase ? 1 : 0);
   if (g === GEN.buds2pro) {
     put(41, 0); put(42, 1); put(43, chargeByte); put(44, b(s.extraClearCall)); put(45, b(s.extraLoud));
-  } else if (g === GEN.fe) {
+  } else if (isFeTail(g)) {
     put(41, 0); put(42, 1); put(43, chargeByte); put(44, 0); put(45, 0);
+  } else if (g >= GEN.buds4) {
+    put(41, 1); put(42, 1); put(43, chargeByte); put(44, 0); put(45, b(s.extraLoud));
+    for (let i = 46; i <= 56; i++) put(i, 0);
   } else {
     put(41, 1); put(42, chargeByte); put(43, 0); put(44, b(s.extraLoud)); put(45, 0); put(46, 0); put(47, 0); put(48, 0); put(49, 0);
     if (g === GEN.buds3) { put(50, 0); put(51, 1); put(52, 2); put(53, 3); } // adapt sound, hot-command version

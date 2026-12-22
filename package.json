@@ -1,6 +1,6 @@
 {
   "name": "headset-studio",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Unofficial desktop controller for the Sony WH-1000XM6 and soundcore Liberty 4 NC, with an interactive 3D interface",
   "main": "app/main.cjs",
   "private": true,
@@ -13,9 +13,9 @@
     "test:site": "node scripts/test-site.mjs",
     "bake": "node scripts/bake-meshes.mjs",
     "build:bridge": "node scripts/build-bridge.mjs",
-    "dist": "node scripts/build-bridge.mjs && node scripts/bake-meshes.mjs && node scripts/build.mjs && electron-builder --win nsis --publish never",
+    "dist": "node scripts/build-bridge.mjs && node scripts/bake-meshes.mjs && node scripts/build.mjs && electron-builder --win nsis portable --publish never",
     "store": "node scripts/build-bridge.mjs && node scripts/bake-meshes.mjs && node scripts/build.mjs && electron-builder --win appx --publish never",
-    "release": "node scripts/build-bridge.mjs && node scripts/bake-meshes.mjs && node scripts/build.mjs && electron-builder --win nsis --publish always"
+    "release": "node scripts/build-bridge.mjs && node scripts/bake-meshes.mjs && node scripts/build.mjs && electron-builder --win nsis portable --publish always"
   },
   "author": "AiwanSpartan",
   "homepage": "https://github.com/AiwanSpartan/headset-studio",
@@ -103,6 +103,11 @@
       "shortcutName": "Headset Studio",
       "runAfterFinish": true,
       "license": "LICENSE"
+    },
+    "portable": {
+      "artifactName": "Headset-Studio-Portable.${ext}",
+      "unpackDirName": true,
+      "splashImage": "build/portable-splash.bmp"
     }
   },
   "dependencies": {

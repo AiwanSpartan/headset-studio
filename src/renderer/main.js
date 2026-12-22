@@ -7,6 +7,7 @@ import { createMeshWorker } from "./scene/mesh-worker-client.js";
 import { createGlbHeadphones, MODEL_FILE, XM4_FILE, XM4_CREDIT, XM4_FINISHES } from "./scene/xm-glb.js";
 import { titleBar, deviceCard, noiseDock, viewToolbar, hotspotLayer, connectDialog, toast, toastBox, hotspotsFor } from "./ui/chrome.js";
 import { soundPanel, controlsPanel, devicePanel, GESTURES } from "./ui/panels.js";
+import { EXTRA_PANELS } from "./ui/extra-panels.js";
 import { libertySoundPanel, libertyControlsPanel, libertyDevicePanel } from "./ui/liberty-panels.js";
 import { samsungSoundPanel, samsungControlsPanel, samsungDevicePanel } from "./ui/samsung-panels.js";
 import { xiaomiSoundPanel, xiaomiControlsPanel, xiaomiDevicePanel } from "./ui/xiaomi-panels.js";
@@ -24,7 +25,7 @@ import { BUTTON_ACTIONS as JBL_ACTIONS, BUTTONS as JBL_BUTTONS } from "../protoc
 import { specOf as huaweiSpec, TAP_ACTIONS as HW_TAPS, HOLD_ACTIONS as HW_HOLDS } from "../protocol/huawei/commands.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../protocol/samsung/commands.js";
 import { BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL } from "../protocol/soundcore/commands.js";
-import { MODELS, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, isOpo, isXiaomi, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, fallbackSceneFor } from "./models.js";
+import { modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, isOpo, isXiaomi, sceneOf, allScenes, noiseOf, batteryOf, sceneState, touchOn, fallbackSceneFor } from "./models.js";
 import { bridge } from "./transports.js";
 import { sonySpecOf } from "../protocol/sony-models.js";
 import { homeScreen, saveThumb, thumbsToRender } from "./ui/home.js";
@@ -46,6 +47,7 @@ const TABS = [
 ];
 // Settings panels per driver (protocol family).
 const PANEL_BUILDERS = {
+  ...EXTRA_PANELS,
   sony: { sound: soundPanel, controls: controlsPanel, device: devicePanel },
   soundcore: { sound: libertySoundPanel, controls: libertyControlsPanel, device: libertyDevicePanel },
   samsung: { sound: samsungSoundPanel, controls: samsungControlsPanel, device: samsungDevicePanel },
@@ -111,14 +113,7 @@ const meshes = createMeshWorker(allScenes(), new URL("../dist/mesh-worker.js", d
   cache: typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : null, // meshes kept between launches of this build
   packed: (scene) => (BAKED.includes(scene) && window.native?.readAsset ? window.native.readAsset(`meshes/${scene}.bin`) : null),
 });
-let requestedScene = sceneFor(store.model);
-function showScene(model) {
-  const id = sceneFor(model);
-  requestedScene = id;
-  meshes.get(id).then(() => {
-    if (requestedScene === id) stage.setModel(id);
-  }).catch((e) => log("warn", `Couldn't prepare ${id}: ${e.message}`));
-}
+meshes.limit(1); // one at a time in the background; a model someone is waiting for doesn't queue
 
 // The detailed over-ear headset (glTF) loads in the background; the built-in model shows until it's ready.
 const FINISH_KEY = "studio.finish";
@@ -134,6 +129,72 @@ ctx.setFinish = (name) => {
   setUI({ finish: name });
   if (glbHeadset) { glbHeadset.setFinish(name); refreshThumbs(["overear"]); }
 };
+// The two detailed headsets are glTF files, read and parsed on demand. If one fails, the built-in model stays.
+const GLB = {
+  overear: { file: MODEL_FILE, options: () => ({ finish: store.ui.finish }), failed: "Detailed headset model not loaded, using the built-in one: " },
+  "overear-xm4": { file: XM4_FILE, options: () => ({ credit: XM4_CREDIT, finishes: XM4_FINISHES }), failed: "WH-1000XM4 model not loaded, using the built-in one: " },
+};
+async function loadGlb(id, onStep) {
+  if (!window.native?.readAsset) return;
+  try {
+    const bytes = await window.native.readAsset(GLB[id].file);
+    onStep(0.5);
+    const api = await createGlbHeadphones(assetBuffer(bytes), GLB[id].options());
+    if (id === "overear") glbHeadset = api;
+    stage.upgradeModel(id, api);
+    glbCredits[id] = creditOf(api);
+    showCredit();
+  } catch (e) { log("warn", GLB[id].failed + e.message); }
+}
+
+// Getting a model ready to show: its meshes (or glTF file), then its shaders and GPU uploads. Each model is
+// prepared once; `urgent` is for the one on screen, which jumps the queue.
+const prepared = new Set(), preparing = new Map();
+function prepare(id, urgent = false, onStep = () => {}) {
+  if (urgent && !GLB[id]) meshes.get(id, true);
+  let job = preparing.get(id);
+  if (!job) {
+    job = (async () => {
+      if (GLB[id]) await loadGlb(id, (f) => onStep(f * 0.6));
+      else await meshes.get(id);
+      onStep(0.6);
+      await stage.warm(id, undefined, (f) => onStep(0.6 + f * 0.4));
+      prepared.add(id);
+    })();
+    preparing.set(id, job);
+    job.catch(() => preparing.delete(id)); // a later pick may try again
+  }
+  return job;
+}
+
+// The model the page wants on screen. One that isn't ready yet shows a small loading note meanwhile.
+const loadingNote = h("div.model-note.glass", { role: "status" });
+function modelLoading(on) {
+  document.body.classList.toggle("model-loading", on);
+  loadingNote.replaceChildren(...(on ? [h("i"), "Loading 3D model…"] : []));
+}
+let requestedScene = null, pickTimer = 0, picked = Promise.resolve();
+function applyScene(id) {
+  if (requestedScene !== id || !prepared.has(id)) return;
+  modelLoading(false);
+  stage.setModel(id);
+}
+function showScene(model) {
+  const id = sceneFor(model);
+  requestedScene = id;
+  clearTimeout(pickTimer);
+  if (prepared.has(id)) return applyScene(id);
+  // A moment's pause, so stepping quickly through the carousel doesn't start every model on the way.
+  pickTimer = setTimeout(() => {
+    modelLoading(true);
+    picked = prepare(id, true).then(() => applyScene(id), (e) => {
+      log("warn", `Couldn't prepare ${id}: ${e.message}`);
+      if (requestedScene !== id) return;
+      modelLoading(false);
+      toast("Couldn't load the 3D view for this model", "warn");
+    });
+  }, 60);
+}
 // Pictures of each headset for the home screen, rendered from the 3D models themselves.
 function idle() {
   return new Promise((resolve) => {
@@ -165,74 +226,6 @@ async function refreshThumbs(ids = allScenes()) {
     home.refresh();
   }
 }
-
-// Loading screen (markup in index.html, animation in splash.js, so it is alive before this script runs).
-// Everything is prepared behind it: the detailed glTF headsets, every earbud mesh (built by the worker
-// pool), each model's shaders and GPU uploads, and any device pictures still missing.
-const splash = document.getElementById("splash");
-const splashUI = window.splashUI || { progress() {}, devices() {}, item() {}, onSkip() {}, done() {}, stop() {} };
-const splashStart = performance.now();
-function splashStatus(text, pct) { splashUI.progress(pct, text); }
-let splashGone = false;
-function hideSplash() {
-  if (!splash || splashGone) return;
-  splashGone = true;
-  splashUI.done();
-  splashStatus("Ready", 100);
-  const wait = Math.max(0, 1100 - (performance.now() - splashStart));
-  setTimeout(() => { splash.classList.add("out"); setTimeout(() => { splashUI.stop(); splash.remove(); }, 750); }, wait);
-}
-splashUI.onSkip(hideSplash);
-setTimeout(hideSplash, 45000); // never keep the app hidden behind the splash
-
-const GLB_SCENES = ["overear", "overear-xm4"];
-const preloadScenes = [...new Set(allScenes())].filter((id) => stage.has(id));
-function sceneLabel(id) {
-  const all = Object.values(MODELS).filter((m) => m.scene === id);
-  return (all.find((m) => !/generic/.test(m.id)) || all[0] || { name: id }).name;
-}
-splashUI.devices(preloadScenes.map((id) => ({ id, label: sceneLabel(id) })));
-meshes.onReady((id) => splashUI.item(id, "built"));
-
-const loadGlbs = !(window.native && window.native.readAsset) ? Promise.resolve() : (async () => {
-  splashStatus("Loading the detailed headsets…");
-  try {
-    const bytes = await window.native.readAsset(MODEL_FILE);
-    const api = await createGlbHeadphones(assetBuffer(bytes), { finish: store.ui.finish });
-    glbHeadset = api; stage.upgradeModel("overear", api); glbCredits.overear = creditOf(api); showCredit();
-  } catch (e) { log("warn", "Detailed headset model not loaded, using the built-in one: " + e.message); }
-  splashUI.item("overear", "built");
-  try {
-    const bytes = await window.native.readAsset(XM4_FILE);
-    const api = await createGlbHeadphones(assetBuffer(bytes), { credit: XM4_CREDIT, finishes: XM4_FINISHES });
-    stage.upgradeModel("overear-xm4", api); glbCredits["overear-xm4"] = creditOf(api); showCredit();
-  } catch (e) { log("warn", "WH-1000XM4 model not loaded, using the built-in one: " + e.message); }
-  splashUI.item("overear-xm4", "built");
-})();
-
-(async function preloadEverything() {
-  const pending = missingThumbs;
-  // Steps: one per model, one per missing picture, plus the two glTF files.
-  const total = preloadScenes.length + [...pending].filter((id) => preloadScenes.includes(id)).length + 2;
-  let doneSteps = 0;
-  const step = (text) => { doneSteps++; splashStatus(text, 4 + (doneSteps / total) * 94); };
-  loadGlbs.then(() => { doneSteps += 2; splashStatus(null, 4 + (doneSteps / total) * 94); });
-  // The model on screen first, then the earbuds as the workers finish them, the glTF headsets last.
-  const first = sceneFor(store.model);
-  const order = [first, ...preloadScenes.filter((id) => id !== first && !GLB_SCENES.includes(id)), ...GLB_SCENES.filter((id) => id !== first && preloadScenes.includes(id))];
-  for (const id of order) {
-    try {
-      splashStatus(`Preparing ${sceneLabel(id)}…`);
-      if (GLB_SCENES.includes(id)) await loadGlbs; else await meshes.get(id);
-      await stage.warm(id);
-      step(`${sceneLabel(id)} ready`);
-      if (pending.has(id)) { await drawThumb(id); step(`Drew the ${sceneLabel(id)} picture`); }
-      splashUI.item(id, "ready");
-    } catch (e) { log("warn", `Couldn't prepare ${id}: ${e.message}`); }
-  }
-  home.refresh();
-  requestAnimationFrame(() => requestAnimationFrame(hideSplash));
-})();
 
 const tabBar = h("nav.tabs");
 const tabInk = h("span.tab-ink");
@@ -271,7 +264,7 @@ const dockSlot = h("div.dock-slot");
 const hotspotSlot = h("div.hotspot-slot");
 
 // Everything that differs between the two headsets is rebuilt when the model changes.
-let modelScope = null, builtModel = null, hotspots = null;
+let modelScope = null, builtModel = null, hotspots = null, started = false;
 function buildForModel() {
   const model = store.model;
   if (model === builtModel) return;
@@ -292,7 +285,7 @@ function buildForModel() {
   });
   hotspots = hotspotLayer(stage, selectHotspot, model);
   hotspotSlot.appendChild(hotspots);
-  showScene(model);
+  if (started) showScene(model); // at launch the home screen picks the model
   document.body.dataset.model = model;
   document.body.dataset.driver = modelInfo(model).driver;
   document.body.dataset.scene = sceneOf(model);
@@ -310,6 +303,7 @@ app.append(
   hotspotSlot,
   gesture,
   toastBox,
+  loadingNote,
   h("div.drop-hint", {}, icon("upload", 28), h("b", {}, "Drop a .glb to use your own model")),
   home.el,
 );
@@ -554,6 +548,55 @@ log("info", "Headset Studio ready. Settings change the 3D preview until a headse
 
 // Start on the home screen: the headsets this PC has used before, one click to connect.
 home.show();
+started = true;
+
+// The loading screen (markup in index.html, splash.js keeps it going before this script runs) waits only for the
+// model the home screen opens on. Every other model is prepared afterwards, quietly and one at a time.
+const splash = document.getElementById("splash");
+const splashUI = window.splashUI || { progress() {}, onSkip() {}, done() {}, stop() {} };
+const splashStart = performance.now();
+let splashGone = false;
+function hideSplash() {
+  if (!splash || splashGone) return;
+  splashGone = true;
+  splashUI.done();
+  const wait = Math.max(0, 600 - (performance.now() - splashStart));
+  setTimeout(() => {
+    app.inert = false;
+    splash.classList.add("out");
+    setTimeout(() => { splashUI.stop(); splash.remove(); }, 750);
+    prepareTheRest();
+  }, wait);
+}
+
+async function prepareTheRest() {
+  const rest = allScenes().filter((id) => stage.has(id));
+  const order = [...rest.filter((id) => !GLB[id]), ...rest.filter((id) => GLB[id])];
+  await new Promise((r) => setTimeout(r, 1000)); // let the home screen settle first
+  for (const id of order) {
+    await picked; // the model being waited for goes first
+    await idle();
+    try {
+      await prepare(id);
+      if (!missingThumbs.has(id)) continue;
+      await idle();
+      await drawThumb(id);
+      home.thumbReady(id);
+    } catch (e) { log("warn", `Couldn't prepare ${id}: ${e.message}`); }
+  }
+}
+
+app.inert = true; // nothing behind the loading screen should be focused or read out
+splashUI.onSkip(hideSplash);
+setTimeout(hideSplash, 45000); // never keep the app hidden behind the splash
+splashUI.progress(0.15, "Loading the 3D view…");
+const firstScene = requestedScene || sceneFor(store.model);
+picked = prepare(firstScene, true, (f) => splashUI.progress(0.15 + f * 0.8, f >= 0.6 ? "Preparing the graphics…" : null))
+  .catch((e) => log("warn", `Couldn't prepare ${firstScene}: ${e.message}`))
+  .finally(() => {
+    applyScene(firstScene);
+    requestAnimationFrame(() => requestAnimationFrame(hideSplash)); // after its first frame
+  });
 
 // Warm up the bridge in the background so the first Connect is fast.
 if (bridge.available) bridge.start().catch((e) => log("warn", "Bridge: " + e.message));
@@ -574,4 +617,4 @@ if (window.native && window.native.onUpdate) {
 }
 
 // Handy for poking at the app from DevTools (Ctrl+Shift+I).
-window.xm6 = { store, actions, stage, selectTab, setUI, home };
+window.xm6 = { store, actions, stage, selectTab, setUI, home, prepared };

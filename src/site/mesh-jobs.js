@@ -16,8 +16,10 @@ import { createRealmeBuds } from "../renderer/scene/realme-buds.js";
 import { createSoundcoreBudsMore } from "../renderer/scene/soundcore-buds-more.js";
 import { createSonyBudsMore } from "../renderer/scene/sony-buds-more.js";
 import { createNothingBuds } from "../renderer/scene/nothing-buds.js";
+import { EXTRA_BUD_JOBS } from "../renderer/scene/extra-buds.js";
 
 export const JOBS = {
+  ...EXTRA_BUD_JOBS,
   earbuds: createEarbuds,
   "sony-wfxm5": () => createSonyBuds("wfxm5"),
   "sony-wfxm4": () => createSonyBuds("wfxm4"),
@@ -70,4 +72,8 @@ export const JOBS = {
   "nothing-ear-open": () => createNothingBuds("nothing-ear-open"),
   "cmf-buds": () => createNothingBuds("cmf-buds"),
   "cmf-buds-pro": () => createNothingBuds("cmf-buds-pro"),
+  "sony-wfxm6": () => createSonyBuds("wfxm6"),
+  "galaxy-buds4": () => createGalaxyBuds3("buds4"),
+  "galaxy-buds4-pro": () => createGalaxyBuds3("buds4pro"),
+  "sc-p20i": () => createSoundcoreBudsMore("sc-p20i"),
 };

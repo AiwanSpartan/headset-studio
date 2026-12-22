@@ -4,6 +4,7 @@ import { h, icon } from "./dom.js";
 import { bind, segmented, tilt } from "./controls.js";
 import { actions, store, setUI } from "../store.js";
 import { bridge, webSerialAvailable } from "../transports.js";
+import { EXTRA_HOTSPOTS } from "./extra-hotspots.js";
 import { BRAND_GROUPS, brandGroup, searchModels, modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf } from "../models.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../../protocol/samsung/commands.js";
 import { specOf as bwSpec } from "../../protocol/bw/commands.js";
@@ -64,9 +65,9 @@ export function deviceCard({ openConnect }) {
     if (c.status === "connected") {
       bits.push(c.kind === "demo" ? "Simulated" : "Connected");
       if (M.driver === "sony" && s.codec) bits.push(s.codec);
-      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw" || M.driver === "huawei" || M.driver === "nothing" || M.driver === "google" || M.driver === "opo" || M.driver === "xiaomi") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
+      if ((M.driver === "soundcore" || M.driver === "samsung" || M.driver === "jbl" || M.driver === "bw" || M.driver === "huawei" || M.driver === "nothing" || M.driver === "google" || M.driver === "opo" || M.driver === "xiaomi" || M.driver === "sennheiser" || M.driver === "earfun" || M.driver === "apple") && bat.parts && bat.parts.L != null) bits.push(`L ${bat.parts.L}% · R ${bat.parts.R ?? "–"}%`);
       if (M.driver === "soundcore" && s.ldac) bits.push("LDAC");
-      if (M.status !== "verified") bits.push("Experimental");
+      if (M.status !== "verified") bits.push(M.driver === "apple" ? "Demo only" : "Experimental");
     } else if (c.status === "connecting") bits.push(c.info || "Connecting…");
     else bits.push("Not connected · changes preview only");
     meta.textContent = bits.join(" · ");
@@ -309,6 +310,11 @@ const BOSE_OVEREAR_HOTSPOTS = {
 };
 for (const id of ["google-pixel-buds-pro", "google-pixel-buds-pro2"]) HOTSPOTS_BY_SCENE[id] = GOOGLE_BUDS_HOTSPOTS;
 for (const id of ["bose-qc35", "bose-nc700"]) HOTSPOTS_BY_SCENE[id] = BOSE_OVEREAR_HOTSPOTS;
+HOTSPOTS_BY_SCENE["sony-wfxm6"] = SONY_BUDS_HOTSPOTS;
+for (const id of ["galaxy-buds4", "galaxy-buds4-pro"]) HOTSPOTS_BY_SCENE[id] = SAMSUNG_HOTSPOTS;
+HOTSPOTS_BY_SCENE["bose-qc-ultra"] = BOSE_OVEREAR_HOTSPOTS;
+HOTSPOTS_BY_SCENE["sc-p20i"] = SC_BUDS_HOTSPOTS;
+Object.assign(HOTSPOTS_BY_SCENE, EXTRA_HOTSPOTS);
 export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {

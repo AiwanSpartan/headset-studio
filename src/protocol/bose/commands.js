@@ -5,6 +5,9 @@
 //   - based-connect by Denton-L (GPL-3.0): the QC35's noise cancelling, auto-off, voice prompts and battery messages.
 //   - bosectl by Aaron Bockelie (MIT): the same messages confirmed on a QC35 II (firmware 4.8.1) and the Noise Cancelling
 //     Headphones 700 (firmware 1.8.2), the 700's CNC level, its notification set-up message, and the RFCOMM details.
+//   - bosectl's qc45.py and qc_prince.py (hardware reports for the QuietComfort 45 and the 2023 QuietComfort Headphones) and
+//     BudsLink by maniacx (GPL-3.0, the QuietComfort Ultra Headphones profile): switching between the built-in Quiet and
+//     Aware modes with START [31.3].
 //
 // Deliberately NOT here, and refused by the session even through sendRaw: firmware update (DFU), renaming the headphones
 // (an identity write), pairing mode and the paired-device list (connect, disconnect, remove), the button and EQ writes, and
@@ -18,7 +21,7 @@ export const UUID = {
 
 const NativeSet = globalThis.Set; // this module exports its own `Set` (the builders), like the other drivers
 
-export const OP_GET = 1, OP_SETGET = 2;
+export const OP_GET = 1, OP_SETGET = 2, OP_START = 5;
 export const addrKey = (fblock, func) => `${fblock}.${func}`;
 
 // Reads (no payload): name -> [function block, function].
@@ -32,6 +35,7 @@ export const GET = {
   prompts: [1, 3],
   sidetone: [1, 11],
   autoOff: [1, 4],
+  mode: [31, 3], // the current listening mode, by index
 };
 // Writes (SETGET with a payload): name -> [function block, function].
 export const PUT = {
@@ -41,6 +45,7 @@ export const PUT = {
   sidetone: [1, 11],
   autoOff: [1, 4],
   notifications: [9, 2], // the 700 only answers a write once it has been told which blocks to report on
+  mode: [31, 3], // sent with START, not SETGET: [mode index, no spoken announcement]
 };
 export const GET_KEYS = new Map(Object.entries(GET).map(([name, [b, f]]) => [addrKey(b, f), name]));
 export const PUT_KEYS = new Map(Object.entries(PUT).map(([name, [b, f]]) => [addrKey(b, f), name]));
@@ -56,6 +61,8 @@ export const ANR = { off: 0, anc: 1, low: 3 }; // QC35 [1.6]: 0 off, 1 high, 2 w
 export const ANR_NAMES = { 0: "off", 1: "anc", 2: "anc", 3: "low" };
 export const CNC_STEPS = 10; // the 700's noise cancelling level goes from 0 (strongest) to 10
 export const CNC_PRESETS = { anc: 0, low: 5, off: 10 }; // the three levels the 700's button cycles through by default
+/** Built-in listening modes of the QuietComfort 45 generation and later. Higher indexes are modes made in the Bose app. */
+export const MODE_INDEX = { anc: 0, ambient: 1 };
 export const SIDETONE = [{ value: 0, label: "Off" }, { value: 3, label: "Low" }, { value: 2, label: "Medium" }, { value: 1, label: "High" }];
 export const AUTO_OFF = [{ value: 0, label: "Never" }, { value: 5, label: "5 minutes" }, { value: 20, label: "20 minutes" }, { value: 40, label: "40 minutes" }, { value: 60, label: "1 hour" }, { value: 180, label: "3 hours" }];
 export const LANGUAGES = ["UK English", "US English", "French", "Italian", "German", "EU Spanish", "MX Spanish", "BR Portuguese", "Mandarin", "Korean", "Russian", "Polish", "Hebrew", "Turkish", "Dutch", "Japanese", "Cantonese", "Arabic", "Swedish", "Danish", "Norwegian", "Finnish", "Hindi"];
@@ -82,6 +89,30 @@ export const SPECS = {
     writes: ["cnc", "notifications"],
     source: "bosectl (tested there on a Noise Cancelling Headphones 700)",
   },
+  // QuietComfort 45 (duran): bosectl's hardware report.
+  qc45: {
+    id: "qc45", name: "QuietComfort 45", kind: "headphones", generic: false, noiseStyle: "mode", modes: ["anc", "ambient"],
+    init: true, notifications: false,
+    reads: ["init", "firmware", "name", "battery", "mode", "prompts", "sidetone"],
+    writes: ["mode", "prompts", "sidetone"],
+    source: "bosectl (hardware report for the QuietComfort 45)",
+  },
+  // QuietComfort Headphones, 2023 (prince): bosectl, verified there on firmware 1.0.6.
+  qcheadphones: {
+    id: "qcheadphones", name: "QuietComfort Headphones", kind: "headphones", generic: false, noiseStyle: "mode", modes: ["anc", "ambient"],
+    init: false, notifications: false,
+    reads: ["firmware", "name", "battery", "mode", "prompts"],
+    writes: ["mode", "prompts"],
+    source: "bosectl (tested there on QuietComfort Headphones)",
+  },
+  // QuietComfort Ultra Headphones, first generation (lonestarr): BudsLink's profile only, so nothing but the mode switch.
+  qcultra: {
+    id: "qcultra", name: "QuietComfort Ultra Headphones", kind: "headphones", generic: false, noiseStyle: "mode", modes: ["anc", "ambient"],
+    init: false, notifications: false,
+    reads: ["firmware", "name", "battery", "mode"],
+    writes: ["mode"],
+    source: "BudsLink (QuietComfort Ultra Headphones profile)",
+  },
   // Any other Bose headset: name, firmware and battery are read, nothing is changed.
   "bose-generic": {
     id: "bose-generic", name: "Bose headphones", kind: "headphones", generic: true, noiseStyle: null, modes: [],
@@ -98,7 +129,7 @@ export const specOf = (id) => SPECS[SPEC_ALIAS[id] || id] || SPECS["bose-generic
 /** Features the panels can show for a model. */
 export const supports = (spec, feature) => {
   switch (feature) {
-    case "noise": return spec.writes.has("anr") || spec.writes.has("cnc");
+    case "noise": return spec.writes.has("anr") || spec.writes.has("cnc") || spec.writes.has("mode");
     case "cnc": return spec.writes.has("cnc");
     case "prompts": return spec.writes.has("prompts");
     case "sidetone": return spec.writes.has("sidetone");
@@ -133,6 +164,10 @@ export const Set = {
       if (!(mode in CNC_PRESETS)) throw new Error("unknown noise mode " + mode);
       return [item("cnc", [CNC_PRESETS[mode], 1], "noise cancelling")];
     }
+    if (spec.writes.has("mode")) {
+      if (!(mode in MODE_INDEX)) throw new Error("unknown noise mode " + mode);
+      return [{ ...item("mode", [MODE_INDEX[mode], 0], "listening mode"), op: OP_START }];
+    }
     return [];
   },
   /** 700: step 0 (strongest) to 10 */
@@ -158,9 +193,13 @@ export function guard(r, spec) {
     if (!name) return "not a message this app sends";
     return spec.reads.has(name) ? null : `${name} is not read on this model`;
   }
-  if (r.op !== OP_SETGET) return "only reads and SETGET writes are ever sent";
+  if (r.op === OP_START) {
+    if (PUT_KEYS.get(k) !== "mode" || !spec.writes.has("mode")) return "not a message this app sends";
+    return r.payload.length === 2 && Object.values(MODE_INDEX).includes(r.payload[0]) && r.payload[1] === 0 ? null : "bad listening mode";
+  }
+  if (r.op !== OP_SETGET) return "only reads, SETGET writes and the mode switch are ever sent";
   const name = PUT_KEYS.get(k);
-  if (!name) return "not a message this app sends";
+  if (!name || name === "mode") return "not a message this app sends";
   if (!spec.writes.has(name)) return `${name} is not changed on this model`;
   const p = r.payload;
   switch (name) {
@@ -197,6 +236,7 @@ export function decode(m) {
     case "prompts": return p.length ? { name, patch: { promptsOn: !!((p[0] >> 5) & 1), promptLang: p[0] & 0x1f } } : { name, patch: {} };
     case "sidetone": return p.length >= 2 ? { name, patch: { sidetone: p[1] } } : { name, patch: {} };
     case "autoOff": return p.length ? { name, patch: { autoOff: p[0] } } : { name, patch: {} };
+    case "mode": return p.length ? { name, patch: { modeIndex: p[0], noise: p[0] === 0 ? "anc" : p[0] === 1 ? "ambient" : "custom" } } : { name, patch: {} };
     case "notifications": return { name, patch: {} };
     default: return null;
   }

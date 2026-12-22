@@ -53,6 +53,12 @@ export const SONY_SPECS = {
     dialect: "v2", battery: "dual", case: true, ncVariant: 0x15, source: "gadgetbridge",
     caps: ["noise", "eqFull", "dsee", "s2c", "buttons", "ncButton", "pauseOff", "autoOff", "powerOff"],
   },
+  // The XM6-generation earbuds: the XM6's noise-control type (0x19) and 10-band EQ. Capabilities from BudsLink's
+  // WF-1000XM6 profile (GPL-3.0, read for facts only).
+  wfxm6: {
+    dialect: "v2", battery: "dual", case: true, ncVariant: 0x19, eqTen: true, source: "budslink",
+    caps: ["noise", "eqFull", "dsee", "s2c", "quick", "pauseOff", "autoOff", "voiceGuide", "powerOff"],
+  },
   linkbudss: {
     dialect: "v2", battery: "dual", case: true, ncVariant: 0x15, source: "gadgetbridge",
     caps: ["noise", "eqFull", "dsee", "s2c", "buttons", "ncButton", "quick", "pauseOff", "autoOff", "voiceGuide", "powerOff"],

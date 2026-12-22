@@ -5,6 +5,7 @@ import { eqEditor } from "./eq-editor.js";
 import { profilePicker, profileBands } from "./eq-profiles.js";
 import { EQ_PRESETS, EQ_CUSTOM, BAND_HZ, NC_MODES, TRANSPORT, TRANSPARENCY, BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL, AUTO_OFF, VOLUME_REFRESH } from "../../protocol/soundcore/commands.js";
 import { actions } from "../store.js";
+import { isWindows, soundcoreLdacNote } from "../ldac.js";
 import { scHas, scSpecOf, NC_MODES_LEGACY } from "../../protocol/soundcore/models.js";
 import { eqPresetsFor, autoOffFor } from "../../protocol/soundcore/layouts.js";
 
@@ -48,9 +49,9 @@ export function libertySoundPanel(ctx) {
     }
     const custom = h("button.chip", { type: "button", dataset: { code: EQ_CUSTOM } }, "Custom");
     custom.addEventListener("click", () => sc.eq(EQ_CUSTOM, ctx.store.state.eqBands));
-    presetRow.appendChild(custom);
+    if (hasCap(ctx, "eq")) presetRow.appendChild(custom);
     myRow.innerHTML = "";
-    for (const p of actions.myPresets()) {
+    for (const p of hasCap(ctx, "eq") ? actions.myPresets() : []) {
       const del = h("span.chip-x", { title: "Delete" }, icon("x", 12));
       const b = h("button.chip.chip-mine", { type: "button" }, icon("sparkle", 12), p.name, del);
       b.addEventListener("click", (e) => {
@@ -98,7 +99,7 @@ export function libertySoundPanel(ctx) {
   );
 
   return h("div.panel", {},
-    card("Noise control", "anc", { id: "card-noise" },
+    !has("noise") ? card("Noise control", "anc", { id: "card-noise" }, note("This model has no noise cancelling or transparency mode.")) : card("Noise control", "anc", { id: "card-noise" },
       segmented({
         options: [
           { value: "nc", label: "Noise cancelling", icon: "anc" },
@@ -126,13 +127,13 @@ export function libertySoundPanel(ctx) {
     ),
 
     card("Equalizer", "sound", { id: "card-eq", action: h("button.icon-btn", { type: "button", title: "Back to Soundcore Signature", onclick: () => sc.eq(0, EQ_PRESETS[0].v) }, icon("refresh", 15)) },
-      profiles,
+      has("eq") ? profiles : null,
       h("div.pf-label", {}, "soundcore presets"),
       presetRow,
       myRow,
-      eq.el,
+      has("eq") ? eq.el : null,
       orNull(has("hearId"), showIf(note("HearID is on. Picking a preset or drawing a curve replaces it."), (s) => !!(s.hearId && s.hearId.enabled))),
-      h("div.eq-actions", {},
+      !has("eq") ? null : h("div.eq-actions", {},
         h("button.btn.ghost.sm", { type: "button", onclick: () => { saveBox.classList.add("open"); saveInput.focus(); } }, icon("plus", 14), "Save as my preset"),
         h("span.eq-hint", {}, "Drag points · double-click to zero")),
       saveBox,
@@ -140,6 +141,7 @@ export function libertySoundPanel(ctx) {
 
     orNull(has("ldac") || has("surround") || has("soundLeak") || has("gaming"), card("Sound", "sparkle", { id: "card-quality" },
       orNull(has("ldac"), toggle({ label: "LDAC", sub: (s) => (s.ldac ? "Hi-Res wireless. Dual connection is off while LDAC is on" : "Hi-Res wireless when your source supports it"), iconName: "sparkle", get: (s) => s.ldac, set: (v) => sc.flag("ldac", v) })),
+      orNull(has("ldac") && isWindows(navigator.userAgent), note(soundcoreLdacNote({ model: ctx.store.model, windows: true }))),
       orNull(has("surround"), toggle({ label: "3D surround", sub: "Wider, more spacious stage", iconName: "cube", get: (s) => s.surround, set: (v) => sc.flag("surround", v) })),
       orNull(has("soundLeak"), toggle({ label: "Sound leak compensation", sub: "Keeps the bass full when the fit isn't perfect", iconName: "ear", get: (s) => s.soundLeak, set: (v) => sc.flag("soundLeak", v) })),
       orNull(has("gaming"), toggle({ label: "Gaming mode", sub: "Lower latency for games and video", iconName: "game", get: (s) => s.gamingMode, set: (v) => sc.flag("gamingMode", v) })),
@@ -190,6 +192,7 @@ export function libertyControlsPanel(ctx) {
       cycle("normal", "Normal", "off"),
     )),
     orNull(!has("buttons") && !has("cycle"), card("Controls", "touch", { id: "card-touch" },
+      orNull(has("touchTone"), toggle({ label: "Touch tone", sub: "A soft click when a tap is recognised", iconName: "volume", get: (s) => s.touchTone, set: (v) => sc.flag("touchTone", v) })),
       note("No button or gesture settings are known for this model. Sound and device settings are on the other tabs."))),
   );
 }

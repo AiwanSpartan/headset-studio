@@ -1,8 +1,9 @@
 // State-packet layouts and set-packet bodies for soundcore models other than the Liberty 4 NC.
 // Offsets, command ids and byte-exact examples are from OpenSCQ30 (GPL-3.0) a3953.rs, a3028.rs, a3027.rs and its
 // common packet tests; this is an independent re-implementation. Plain data in, bytes out.
+// The A3949 (P20i / R50i) and A3004 (Q20i) layouts follow OpenSCQ30's a3949.rs and a3004 state_update_packet.rs.
 
-import { AMBIENT, AUTO_OFF, CMD, EQ_CUSTOM, EQ_PRESETS, Set as Set3947, eqBody, decodeSoundModes, decode as decodeA3947 } from "./commands.js";
+import { AMBIENT, AUTO_OFF, CMD, EQ_CUSTOM, EQ_PRESETS, Set as Set3947, eqBody, tenBands, applyDrc, decodeSoundModes, decode as decodeA3947 } from "./commands.js";
 
 const ascii = (b) => String.fromCharCode(...b).replace(/\0/g, "");
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v | 0));
@@ -149,6 +150,59 @@ export const autoOffFor = (layout) => (layout === "a3028"
   ? [{ code: 0, label: "30 min" }, { code: 1, label: "60 min" }, { code: 2, label: "90 min" }, { code: 3, label: "120 min" }]
   : AUTO_OFF);
 
+/* ------------------------------------------------------------------ A3949 (P20i, R50i): no noise control */
+
+export const A3949_OFF = { battery: 2, eqPreset: 32, eqBands: 34, gaming: 71, touchTone: 72 };
+
+export function decodeA3949(b) {
+  const { take, u8 } = reader(b);
+  const host = u8(), twsConnected = u8() === 1;
+  const [batL, batR, chgL, chgR] = take(4);
+  const fwL = ascii(take(5)), fwR = ascii(take(5));
+  const serial = ascii(take(16));
+  const lo = u8(), hi = u8();
+  const bands = take(10);
+  take(11);
+  take(12); // button configuration (not written for this model)
+  take(4);
+  const gamingMode = u8() === 1;
+  const touchTone = u8() === 1;
+  return {
+    host, twsConnected, batteryL: batL, batteryR: batR, chargingL: chgL === 1, chargingR: chgR === 1,
+    firmwareL: fwL, firmwareR: fwR, serial,
+    eqPreset: lo | (hi << 8), eqBands: Array.from(bands.slice(0, 8), (v) => v - 120),
+    ambient: "normal", gamingMode, touchTone,
+  };
+}
+
+/* ------------------------------------------------------------------ A3004 (Q20i) */
+
+export const A3004_OFF = { battery: 0, firmware: 2, serial: 7, eqPreset: 23, eqBands: 25, modes: 35 };
+
+export function decodeA3004(b) {
+  const { take, u8 } = reader(b);
+  const level = u8(), charging = u8() === 1;
+  const fw = ascii(take(5));
+  const serial = ascii(take(16));
+  const lo = u8(), hi = u8();
+  const bands = take(10);
+  const [amb, ncMode, trans, custom] = take(4);
+  return {
+    batteryL: level, chargingL: charging, firmwareL: fw, serial,
+    eqPreset: lo | (hi << 8), eqBands: Array.from(bands.slice(0, 8), (v) => v - 120),
+    ambient: AMBIENT[amb] || "normal", ncMode, transparency: trans, ncCustom: custom,
+  };
+}
+
+/** [02 83] EQ of A3949 and A3004: preset id, the 10-band curve, then its DRC pre-compensated copy. */
+export function eqBodyDrc(presetId, bands8) {
+  const ten = tenBands(presetId, bands8);
+  const byte = (t) => clamp(Math.round(t), -120, 134) + 120;
+  const drc = applyDrc(ten).map(byte);
+  drc[9] = 0;
+  return [presetId & 0xff, presetId >> 8, ...ten.map(byte), ...drc];
+}
+
 /* ------------------------------------------------------------------ requests per layout */
 
 const req = (cmd, body, label, key) => ({ cmd, body, label, key: key || label });
@@ -165,6 +219,15 @@ export function setters(layout) {
     return {
       soundModes: (s) => req(CMD.setSoundModes, modes4Body(s), `sound mode ${s.ambient}`, "soundModes"),
       eq: (id, bands) => req([0x02, 0x81], eqBody8(id, bands), `eq ${id === EQ_CUSTOM ? "custom" : "preset " + id}`, "eq"),
+    };
+  }
+  if (layout === "a3949" || layout === "a3004") {
+    return {
+      // A3949 has no noise control at all, so nothing is built for it.
+      soundModes: (s) => (layout === "a3004" ? req(CMD.setSoundModes, modes4Body(s), `sound mode ${s.ambient}`, "soundModes") : []),
+      eq: (id, bands) => req([0x02, 0x83], eqBodyDrc(id, bands), `eq ${id === EQ_CUSTOM ? "custom" : "preset " + id}`, "eq"),
+      // Game mode has its own command id on A3949 (01 87, not the Liberty 4 NC's 10 85).
+      ...(layout === "a3949" ? { flag: (key, on) => (key === "gamingMode" ? req([0x01, 0x87], [on ? 1 : 0], `${key} ${on ? "on" : "off"}`, "flag." + key) : Set3947.flag(key, on)) } : {}),
     };
   }
   return { soundModes: Set3947.soundModes, eq: (id, bands, hearId) => Set3947.eq(id, bands, hearId) };
@@ -186,6 +249,14 @@ export function decodeLayout(layout, cmd, body, spec) {
   if (layout === "a3028") {
     switch (k) {
       case 0x0101: return { name: "state", patch: decodeA3028(body, { wearing: spec && spec.code === "A3027" }) };
+      case 0x0601: if (body.length >= 4) return { name: "sound mode", patch: { ambient: AMBIENT[body[0]] || "normal", ncMode: body[1], transparency: body[2], ncCustom: body[3] } }; break;
+    }
+    return null;
+  }
+  if (layout === "a3949") return k === 0x0101 ? { name: "state", patch: decodeA3949(body) } : null;
+  if (layout === "a3004") {
+    switch (k) {
+      case 0x0101: return { name: "state", patch: decodeA3004(body) };
       case 0x0601: if (body.length >= 4) return { name: "sound mode", patch: { ambient: AMBIENT[body[0]] || "normal", ncMode: body[1], transparency: body[2], ncCustom: body[3] } }; break;
     }
     return null;

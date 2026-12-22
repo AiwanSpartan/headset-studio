@@ -1,17 +1,18 @@
 // Procedural soundcore over-ear headphones (no logos or text), built from photo references:
-//   "sc-space-one"  Space One (2023): a wide, soft-padded leatherette band in one smooth arc with no exposed sliders, big near-round
-//                   cups with a flat face disc inside a satin metal ring, curved satin-metal arms that wrap round the cup rims
-//                   (power and ANC on the left arm, volume on the right), thick plump pads.
-//   "sc-space-q45"  Space Q45 (2022): a wide ribbed band with short plastic sliders, round aluminium hinges, big oval cups with a flat
-//                   black housing and a glossy ring round the face disc, power/ANC on the left, volume/play/3.5 mm on the right.
-//   "sc-life-q30"   Life Q30 (2020): a chunky plastic band with soft padding, a vertical sleeve at each band end, plump rounded cups with
-//                   a raised disc in a stepped ring and a bronze accent ring, buttons on the cup rims; folds flat.
-// Common to all of them: a band that is one smooth arc (widest above the hinges, curving inward into the cups so the cups tuck in
-// toward the head), cups hung from the arm at their upper rear rim.
+//   "sc-space-one"  Space One (2023): a slim padded band running into thin satin-metal arms, big near-round cups with a flat face
+//                   disc inside a satin metal ring, a satin-metal trim that wraps round the cup rims (power and ANC on the left,
+//                   volume on the right), thick plump pads.
+//   "sc-space-q45"  Space Q45 (2022): a wide padded band tapering into thin metal sliders, big oval cups with a flat black housing
+//                   and a glossy ring round the face disc, power/ANC on the left, volume/play/3.5 mm on the right.
+//   "sc-life-q30"   Life Q30 (2020): a plastic band with soft padding and broad arms, plump rounded cups with a raised disc in a
+//                   stepped ring and a bronze accent ring, buttons on the cup rims; folds flat.
+// Common to all of them: band and arms are one smooth arc that runs into the top of the cups (headband-arc.js), with the cups
+// tucked in toward the head.
 // Same returned API as createHeadphones() in headphones.js.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { oval, ovalDisc, sweep, touchPanelMaterial } from "./headphones.js";
+import { buildHeadbandArc } from "./headband-arc.js";
 import { grainTexture, leatherTexture, fabricTexture } from "./textures.js";
 
 /* ------------------------------------------------------------------ finishes */
@@ -37,35 +38,34 @@ const FINISHES = {
 /* ------------------------------------------------------------------ variants */
 
 const VARIANTS = {
-  // Space One: a slim tubular band with a short darker end sleeve, a satin metal arm that widens into a teardrop trim round the
-  // cup's outer face, big deep oval cups with a flat face disc.
+  // Space One: a slim padded band, a satin metal arm that widens into a teardrop trim round the cup's outer face, big oval cups
+  // with a flat face disc.
   "sc-space-one": {
     touch: false, led: "rim", ctrlSide: "L", fold: true,
-    cup: { a: 0.43, b: 0.5, n: 2.0, depth: 0.27, bevel: 0.13, bevelSize: 0.06, taper: 0.14, faceFrac: 0.9, dome: 0.004, ring: 0.012, padD: 0.26, padW: 0.21, seam: 0, trim: true },
-    rig: { RX: 1.0, RY: 0.74, CY: 0.5, phi: 0.5, La: 0.17, tilt: 0.12 },
-    band: { kind: "tube" },
-    arm: { width: 0.085, yoke: 0.085, thick: 0.065, t0: Math.PI / 2 + 0.04, t1: Math.PI / 2 - 0.02, boss: 0, slider: 1, head: 0, n: 2.2, yokeMetal: true, hidden: true },
-    shield: [0.4, 0.76, 0.66],
+    cup: { a: 0.405, b: 0.49, n: 2.05, depth: 0.12, bevel: 0.11, bevelSize: 0.07, taper: 0.14, faceFrac: 0.9, dome: 0.004, ring: 0.012, padD: 0.22, padW: 0.21, seam: 0, trim: true },
+    frame: { topY: 1.2, CY: 0.34, cupX: 0.52, cupY: -0.55, tilt: 0.17, attach: 0.52, tongue: 0, footY: 0.3 },
+    band: { width: 0.2, thick: 0.13, footWidth: 0.17, footThick: 0.12 },
+    arm: { width: 0.085, thick: 0.055, join: 0.05 },
+    shield: [0.42, 0.78, 0.68],
   },
-  // Q45: a wide, thick band with broad flat side sections tapering to rounded ends, one short polished rod into the cup top,
-  // large near-round cups with a wide smooth shoulder and a raised round disc inside a polished ring; buttons on the disc edge.
+  // Q45: a wide padded band tapering into a thin polished slider that runs into the cup top, large near-round cups with a wide
+  // smooth shoulder and a raised round disc inside a polished ring; buttons on the disc edge.
   "sc-space-q45": {
     touch: false, led: "rim", ctrlSide: "L", fold: true,
-    cup: { a: 0.43, b: 0.46, n: 2.05, depth: 0.21, bevel: 0.12, bevelSize: 0.055, taper: 0.08, faceFrac: 0.93, dome: 0.004, ring: 0.012, padD: 0.26, padW: 0.21, seam: 0.5, disc: { frac: 0.62, h: 0.05, ring: "gloss" } },
-    rig: { RX: 1.0, RY: 0.74, CY: 0.5, phi: 0.5, La: 0.15, tilt: 0.12 },
-    band: { kind: "q45" },
-    arm: { width: 0.055, yoke: 0.055, thick: 0.055, t0: Math.PI / 2 + 0.03, t1: Math.PI / 2 - 0.03, boss: 0, slider: 1, head: 0, n: 2, polished: true },
-    shield: [0.38, 0.76, 0.64],
+    cup: { a: 0.4, b: 0.48, n: 2.05, depth: 0.11, bevel: 0.1, bevelSize: 0.07, taper: 0.08, faceFrac: 0.93, dome: 0.004, ring: 0.012, padD: 0.22, padW: 0.21, seam: 0.5, disc: { frac: 0.62, h: 0.045, ring: "gloss" } },
+    frame: { topY: 1.2, CY: 0.34, cupX: 0.52, cupY: -0.55, tilt: 0.17, attach: 0.5, tongue: 0, footY: 0.3 },
+    band: { width: 0.34, thick: 0.095, footWidth: 0.25, footThick: 0.085, cush: 0.05 },
+    arm: { width: 0.095, thick: 0.05, join: 0.08, metal: true },
+    shield: [0.41, 0.77, 0.66],
   },
-  // Life Q30: a slim padded band widening into broad flat side sections, a short black socket into the cup top, big deep cups with a
-  // raised disc inside a bronze ring.
+  // Life Q30: a padded band running into broad plastic arms, big cups with a raised disc inside a bronze ring.
   "sc-life-q30": {
     touch: false, led: "rim", ctrlSide: "L", fold: true,
-    cup: { a: 0.43, b: 0.48, n: 2.1, depth: 0.23, bevel: 0.13, bevelSize: 0.06, taper: 0.18, faceFrac: 0.9, dome: 0.004, ring: 0.012, padD: 0.26, padW: 0.2, seam: 0.46, disc: { frac: 0.7, h: 0.05, ring: "bronze" } },
-    rig: { RX: 1.0, RY: 0.74, CY: 0.5, phi: 0.5, La: 0.15, tilt: 0.13 },
-    band: { kind: "q30" },
-    arm: { width: 0.13, yoke: 0.13, thick: 0.13, t0: Math.PI / 2 + 0.03, t1: Math.PI / 2 - 0.03, boss: 0, slider: 1, head: 0, n: 2, hidden: true },
-    shield: [0.4, 0.76, 0.66],
+    cup: { a: 0.39, b: 0.48, n: 2.1, depth: 0.11, bevel: 0.11, bevelSize: 0.07, taper: 0.18, faceFrac: 0.9, dome: 0.004, ring: 0.012, padD: 0.22, padW: 0.2, seam: 0.46, disc: { frac: 0.7, h: 0.045, ring: "bronze" } },
+    frame: { topY: 1.2, CY: 0.34, cupX: 0.52, cupY: -0.55, tilt: 0.17, attach: 0.52, tongue: 0.2 },
+    band: { width: 0.24, thick: 0.085, footWidth: 0.25, footThick: 0.08, cush: 0.055 },
+    arm: { width: 0.17, thick: 0.075 },
+    shield: [0.42, 0.77, 0.67],
   },
 };
 
@@ -112,62 +112,6 @@ function discOf(fn, sa, sb, zFn, { rings = 14, seg = 120 } = {}) {
     for (let i = 0; i < seg; i++) {
       const j = (i + 1) % seg;
       idx.push(o0 + i, o1 + i, o1 + j, o0 + i, o1 + j, o0 + j);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-/**
- * Sweep a rounded-rectangle section along a 3D path with a controllable roll. The section's width axis S turns
- * from "across the band" (z) to "along the cup" (x) as twist(u) goes 0 -> pi/2, so the flat arm turns into the
- * yoke that hugs the cup wall. thick is measured along U, width along S.
- */
-function sweepPath(curve, { u0 = 0, u1 = 1, steps = 120, around = 24, width, thick, n = 4, twist = () => 0 }) {
-  const pos = [], uv = [], idx = [];
-  const X = new THREE.Vector3(1, 0, 0);
-  const ring = (u) => {
-    const P = curve.getPointAt(u);
-    const T = curve.getTangentAt(u).normalize();
-    let N0 = new THREE.Vector3().crossVectors(T, X);
-    if (N0.lengthSq() < 1e-6) N0.set(0, 0, 1);
-    N0.normalize();
-    const N1 = new THREE.Vector3().crossVectors(T, N0).normalize();
-    const al = twist(u);
-    const S = N0.clone().multiplyScalar(Math.cos(al)).addScaledVector(N1, Math.sin(al)).normalize();
-    const U = new THREE.Vector3().crossVectors(T, S).normalize();
-    return { P, S, U, w: width(u) / 2, h: thick(u) / 2 };
-  };
-  for (let i = 0; i <= steps; i++) {
-    const u = u0 + ((u1 - u0) * i) / steps;
-    const { P, S, U, w, h } = ring(u);
-    for (let j = 0; j < around; j++) {
-      const q = oval(h, w, n, (j / around) * Math.PI * 2);
-      const v = P.clone().addScaledVector(U, q.x).addScaledVector(S, q.y);
-      pos.push(v.x, v.y, v.z);
-      uv.push((i / steps) * 4, j / around);
-    }
-  }
-  for (let i = 0; i < steps; i++) {
-    for (let j = 0; j < around; j++) {
-      const a = i * around + j, b = i * around + ((j + 1) % around);
-      const c = (i + 1) * around + j, d = (i + 1) * around + ((j + 1) % around);
-      idx.push(a, c, b, b, c, d);
-    }
-  }
-  // End caps: a fan to the section's centre.
-  for (const [i, flip] of [[0, true], [steps, false]]) {
-    const u = u0 + ((u1 - u0) * i) / steps;
-    const { P } = ring(u);
-    const c = pos.length / 3;
-    pos.push(P.x, P.y, P.z); uv.push(0.5, 0.5);
-    for (let j = 0; j < around; j++) {
-      const a = i * around + j, b = i * around + ((j + 1) % around);
-      if (flip) idx.push(c, a, b); else idx.push(c, b, a);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -608,141 +552,37 @@ export function createSoundcoreHeadphones(variant = "sc-space-one", finish = "bl
     (partMats[part] ||= new Set()).add(mesh.material);
     return mesh;
   };
-  const { RX, RY, CY, phi, La, tilt } = V.rig;
-  const zb = 0; // the band sits in the same plane as the cups
-
-  /* ---------------- headband: one smooth arc, widest above the hinges, curving inward into the cups ---------------- */
-  const span = Math.PI + 2 * phi;
-  const arcP = (s) => { const th = Math.PI + phi - s * span; return new THREE.Vector3(RX * Math.cos(th), CY + RY * Math.sin(th), 0); };
-  const arcT = (s) => { const th = Math.PI + phi - s * span; return new THREE.Vector3(RX * Math.sin(th), -RY * Math.cos(th), 0).normalize(); };
-  const sub = (s0, s1) => ({ getPoint: (s) => arcP(s0 + (s1 - s0) * s), getTangent: (s) => arcT(s0 + (s1 - s0) * s) });
-  const crown = (s) => Math.pow(Math.sin(s * Math.PI), 0.75);
-  const B = V.band;
-  const arcCurve = new THREE.CatmullRomCurve3(Array.from({ length: 241 }, (_, i) => arcP(i / 240)), false, "centripetal");
-  const ZH = new THREE.Vector3(0, 0, 1);
-  const bandFrame = (u) => {
-    const P = arcCurve.getPointAt(u), T = arcCurve.getTangentAt(u).normalize();
-    return { P, S: ZH, U: new THREE.Vector3().crossVectors(T, ZH).normalize() };
-  };
-  const endTaper = (m, ge) => (m >= ge ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((ge - m) / ge, 2))));
-  const mm = (g) => Math.min(g, 1 - g);
-  const PROFILES = {
-    // Space One: a slim tube of near-constant thickness.
-    tube: { n: 2.1, w: (g) => lerp(0.165, 0.19, crown(g)), t: () => 0.155 },
-    // Q45: wide and thick, broad flat side sections tapering to rounded ends.
-    q45: { n: 2.7, w: (g) => lerp(0.44, 0.48, crown(g)) * (0.4 + 0.6 * endTaper(mm(g), 0.075)), t: (g) => 0.155 * (0.78 + 0.22 * endTaper(mm(g), 0.075)) },
-    // Q30: a slimmer padded crown widening into flat side sections.
-    q30: { n: 2.4, w: (g) => lerp(0.37, 0.26, smooth(0.05, 0.3, mm(g))) * (0.45 + 0.55 * endTaper(mm(g), 0.06)), t: (g) => lerp(0.1, 0.17, smooth(0.05, 0.3, mm(g))) * (0.8 + 0.2 * endTaper(mm(g), 0.06)) },
-  };
-  const PR = PROFILES[B.kind];
-  const band = reg(new THREE.Mesh(sweepFramed(bandFrame, { steps: 240, around: 40, n: PR.n, width: PR.w, thick: PR.t }), role(M.band.clone(), "band")), "headband");
-  const headband = new THREE.Group();
-  headband.name = "headband";
-  const padGroup = new THREE.Group();
-  headband.add(band, padGroup);
-  if (B.kind === "tube") {
-    // A short, darker sleeve at each end of the tube.
-    for (const [u0, u1] of [[0, 0.05], [0.95, 1]]) {
-      const sl = reg(new THREE.Mesh(sweepFramed(bandFrame, { u0, u1, steps: 14, around: 40, n: PR.n, width: (u) => PR.w(u) * 1.045, thick: (u) => PR.t(u) * 1.05 }), role(M.bandPad.clone(), "bandPad")), "headband");
-      headband.add(sl);
-    }
-  }
-  headband.position.z = zb;
+  /* ---------------- headband and arms: one smooth arc from cup to cup (headband-arc.js) ---------------- */
+  const F = V.frame;
+  const { headband, padGroup, arms } = buildHeadbandArc({
+    frame: F, cup: V.cup, band: V.band, arm: V.arm, reg,
+    materials: {
+      band: role(M.band.clone(), "band"), bandPad: role(M.bandPad.clone(), "bandPad"),
+      arm: V.arm.metal ? role(M.slider.clone(), "slider") : role(M.arm.clone(), "arm"),
+    },
+  });
   root.add(headband);
 
-  /* ---------------- per side: hinge block, arm, yoke, cup ---------------- */
-  const Fp = new THREE.Vector3(RX * Math.cos(phi), CY - RY * Math.sin(phi), zb); // band foot (right side)
-  const tvec = new THREE.Vector3(-RX * Math.sin(phi), -RY * Math.cos(phi), 0).normalize(); // arm direction (down + inward)
-  const tiltAng = Math.atan2(-tvec.x, -tvec.y); // arm lean from vertical, inward at the bottom
+  /* ---------------- per side: arm and cup ---------------- */
   const sides = {};
   for (const side of ["L", "R"]) {
     const dir = side === "R" ? 1 : -1;
     const sideGroup = new THREE.Group();
     root.add(sideGroup);
     const cup = buildCup(side, V, M, partMats, variant);
-    const C = V.cup;
-    const W = V.arm;
+    const { upper, lower, apos, armBase } = arms[side];
+    sideGroup.add(upper);
 
-    // Contour of the yoke: follows the upper rear of the cup wall, a little outside it.
-    const wmid = cup.OUTER_Z * 0.52;
-    const off = W.thick / 2 + 0.012;
-    const kz = cup.taperAt(wmid);
-    const contour = [];
-    const t0 = W.t0, t1 = W.t1, nC = 10;
-    for (let i = 0; i < nC; i++) {
-      const tt = lerp(t0, t1, i / (nC - 1));
-      const q = cup.fn(tt, ((cup.EDGE_A + off) / C.a) * kz, ((C.b + C.bevelSize + off) / C.b) * kz); // (u rear, v up)
-      contour.push(q);
-    }
-    const rz = (x, y, ang) => new THREE.Vector2(x * Math.cos(ang) - y * Math.sin(ang), x * Math.sin(ang) + y * Math.cos(ang));
-    // Right-hand coordinates first; the left side is mirrored in x.
-    const A = Fp.clone().addScaledVector(tvec, La);
-    A.z = -contour[0].x;
-    const o0 = rz(wmid, contour[0].y, -tilt);
-    const Cxy = new THREE.Vector2(A.x - o0.x, A.y - o0.y);
-    const pts = [Fp.clone(), Fp.clone().addScaledVector(tvec, La * 0.5)];
-    pts[1].z = lerp(Fp.z, A.z, 0.15);
-    for (const q of contour) {
-      const r = rz(wmid, q.y, -tilt);
-      pts.push(new THREE.Vector3(Cxy.x + r.x, Cxy.y + r.y, -q.x));
-    }
-    const mx = (v) => new THREE.Vector3(v.x * dir, v.y, v.z);
-    const path = new THREE.CatmullRomCurve3(pts.map(mx), false, "centripetal");
-    const total = path.getLength();
-    const Apos = mx(A);
-    const uA = Math.min(0.9, Fp.distanceTo(A) / total * 1.04);
-    // Arm profile: wide at the hinge, waisted, then a flare where it meets the cup.
-    const widthF = (u) => lerp(W.width, W.yoke * 0.92, smooth(0, uA, u)) * (1 - 0.25 * smooth(uA, 1, u)) + W.head * smooth(0.7, 0.97, u);
-    const thickF = (u) => W.thick * (1 - 0.15 * smooth(uA, 0.7, u)) * (1 + 0.3 * smooth(0.86, 0.98, u));
-    const twistF = (u) => (Math.PI / 2) * smooth(uA * 0.96, uA + (1 - uA) * 0.55, u);
-    const armMat = role(M.arm.clone(), "arm");
-    const sliderMat = role(M.slider.clone(), "slider");
-    const piece = (u0, u1, steps, parent, shift, { mat = armMat, wm = 1, tm = 1 } = {}) => {
-      const g = sweepPath(path, { u0, u1, steps, width: (u) => widthF(u) * wm, thick: (u) => thickF(u) * tm, n: W.n || 4.5, twist: twistF });
-      if (shift) g.translate(shift.x, shift.y, shift.z);
-      const m = reg(new THREE.Mesh(g, mat), "headband");
-      parent.add(m);
-      return m;
-    };
-
-    // Static stub from the hinge: a plastic sleeve, then the exposed slider.
-    const uSleeve = Math.min(uA * 0.5, 0.16);
-    const stubA = piece(0, uSleeve, 16, sideGroup, null);
-    const stubB = piece(uSleeve - 0.003, Math.min(1, uA + 0.07), 40, sideGroup, null, { mat: W.hidden ? armMat : sliderMat, wm: W.slider, tm: W.hidden ? 1 : 0.9 });
-    // Detent ribs along the slider.
-    const ribGeo = new RoundedBoxGeometry(0.004, 0.006, 0.07, 1, 0.0015);
-    const ribs = new THREE.Group();
-    const nRib = 5;
-    for (let i = 0; i < nRib; i++) {
-      const u = lerp(uSleeve + 0.03, uA - 0.015, i / (nRib - 1));
-      const P = path.getPointAt(u), T = path.getTangentAt(u);
-      const rib = new THREE.Mesh(ribGeo.clone().scale(1, 1, (W.width * W.slider) / 0.07 * 0.55), M.dark);
-      rib.position.copy(P).add(new THREE.Vector3(dir * (W.thick * 0.8 * 0.5 + 0.0005), 0, 0));
-      rib.rotation.z = Math.atan2(-T.x, T.y);
-      ribs.add(rib);
-    }
-
-    const knuckle = new THREE.Group(); // (no separate joint block on these models)
-
-    // Mount: the yoke plus the cup, hanging from the arm; slides down to extend and turns to fold flat.
+    // Mount: the lower arm plus the cup; slides down to extend and turns to fold flat.
     const mount = new THREE.Group();
-    mount.position.copy(Apos);
+    mount.position.copy(apos);
     sideGroup.add(mount);
-    const yoke = piece(Math.max(0, uA - 0.05), 1, 64, mount, Apos.clone().multiplyScalar(-1));
-    const E = path.getPointAt(0.985);
-    let boss = null;
-    if (variant === "sc-life-q30") {
-      // The short black socket that runs into the cup top.
-      boss = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.082, 0.13, 36), role(M.dark.clone(), "button")), "headband");
-      boss.position.copy(E).sub(Apos).add(new THREE.Vector3(0, 0.0, 0));
-      boss.rotation.z = -dir * tilt;
-      mount.add(boss);
-    }
+    mount.add(lower);
 
     // Cup, tilted so its bottom tucks in toward the head.
     const tiltGroup = new THREE.Group();
-    tiltGroup.position.set(dir * Cxy.x - Apos.x, Cxy.y - Apos.y, -Apos.z);
-    tiltGroup.rotation.z = -dir * tilt;
+    tiltGroup.position.set(dir * F.cupX - apos.x, F.cupY - apos.y, -apos.z);
+    tiltGroup.rotation.z = -dir * F.tilt;
     cup.group.rotation.y = dir * Math.PI / 2;
     tiltGroup.add(cup.group);
     mount.add(tiltGroup);
@@ -751,10 +591,7 @@ export function createSoundcoreHeadphones(variant = "sc-space-one", finish = "bl
     shieldAnchor.rotation.y = -Math.PI / 2;
     shieldAnchor.position.set(0, 0, 0.1);
     cup.group.add(shieldAnchor);
-    sides[side] = {
-      ...cup, dir, sideGroup, mount, tiltGroup, stub: stubA, stubB, knuckle, slider: stubB, yoke, shieldAnchor, shieldSize: V.shield,
-      armBase: new THREE.Vector3(tvec.x * dir, tvec.y, 0), apos: Apos.clone(),
-    };
+    sides[side] = { ...cup, dir, sideGroup, mount, tiltGroup, shieldAnchor, shieldSize: V.shield, armBase, apos };
   }
 
   root.position.y = 0.05;
@@ -770,7 +607,7 @@ export function createSoundcoreHeadphones(variant = "sc-space-one", finish = "bl
   let thump = 0;
   const Vv = (x, y, z) => new THREE.Vector3(x, y, z);
   const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-  const topY = CY + RY;
+  const topY = F.topY;
   const cs = V.ctrlSide, os = cs === "L" ? "R" : "L";
   const touchSide = sides.R;
 
@@ -807,7 +644,7 @@ export function createSoundcoreHeadphones(variant = "sc-space-one", finish = "bl
       },
       mics: () => sides[os].shellGroup.localToWorld(Vv(0.0, sides[os].edgeB * 0.82, sides[os].OUTER_Z * 0.5)),
       cushion: () => sides.L.cushionGroup.localToWorld(Vv(0, sides.L.edgeB - 0.05, -0.05)),
-      headband: () => Vv(0, topY + 0.05, zb).applyMatrix4(root.matrixWorld),
+      headband: () => Vv(0, topY + 0.05, 0).applyMatrix4(root.matrixWorld),
       driver: () => sides.R.driverGroup.localToWorld(Vv(0, 0.12, 0)),
     },
     finishes: finishOrder,
