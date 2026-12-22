@@ -7,9 +7,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { unpack } from "../src/renderer/scene/mesh-pack.js";
-import { MODELS } from "../src/renderer/models.js";
+import { MODELS, canConnect, unsupportedModels } from "../src/renderer/models.js";
 import { comparison, compareSupport, esc, previewHtml, settingsHtml } from "../src/site/comparison.js";
-import { demoOnly } from "../src/site/desktop-settings.js";
 import { SHOWCASE } from "../src/site/showcase.js";
 
 // Reuse the app's incremental bake, including its source hash check. Only
@@ -47,7 +46,8 @@ for (const f of ["draco_decoder.wasm", "draco_wasm_wrapper.js", "draco_decoder.j
 
 // Only group models with the same artwork, options, status and phone evidence.
 // Keep every model ID for the brand counts, name search and 3D viewer.
-const models = Object.values(MODELS).filter((m) => !/generic/.test(m.id));
+// Models the app can't connect to are only named in a short list below the cards.
+const models = Object.values(MODELS).filter((m) => !/generic/.test(m.id) && canConnect(m.id));
 const cards = [];
 for (const { brand, ids } of SHOWCASE) {
   const drivers = new Set(ids.map((id) => MODELS[id]?.driver));
@@ -70,7 +70,7 @@ const cardHtml = ({ brand, review, members, rank }) => {
   const m = members[0];
   const picture = `img/model-${m.scene}.webp`;
   if (!existsSync("site/" + picture)) throw new Error(`Missing ${picture}`);
-  const badge = { Verified: "ok", "Demo only": "demo", "Read-only": "readonly" }[review.status] || "";
+  const badge = { Verified: "ok", "Read-only": "readonly" }[review.status] || "";
   const kind = m.kind === "earbuds" ? "Earbuds" : m.scene === "jbl-tune-on" ? "On-ear" : "Over-ear";
   const name = members.map((item) => item.name).join(" / ");
   const title = members.map((item) => `<span>${esc(item.name)}</span>`).join(" / ");
@@ -96,8 +96,15 @@ const section = (id, title, list) => {
 };
 const sections = [
   ...section("adjustable", "Adjustable settings", cards.filter((card) => card.review.total)),
-  ...section("limited", "Limited support", cards.filter((card) => !card.review.total)),
+  ...section("limited", "Read-only", cards.filter((card) => !card.review.total)),
 ];
+const off = Map.groupBy(unsupportedModels(), (m) => m.brand);
+sections.push('      <details class="not-supported" id="not-supported">',
+  `        <summary>Not supported yet <small>${unsupportedModels().length}</small></summary>`,
+  "        <p>Headset Studio can’t connect to these. Use their own app.</p>",
+  "        <ul>",
+  ...[...off].map(([brand, list]) => `          <li><b>${esc(brand)}</b> ${list.map((m) => `<span data-id="${m.id}">${esc(m.name.replace(`${brand} `, ""))}</span>`).join(", ")}</li>`),
+  "        </ul>", "      </details>");
 // Give updated scripts and styles new cache keys on GitHub Pages.
 const filled = page.replace(/(<!-- cards -->)[\s\S]*?([ \t]*<!-- \/cards -->)/, (_, a, b) => [a, ...sections, b].join(nl))
   .replace(/"(style\.css|main\.js|viewer\.js)(?:\?v=[a-f0-9]+)?"/g, (_, file) => {
@@ -109,6 +116,6 @@ if (filled !== page) writeFileSync("site/index.html", filled);
 console.log(`site/index.html: ${models.length} models in ${cards.length} comparisons`);
 
 // Retain the compact catalogue for tools consuming the public JSON.
-const catalogue = models.map((m) => ({ id: m.id, n: m.name, b: m.brand, k: m.kind, s: m.scene, v: m.status === "verified", d: demoOnly(m) }));
+const catalogue = models.map((m) => ({ id: m.id, n: m.name, b: m.brand, k: m.kind, s: m.scene, v: m.status === "verified", d: false }));
 writeFileSync("site/catalogue.json", JSON.stringify(catalogue));
 console.log(`site/catalogue.json: ${catalogue.length} models`);

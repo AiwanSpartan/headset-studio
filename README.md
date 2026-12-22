@@ -6,7 +6,7 @@ Control your Bluetooth headphones, earbuds and USB gaming headsets from Windows.
 
 ## Install
 
-Headset Studio is free, open source and unofficial. It runs on **Windows 10 or 11 (64-bit)**. [Check that your headphones are listed](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) first: some models are demo only.
+Headset Studio is free, open source and unofficial. It runs on **Windows 10 or 11 (64-bit)**. [Check that your headphones are listed](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) first: some popular models aren’t supported yet.
 
 | Choice | Who it’s for | Updates itself | What happens |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ Get-FileHash "$HOME\Downloads\Headset-Studio-Setup.exe"
 
 ## Supported devices
 
-[Search for your model](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) to compare Headset Studio features with your phone app. **Adjustable settings** lists models you can control. **Limited support** covers read-only and demo models. Search checks both sections, including names that share a card.
+[Search for your model](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) to compare Headset Studio features with your phone app. **Adjustable settings** lists models you can control. **Read-only** lists models that only show information. Models the app can’t connect to are named under **Not supported yet**.
 
 See the [device table](docs/technical-reference.md#supported-devices) for model and firmware limitations.
 
@@ -51,7 +51,7 @@ See the [device table](docs/technical-reference.md#supported-devices) for model 
 | **Verified** | We’ve tested the **Sony WH-1000XM6** and **soundcore Liberty 4 NC** on real hardware. |
 | **Experimental** | Some controls may work. The model still needs testing on real hardware. |
 | **Read-only** | You can check information such as battery level or firmware version. Settings stay unchanged. |
-| **Demo only** | You can explore a simulated headset. Changes stay in the demo. |
+| **Not supported** | The app recognises the name but can’t connect. These models have no demo. |
 
 ## Things to try
 

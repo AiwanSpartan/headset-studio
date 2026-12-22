@@ -14,8 +14,9 @@ Tested on real hardware:
 
 Experimental: about 130 more models from Sony, soundcore, Samsung, JBL, Bose, Google, Nothing, Huawei, realme, OnePlus,
 Sennheiser, EarFun and others, including USB gaming headsets. These haven't been tested on real hardware, so some settings may not work.
-Other models are read-only or demo only, including AirPods and Xiaomi. The app labels every model Verified, Experimental,
-Read-only or Demo only, so you can check yours before you connect. You can try any model as a demo without owning it.
+Another 13 models are read-only: the app shows their battery and details but can't change settings. AirPods, Xiaomi and Redmi
+earbuds and some other models aren't supported. The app labels every listed model Verified, Experimental or Read-only, so you can
+check yours before you connect. You can try any listed model as a demo without owning it.
 
 What you can do:
 • Switch noise cancelling, ambient sound and transparency, and set the ambient level

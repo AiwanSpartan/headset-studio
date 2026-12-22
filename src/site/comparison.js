@@ -5,7 +5,7 @@ export function comparison(m) {
   const desktop = desktopSettings(m);
   const phone = phoneSettings(m.id);
   const total = Object.keys(desktop).length;
-  const status = demoOnly(m) ? "Demo only" : !total ? "Read-only" : m.status === "verified" ? "Verified" : "Experimental";
+  const status = demoOnly(m) ? "Not supported" : !total ? "Read-only" : m.status === "verified" ? "Verified" : "Experimental";
   const shared = phone.features.filter((key) => key in desktop);
   const missing = phone.features.filter((key) => !(key in desktop));
   // Absence from a guide doesn't establish exclusivity. Only count the
@@ -35,8 +35,8 @@ export function compareSupport(a, b) {
     b.total - a.total || (b.status === "Read-only") - (a.status === "Read-only");
 }
 
-export function previewHtml({ desktop, total, status }) {
-  if (!total) return `<p class="feature-preview">${status === "Demo only" ? "Explore simulated settings in the demo." : "View device information without changing settings."}</p>`;
+export function previewHtml({ desktop, total }) {
+  if (!total) return `<p class="feature-preview">View device information without changing settings.</p>`;
   const choices = ["noise", desktop.custom ? "custom" : "eq", "conversation", "spatial", "gestures", "tone", "ambient", "side", "wear"];
   const keys = [...new Set([...choices, ...Object.keys(desktop)])].filter((key) => key in desktop).slice(0, 3);
   const short = {
@@ -58,8 +58,7 @@ export function settingsHtml(name, review) {
   const headline = gap === null ? "No companion app · N/A" :
     `<span>${shared.length}/${count} shared</span><strong>${gap}% features limited to phone app</strong>`;
   const meter = gap === null ? "" : `<span class="coverage-track" aria-hidden="true" style="--coverage:${100 - gap}%"></span>`;
-  const note = status === "Demo only" ? "The demo simulates settings. It cannot change your headset." :
-    status === "Read-only" ? "Headset Studio can read device information but cannot change settings." :
+  const note = status === "Read-only" ? "Headset Studio can read device information but cannot change settings." :
     status === "Experimental" ? "Experimental controls depend on firmware and still need hardware testing." :
     "Tested on hardware. Some controls depend on firmware and how the headset is worn.";
   const basis = gap === null ? "This model isn’t listed as compatible, so there’s no phone comparison." :

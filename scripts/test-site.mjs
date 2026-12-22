@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
-import { MODELS } from "../src/renderer/models.js";
+import { MODELS, canConnect, unsupportedModels } from "../src/renderer/models.js";
 import { comparison, esc, previewHtml, settingsHtml } from "../src/site/comparison.js";
 import { SHOWCASE } from "../src/site/showcase.js";
 import { JOBS } from "../src/site/mesh-bake-entry.js";
@@ -12,11 +12,15 @@ import { cachedKeys, exportGeometry, importGeometry } from "../src/renderer/scen
 
 const page = readFileSync("site/index.html", "utf8");
 const catalogue = JSON.parse(readFileSync("site/catalogue.json"));
-const ids = Object.keys(MODELS).filter((id) => !id.includes("generic")).sort();
+const ids = Object.keys(MODELS).filter((id) => !id.includes("generic") && canConnect(id)).sort();
 assert.deepEqual(catalogue.map((m) => m.id).sort(), ids);
 assert.doesNotMatch(page, /≈|phone only|windows controls?/i);
 const sections = page.split('<section class="device-group" id="').slice(1);
 assert.deepEqual(sections.map((s) => s.split('"')[0]), ["adjustable", "limited"]);
+// Models the app can't connect to have no card, only a line in the closing list.
+const off = [...page.split('id="not-supported"')[1].split("</details>")[0].matchAll(/<span data-id="([^"]+)">/g)].map((m) => m[1]);
+assert.deepEqual(off.sort(), unsupportedModels().map((m) => m.id).sort());
+assert.doesNotMatch(page, /demo only/i);
 const seen = [];
 const grouped = [];
 let scored = 0;
@@ -52,7 +56,7 @@ for (const section of sections) {
       assert(r.phone.links.length && r.phone.links.every((link) => new URL(link).protocol === "https:"), id);
       assert.deepEqual([...r.shared, ...r.missing].sort(), [...r.phone.features].sort(), id);
       assert.deepEqual([...r.shared, ...r.studio, ...r.other].sort(), Object.keys(r.desktop).sort(), id);
-      assert.equal(!r.total, ["Demo only", "Read-only"].includes(r.status), id);
+      assert.equal(!r.total, r.status === "Read-only", id);
       if (r.phone.features.length) {
         assert.equal(r.gap, Math.round(100 * r.missing.length / r.phone.features.length), id);
         assert(html.includes(`${r.gap}% features limited to phone app`), id);
@@ -81,7 +85,8 @@ assert.equal(check("tune-760nc").gap, null);
 assert(check("tune-770nc").missing.includes("custom"));
 assert.equal(check("px7s2").status, "Read-only");
 assert.equal(check("px7s3").total, 2);
-assert.equal(check("redmi-buds-6").status, "Demo only");
+assert.equal(check("redmi-buds-6").status, "Not supported");
+assert(!ids.includes("redmi-buds-6"));
 console.log(`${ids.length} models, ${grouped.length} groups of matching models, ${scored} scored`);
 
 // Build against the shipped geometry. Any missed cache key would force a

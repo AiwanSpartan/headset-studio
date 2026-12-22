@@ -49,5 +49,5 @@ The Store signs the package itself, so no certificate is needed, and the Store h
 3. Submit. Certification usually takes 1–3 business days.
 
 The Store refuses versions that start with 0, so `scripts/store-version.cjs` numbers the package one major version ahead of
-`package.json`: app 0.4.1 is Store package 1.4.1.0. The app still shows its own version. Each submission needs a higher version
+`package.json`: for example, app 0.4.2 is Store package 1.4.2.0. The app still shows its own version. Each submission needs a higher version
 than the last.

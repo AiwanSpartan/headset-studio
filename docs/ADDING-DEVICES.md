@@ -133,6 +133,8 @@ For a model in an existing family, step 1 below may be all the code you need. Fo
    - Add the model to `MODELS` with `name`, `brand`, `kind` (`headphones` or `earbuds`), `driver`, `scene`,
      a `match` regex for its Bluetooth name, and `status: "experimental"`.
    - Add `preview: true` once it has its own detailed 3D model, so it appears in the home carousel and demo.
+   - A model the app can't really connect to (`demoOnly`, or `link: null`) is never listed or offered as a demo. Its simulator and
+     tests can stay in the project, and the app says "Not supported" when it sees the name.
    - For a new family, add a `DRIVERS` entry with its service `uuids`, a `family` name regex and its `noise`
      modes. Use the brand's own wording, for example Transparency and Normal for soundcore.
 2. **Driver maps** (new family only):

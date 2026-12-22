@@ -464,13 +464,13 @@ export const SUPPORT = {
   verified: { level: "verified", label: "Verified", hint: "Tested on a real one." },
   experimental: { level: "experimental", label: "Experimental", hint: "Not tested on a real one yet. Some settings may not work." },
   readonly: { level: "readonly", label: "Read-only", hint: "Shows the battery and device information. Settings can't be changed." },
-  demo: { level: "demo", label: "Demo only", hint: "The app can't control a real one yet. The demo simulates its settings." },
+  unsupported: { level: "unsupported", label: "Not supported", hint: "The app can't connect to this one yet." },
 };
 const supportCache = {};
 export function supportOf(id) {
   return (supportCache[id] ??= (() => {
     const m = modelInfo(id);
-    if (demoOnly(m)) return SUPPORT.demo;
+    if (demoOnly(m)) return SUPPORT.unsupported;
     if (m.readOnly || !Object.keys(desktopSettings(m)).length) return SUPPORT.readonly;
     return m.status === "verified" ? SUPPORT.verified : SUPPORT.experimental;
   })());
@@ -508,8 +508,28 @@ export function searchModels(text, list) {
     .filter((m) => { const hay = `${norm(m.brand + m.name + m.id)} ${m.kind === "earbuds" ? "earbuds buds inear earphones" : "headphones headset overear"} ${m.tags || ""}`; return words.every((w) => hay.includes(w)); })
     .sort((a, b) => (same(b) - same(a)) || (starts(b) - starts(a)) || ((b.status === "verified") - (a.status === "verified")) || a.name.localeCompare(b.name));
 }
-/** Models people can preview or demo without a headset. */
-export const previewModels = () => Object.values(MODELS).filter((m) => m.preview || !m.generic);
+/** Can the app open a real connection to this model? If not, its driver, simulator and tests stay here for later work, but nobody is offered it. */
+export const canConnect = (id) => supportOf(id) !== SUPPORT.unsupported;
+/** Models people can browse, preview or demo without a headset: only ones the app can also connect to, tested ones first. */
+export const previewModels = () => Object.values(MODELS).filter((m) => (m.preview || !m.generic) && canConnect(m.id))
+  .sort((a, b) => (b.status === "verified") - (a.status === "verified"));
+/** Named models the app recognises but can't connect to. */
+export const unsupportedModels = () => Object.values(MODELS).filter((m) => !m.generic && !canConnect(m.id));
+/** Why the app can't connect to it, in plain words. */
+export function unsupportedReason(id) {
+  const M = modelInfo(id);
+  if (M.driver === "apple") return "AirPods settings travel over a channel that Windows apps can't open.";
+  if (M.driver === "xiaomi") return "Xiaomi and Redmi earbuds need a security handshake the app doesn't have yet.";
+  if (M.driver === "hid") return "Its USB commands need something the app can't do yet.";
+  return `How ${M.generic ? `this ${M.brand} device` : "this model"} is controlled isn't documented yet.`;
+}
+/** Paired Bluetooth devices for the connect window: ones to try, ones the app knows it can't connect to, and unknown ones. */
+export function pairedGroups(devices) {
+  const groups = { ready: [], unsupported: [], other: [] };
+  for (const d of devices) groups[!matchScore(d.name) ? "other" : canConnect(modelForName(d.name)) ? "ready" : "unsupported"].push(d);
+  for (const list of Object.values(groups)) list.sort((a, b) => matchScore(b.name) - matchScore(a.name) || a.name.localeCompare(b.name));
+  return groups;
+}
 
 /** Best model for a Bluetooth device name: an exact product first, then the generic entry of its family. */
 export function modelForName(name = "") {

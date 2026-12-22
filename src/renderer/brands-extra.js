@@ -12,9 +12,6 @@ export const EXTRA_STATE = { apple: APPLE_DEFAULT, sennheiser: SENNHEISER_DEFAUL
 export const EXTRA_DEMO = { apple: createAppleDemoTransport, sennheiser: createSennheiserDemoTransport, earfun: createEarFunDemoTransport };
 export const isExtraDriver = (driver) => driver in EXTRA_SESSION;
 
-export const APPLE_UNSUPPORTED = "APPLE-UNSUPPORTED";
-export const APPLE_UNSUPPORTED_TEXT = "AirPods settings travel over a channel a Windows app can't open, so AirPods are shown in the demo only. Nothing is sent to your AirPods.";
-
 /** The raw console: command (2 bytes), then the payload. Still checked against the driver's allow-list. */
 export const extraRaw = (session, bytes) => session.send({ cmd: (bytes[0] << 8) | bytes[1], payload: Array.from(bytes.slice(2)), label: "raw" });
 

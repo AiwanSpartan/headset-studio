@@ -379,8 +379,8 @@ input { font: inherit; color: inherit; }
 .cd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .cd-head h2 { margin: 0 0 4px; font: 600 20px var(--font-display); }
 .cd-head p { margin: 0; color: var(--dim); font-size: 13px; }
-.cd-section { overflow: auto; }
-.cd-section.alt { margin-top: 10px; overflow: visible; flex: none; }
+.cd-section { overflow: auto; min-height: 120px; }
+.cd-section.alt { margin-top: 10px; overflow: visible; flex: none; min-height: 0; }
 .cd-section.alt .cd-alt { width: 100%; }
 .cd-label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.09em; margin-bottom: 8px; }
 .cd-list { display: grid; gap: 6px; }
@@ -394,6 +394,9 @@ input { font: inherit; color: inherit; }
 .cd-go { opacity: 0; transition: opacity 0.2s, transform 0.3s var(--spring); transform: translateX(-6px); color: var(--accent); }
 .cd-dev:hover .cd-go { opacity: 1; transform: none; }
 .cd-more { margin-top: 6px; }
+.cd-dev.off, .cd-dev.off:hover { cursor: default; transform: none; border-color: var(--line); background: none; }
+.cd-dev.off b { color: var(--dim); }
+.cd-dev.off small { font-family: var(--font); }
 .cd-more summary { cursor: pointer; color: var(--dim); font-size: 12.5px; padding: 6px 2px; }
 .cd-more .cd-dev { margin-top: 6px; }
 .cd-status { color: var(--dim); font-size: 12.5px; margin-top: 8px; }
@@ -513,7 +516,12 @@ body.at-home .home > * { pointer-events: auto; }
 .hm-wm.swap { animation: hm-wm-in 0.9s var(--ease) both; }
 @keyframes hm-wm-in { from { opacity: 0; transform: translate(60px, -50%); } }
 
-.hm-info { position: absolute; left: clamp(32px, 6vw, 104px); top: 44%; transform: translateY(-50%); width: min(460px, 36vw); }
+.hm-info { position: absolute; left: clamp(32px, 6vw, 104px); top: 8px; bottom: 296px; width: min(460px, 36vw); display: flex; flex-direction: column; }
+/* Sits low in the space above the search bar and can't run into it. */
+.hm-info::before { content: ""; flex: 3; }
+.hm-info::after { content: ""; flex: 1; }
+body.at-home .home > .hm-info { pointer-events: none; }
+.hm-info > * { flex: none; pointer-events: auto; }
 .hm-info.swap > * { animation: hm-rise 0.6s var(--ease) both; }
 .hm-info.swap > *:nth-child(2) { animation-delay: 40ms; }
 .hm-info.swap > *:nth-child(3) { animation-delay: 80ms; }
@@ -543,7 +551,7 @@ body.at-home .home > * { pointer-events: auto; }
 .hm-meter.none .hm-meter-top b { color: var(--faint); }
 @keyframes hm-fill { from { transform: scaleX(0); } }
 .hm-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
-.hm-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 999px; font-size: 12.5px; color: var(--dim); background: rgba(255, 255, 255, 0.045); border: 1px solid var(--line); backdrop-filter: blur(12px); }
+.hm-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 999px; font-size: 12.5px; color: var(--dim); background: rgba(255, 255, 255, 0.045); border: 1px solid var(--line); backdrop-filter: blur(12px); }
 .hm-chip .icon { color: var(--accent-2); }
 
 .hm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 26px; }
@@ -580,7 +588,7 @@ body.at-home .home > * { pointer-events: auto; }
 .hm-none b { color: var(--text); font-size: 15px; }
 .cd-demo-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .cd-demo-head .cd-label { margin: 0; }
-.cd-demos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; max-height: 218px; min-height: 66px; overflow: auto; align-content: start; }
+.cd-demos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; max-height: 218px; min-height: 66px; flex-shrink: 1000; overflow: auto; align-content: start; } /* the paired devices keep the space */
 .hm-rail { display: flex; align-items: flex-end; gap: 12px; overflow-x: auto; padding: 14px 2px 12px; scrollbar-width: none; }
 .hm-rail::-webkit-scrollbar { display: none; }
 .hm-rail.dragging { cursor: grabbing; }
@@ -609,7 +617,7 @@ body.at-home .home > * { pointer-events: auto; }
 
 @media (max-width: 900px) {
   .home::before { background: linear-gradient(180deg, rgba(4, 5, 8, 0.9) 0%, rgba(4, 5, 8, 0.4) 45%, rgba(4, 5, 8, 0.9) 100%); }
-  .hm-info { top: 24px; transform: none; width: auto; right: 32px; }
+  .hm-info { top: 24px; bottom: auto; width: auto; right: 32px; }
   .hm-title { font-size: 34px; }
   .hm-wm, .hm-count { display: none; }
 }
@@ -617,7 +625,6 @@ body.at-home .home > * { pointer-events: auto; }
   .hm-stats, .hm-chips { margin-top: 16px; }
   .hm-actions { margin-top: 18px; }
   .hm-note { display: none; }
-  .hm-info { top: 38%; }
   .hm-title { font-size: clamp(34px, 3.8vw, 52px); margin: 10px 0 8px; }
 }
 
@@ -646,7 +653,7 @@ body.at-home .home > * { pointer-events: auto; }
 .home-badge { --tone: var(--warn); flex: none; margin-left: 8px; padding: 1px 7px; border-radius: 6px; font: 600 10.5px/1.6 var(--font); text-transform: uppercase; letter-spacing: 0.06em; color: var(--tone); border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); }
 .home-badge.sup-verified { --tone: var(--ok); }
 .home-badge.sup-readonly { --tone: #8fb7ff; }
-.home-badge.sup-demo { --tone: #a4abbb; }
+.home-badge.sup-unsupported { --tone: #a4abbb; }
 .hm-tile-sub.sup-verified { color: var(--ok); }
 .hm-support { margin: 8px 0 0; max-width: 46ch; color: var(--dim); font-size: 13px; line-height: 1.45; }
 

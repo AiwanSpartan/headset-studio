@@ -228,7 +228,7 @@ export async function testHid({ ok }) {
   assert.equal(hidModels.length, Object.keys(HID_SPECS).length);
   const found = searchModels("gaming", previewModels()).map((m) => m.id);
   for (const m of hidModels) {
-    assert.ok(found.includes(m.id), `${m.id} is found by "gaming"`);
+    assert.equal(found.includes(m.id), !m.demoOnly, `${m.id} is found by "gaming" if the app can connect to it`);
     assert.ok(BRAND_GROUPS.includes(brandGroup(m.id)), m.id);
     assert.equal(m.status, "experimental");
     assert.equal(!!m.noise.length, m.id === "inzoneh9ii", `${m.id}: noise cancelling only where it can be controlled`);

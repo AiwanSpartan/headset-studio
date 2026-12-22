@@ -27,11 +27,11 @@ import { OpoSession, DEFAULT_STATE as OPO_DEFAULT } from "../protocol/opo/sessio
 import { Set as OpoCmd, Get as OpoGet, specOf as opoSpec, supports as opoSupports } from "../protocol/opo/commands.js";
 import { XiaomiSession, DEFAULT_STATE as XM_DEFAULT } from "../protocol/xiaomi/session.js";
 import { Set as XmCmd, Get as XmGet, specOf as xiaomiSpec } from "../protocol/xiaomi/commands.js";
-import { EXTRA_SESSION, EXTRA_STATE, extraActions, extraRaw, isExtraDriver, APPLE_UNSUPPORTED, APPLE_UNSUPPORTED_TEXT } from "./brands-extra.js";
+import { EXTRA_SESSION, EXTRA_STATE, extraActions, extraRaw, isExtraDriver } from "./brands-extra.js";
 import { openNative, openBle, openWebSerial, openDemo, openHid, bridge } from "./transports.js";
 import { HidSession, DEFAULT_STATE as HID_DEFAULT } from "../protocol/hid/session.js";
 import { HID_SPECS } from "../protocol/hid/specs.js";
-import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, isOpo, isXiaomi, GENERIC_TO_SC } from "./models.js";
+import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, canConnect, unsupportedReason, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, isOpo, isXiaomi, GENERIC_TO_SC } from "./models.js";
 import { rememberDevice, deviceId } from "./devices.js";
 
 const LAST_DEVICE = "xm6.lastDevice";
@@ -45,7 +45,7 @@ const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_D
 Object.assign(DRIVER_SESSION, EXTRA_SESSION);
 Object.assign(DRIVER_STATE, EXTRA_STATE);
 const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
-const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
+const savedModel = (() => { try { const m = localStorage.getItem(LAST_MODEL); return MODELS[m] && canConnect(m) ? m : DEFAULT_MODEL; } catch { return DEFAULT_MODEL; } })();
 
 const listeners = new Set();
 const logListeners = new Set();
@@ -596,11 +596,8 @@ export const actions = {
     log("info", `Connecting via ${target.kind}`);
     let t;
     try {
-      if (M.driver === "apple" && target.kind !== "demo") throw new Error(APPLE_UNSUPPORTED);
-      if (M.driver === "jbl" && target.kind !== "demo" && !M.link) throw new Error("JBL-UNSUPPORTED");
-      if (M.driver === "xiaomi" && target.kind !== "demo" && !M.link) throw new Error("XIAOMI-UNSUPPORTED");
-      // soundcore models without a parsed protocol only run in the demo: nothing is ever sent to a real one.
-      if (M.driver === "soundcore" && target.kind !== "demo" && scSpecOf(model).demoOnly) throw new Error("SC-UNSUPPORTED");
+      // Models without a working connection: stop before anything is opened or sent.
+      if (target.kind !== "demo" && !canConnect(model)) throw new Error("UNSUPPORTED:" + model);
       if (M.driver === "jbl" && target.kind === "native" && M.link === "ble") t = await openBle(target.address, (info) => { setConn({ info }); log("info", info); }, { ...M.ble, name: target.name });
       else if (M.driver === "jbl" && target.kind === "webserial" && M.link === "ble") throw new Error("JBL-NEEDS-NATIVE");
       // Bowers & Wilkins: replies come on `response`, requests go to `request` (the optional second "notification"
@@ -673,10 +670,7 @@ const JBL_BUSY = "Close the JBL Headphones app on your phone, then try again.";
 
 function friendlyError(e) {
   const m = String(e && e.message || e);
-  if (m === APPLE_UNSUPPORTED) return APPLE_UNSUPPORTED_TEXT;
-  if (m === "JBL-UNSUPPORTED") return "This JBL model isn't supported yet (its control protocol isn't documented), so the app only shows it in the demo.";
-  if (m === "XIAOMI-UNSUPPORTED") return "Xiaomi and Redmi earbuds only answer after a security handshake this app doesn't have yet, so they are shown in the demo only. Nothing is sent to your earbuds.";
-  if (m === "SC-UNSUPPORTED") return "This soundcore model isn't supported yet (its control protocol isn't documented well enough), so the app only shows it in the demo.";
+  if (m.startsWith("UNSUPPORTED:")) return `Not supported yet. ${unsupportedReason(m.slice(12))} Nothing was sent to it.`;
   if (m === "JBL-NEEDS-NATIVE") return "JBL headphones need the desktop app's Bluetooth LE bridge (Windows).";
   if (store.model && isJbl(store.model) && /UNREACHABLE|BUSY|GATT|access|denied|refused|timed out|failed to respond/i.test(m)) return JBL_BUSY + " If that doesn't help, check that they are on, nearby and paired with this PC.";
   if (store.model && isNothing(store.model) && /UNREACHABLE|BUSY|refused|denied|timed out|failed to respond|10060|10061/i.test(m)) return "The earbuds didn't answer. Take them out of the case (or open the lid), and close the Nothing X app on your phone, which holds the control channel. Then check they are paired with this PC.";

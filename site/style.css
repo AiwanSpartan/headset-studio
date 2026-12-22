@@ -200,7 +200,10 @@ ul.feature-preview { padding-left: 17px; }
 .device-search:focus-within kbd { display: none; }
 .device-count { text-align: center; color: var(--muted); font-size: 14px; margin: -4px 0 22px; }
 .device-count[hidden], .devices[hidden] { display: none; }
-.device em.demo, .legend em.demo { color: var(--muted); border-color: rgba(255, 255, 255, 0.18); }
+.not-supported { margin-top: 28px; color: var(--muted); font-size: 14px; }
+.not-supported summary { cursor: pointer; font-weight: 600; }
+.not-supported ul { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; line-height: 1.5; }
+.not-supported b { margin-right: 6px; }
 .device em.readonly, .legend em.readonly { color: #b6baff; border-color: #b6baff66; }
 .method { max-width: 650px; margin: 14px auto 0; font-size: 15px; color: #bcc7d7; }
 .method p { text-align: left; }

@@ -17,12 +17,12 @@
 | Samsung Galaxy Buds, Buds+, Buds Live, Buds Pro, Buds2, Buds2 Pro, Buds FE, Buds3, Buds3 Pro | Samsung | Experimental: built from GalaxyBudsClient and real captures, not yet confirmed on hardware |
 | Other Samsung Galaxy earbuds | Samsung | Experimental: battery only |
 | JBL Tour One M3, Tune 780NC / 785NC / 680NC / 770NC / 670NC and more, Live 780NC / 680NC, Live Beam / Buds / Flex 4, Tune / Vibe / Wave Beam / Buds / Flex 3, Tour Pro 3 | JBL | Experimental: control built from open-source protocol notes, not yet confirmed on hardware ([details](#jbl-protocol-headphones-and-earbuds)) |
-| JBL Tour One M2, Live 770NC / 670NC, Tune 760NC / 720BT / 520BT / 510BT, Live Buds 3, Live Beam 3, Live Flex 3 | JBL | Demo only: no documented control protocol, nothing is sent to the real device |
+| JBL Tour One M2, Live 770NC / 670NC, Tune 760NC / 720BT / 520BT / 510BT, Live Buds 3, Live Beam 3, Live Flex 3 | JBL | Not supported: no documented control protocol, nothing is sent to the real device |
 | Bowers & Wilkins Px7 S3, Px8 (original), Pi5 S2 | Bowers & Wilkins | Experimental: noise control, bass and treble (Px) or pass-through and wear sensor (Pi) from Gadgetbridge and HeadBridge. Over Bluetooth LE; not yet confirmed on real headphones |
 | Bowers & Wilkins Px7 S2, Px7 S2e, Px8 S2, Pi6, Pi7 S2, Pi8 | Bowers & Wilkins | Experimental: demo, and read-only (name, firmware, battery) once connected |
 | Huawei FreeBuds Pro, Pro 2, Pro 3, Pro 4, 4i, 5i, 6i, 7, SE 2, FreeClip, FreeClip 2, Studio | Huawei | Experimental: noise control, equalizer presets, gestures and more (per model) from OpenFreebuds; not yet confirmed on hardware ([details](#huawei-protocol-freebuds)) |
 | Huawei FreeBuds 6 | Huawei | Experimental: noise control, wear detection and sound quality (Gadgetbridge) |
-| Huawei FreeBuds 5 and other FreeBuds | Huawei | Demo only: no documented control protocol, the app reads only the battery and name |
+| Huawei FreeBuds 5 and other FreeBuds | Huawei | Read-only: no documented control protocol, the app reads only the battery and name |
 | Nothing Ear (1), Ear (2), Ear (a), Ear (stick), Ear (open), CMF Buds 2 / 2 Plus / 2a, CMF Buds Pro 2 | Nothing | Experimental: noise control, equalizer, bass, gestures and more where the model has them, from Gadgetbridge and EarA. Not yet confirmed on hardware ([details](#nothing-and-cmf-protocol-ear-ear-a-cmf-buds-and-others)) |
 | Nothing Ear (2024), CMF Buds, CMF Buds Pro, other Nothing and CMF earbuds | Nothing | Experimental: demo, and read-only (battery, firmware, current mode) once connected |
 | Google Pixel Buds Pro, Pixel Buds Pro 2 | Google | Experimental: noise control, equaliser, balance, gestures and more from pbpctrl, not yet confirmed on hardware ([details](#google-pixel-buds-protocol-pixel-buds-pro-and-pro-2)). The Pro 2 is untested even upstream |
@@ -33,21 +33,21 @@
 | realme Buds Air 7, Air 7 Pro, Air 8, Wireless 5 ANC, Wireless 3, OnePlus Buds 4 | Realme / OnePlus | Experimental: noise control, equalizer, switches and touch controls from BudsLink and Gadgetbridge, over RFCOMM; not yet confirmed on hardware ([details](#realme-and-oneplus-protocol-buds-air-t-series-wireless-oneplus-buds-4)) |
 | realme Buds Air 6, Air 6 Pro, T200, T500 Pro | Realme / OnePlus | Experimental: noise control, switches and touch controls from Gadgetbridge |
 | realme Buds Air 5 Pro, T100, T110, T300 and other Realme / OnePlus earbuds | Realme / OnePlus | Experimental: touch controls and battery, or battery only |
-| Redmi Buds 3 Pro, 5 Pro, 6, 6 Pro, 6 Lite, 6 Active, 8 Active, 8 Lite, 4 Active | Xiaomi / Redmi | Demo only: control built from Gadgetbridge and BudsLink, but the earbuds need a security handshake this app does not have, so nothing is sent ([details](#xiaomi-and-redmi-protocol-redmi-buds)) |
-| Xiaomi Buds 3T Pro, 4 Pro, 5 Pro | Xiaomi / Redmi | Demo only: no verified settings |
+| Redmi Buds 3 Pro, 5 Pro, 6, 6 Pro, 6 Lite, 6 Active, 8 Active, 8 Lite, 4 Active | Xiaomi / Redmi | Not supported: control built from Gadgetbridge and BudsLink, but the earbuds need a security handshake this app does not have, so nothing is sent ([details](#xiaomi-and-redmi-protocol-redmi-buds)) |
+| Xiaomi Buds 3T Pro, 4 Pro, 5 Pro | Xiaomi / Redmi | Not supported: no verified settings |
 | Sony WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds S | Sony | Experimental: same protocol family, not yet confirmed on hardware |
 | Sony WH-1000XM3, WH-1000XM2, WF-1000XM3 | Sony | Experimental: Sony's older message set (`commands-v1.js`) with per-model setting lists; not confirmed on hardware |
 | Sony LinkBuds (WF-L900), ULT WEAR (WH-ULT900N), WH-CH720N, WF-C700N, WF-C710N, WF-C510, WF-C500 | Sony | Experimental: per-model setting lists from Gadgetbridge; not confirmed on hardware |
 | Sony WH-XB910N, LinkBuds Open (WF-L910), LinkBuds Fit (WF-LS910N) | Sony | Experimental, **read-only**: name, firmware, codec and battery; no per-model source for settings |
 | soundcore Liberty 4, Life Q30, Life Q35 | soundcore | Experimental: layouts decoded from OpenSCQ30's captures; see [other soundcore models](#other-soundcore-models); not confirmed on hardware |
-| soundcore Liberty 4 Pro, Liberty 3 Pro, Space One, Space One Pro, Space Q45 | soundcore | **Demo only**: no usable protocol evidence, nothing is sent to a real device |
+| soundcore Liberty 4 Pro, Liberty 3 Pro, Space One, Space One Pro, Space Q45 | soundcore | **Not supported**: no usable protocol evidence, nothing is sent to a real device |
 | Sony WH-1000XM4 and older | Sony | Experimental: older models may use Sony's v1 protocol; the app warns when it detects it, and many settings may not respond |
 | Other Sony headsets | Sony | Experimental: matched by name; settings the headset doesn't report stay hidden |
-| AirPods Pro 3, AirPods Pro 2, AirPods 5, AirPods 4 (with and without ANC), AirPods Max | Apple | **Demo only**: settings need a kernel driver on Windows, so nothing is sent ([notes](apple-airpods.md)) |
+| AirPods Pro 3, AirPods Pro 2, AirPods 5, AirPods 4 (with and without ANC), AirPods Max | Apple | **Not supported**: settings need a kernel driver on Windows, so nothing is sent ([notes](apple-airpods.md)) |
 | Sennheiser MOMENTUM 4, MOMENTUM True Wireless 4 | Sennheiser | Experimental: noise control, equalizer and switches from open-source protocol notes; not tried on hardware ([details](#sennheiser-and-earfun-protocols)) |
 | EarFun Air Pro 4, Free Pro 3, Air S | EarFun | Experimental: noise control, equalizer and switches from Gadgetbridge; not tried on hardware |
 | Other Sennheiser and EarFun headsets | Sennheiser / EarFun | Experimental: battery and firmware only |
-| USB gaming headsets: SteelSeries Arctis, Logitech G and ASTRO A50, HyperX Cloud, Corsair Void and Virtuoso, Sony INZONE H5 and H9 II | Gaming (USB HID) | Experimental: ported from HeadsetControl, not tried on hardware. Needs the USB dongle. Arctis Nova Pro Wireless, Cloud Alpha Wireless, Audeze Maxwell and Razer BlackShark V2 Pro are demo only |
+| USB gaming headsets: SteelSeries Arctis, Logitech G and ASTRO A50, HyperX Cloud, Corsair Void and Virtuoso, Sony INZONE H5 and H9 II | Gaming (USB HID) | Experimental: ported from HeadsetControl, not tried on hardware. Needs the USB dongle. Arctis Nova Pro Wireless, Cloud Alpha Wireless, Audeze Maxwell and Razer BlackShark V2 Pro are not supported |
 
 [Send a device report](../README.md#troubleshooting) or [add a device in code](../CONTRIBUTING.md).
 
@@ -205,8 +205,8 @@ soundcore models do not share one state packet: each has its own byte layout (`s
 | Liberty 4 NC (A3947) | `a3947` | Full control (verified on hardware) |
 | Liberty 4 (A3953) | `a3953` | Noise mode and wind noise (`06 81`, 6 bytes), EQ (`03 87`), noise-control cycle (`06 82`), LDAC (`01 FF`), auto power off (`01 86`); battery, firmware and serial are read. Decoded and tested against OpenSCQ30's real capture; not tried on hardware |
 | Life Q30 (A3028), Life Q35 (A3027) | `a3028` | Noise mode and sub-mode (`06 81`, 4 bytes), EQ (`02 81`), auto power off (Q30 only). Sound-mode and EQ packets match OpenSCQ30's byte-exact tests; not tried on hardware |
-| Liberty 4 Pro, Liberty 3 Pro, Space One, Space One Pro, Space Q45 | none | **Demo only.** The app refuses to open a real connection to these and sends nothing |
-| Any other soundcore name | none | **Demo only** (generic entry), nothing sent |
+| Liberty 4 Pro, Liberty 3 Pro, Space One, Space One Pro, Space Q45 | none | **Not supported.** The app refuses to open a real connection to these and sends nothing |
+| Any other soundcore name | none | **Not supported** (generic entry), nothing sent |
 
 **Messages the soundcore driver never sends:** firmware update, factory reset / reset button configuration, and
 anything that writes the serial number or other identity. The driver only sends the command ids listed above and in the table
@@ -248,11 +248,11 @@ wear detection (RACE), the button actions (Tune 680NC, 780NC, 785NC), and batter
 | --- | --- |
 | Real control, Protocol4 (Bluetooth LE) | Tour One M3; Tune 780NC, 785NC, 680NC, 730BT, 735BT, 530BT, 535BT, 520BT2; Live 780NC, Live 680NC; Live Beam 4, Live Buds 4, Live Flex 4; Tune / Vibe / Wave Beam 3, Buds 3, Flex 3 |
 | Real control, Airoha RACE (RFCOMM) | Tune 770NC, Tune 670NC (headset variant); Tour Pro 3 (earbud variant) |
-| Demo only (no control protocol documented; the app sends such a model nothing) | Tour One M2, Live 770NC, Live 670NC, Tune 760NC, 720BT, 520BT, 510BT, Live Buds 3, Live Beam 3, Live Flex 3, and any other JBL |
+| Not supported (no control protocol documented; the app sends such a model nothing) | Tour One M2, Live 770NC, Live 670NC, Tune 760NC, 720BT, 520BT, 510BT, Live Buds 3, Live Beam 3, Live Flex 3, and any other JBL |
 
 Honest limits: this is all built from other people's reverse engineering and not yet checked on any JBL hardware by this project. Everything is
 "experimental". The older "AA" protocol (Live 770NC, Live 670NC, Live Beam 3, Live Flex 3, Tour One M2, Tune 520BT and 720BT) is not implemented, and Tune 760NC and 510BT have
-no public evidence at all. Live Buds 3 uses Airoha but nobody published its noise-control mapping, so it is demo only too. The equalizer is not supported: Protocol4's
+no public evidence at all. Live Buds 3 uses Airoha but nobody published its noise-control mapping, so it is not supported either. The equalizer is not supported: Protocol4's
 curve format is not decoded and on RACE it needs non-volatile writes.
 
 JBL headphones accept **one controller at a time**. When the phone app holds the control channel the headphones do not answer; the app then says
@@ -331,7 +331,7 @@ support (AGPL-3.0: device names, the SDP service id, the noise-control and in-ea
 | --- | --- |
 | Real control (settings OpenFreebuds documents) | FreeBuds Pro, Pro 2, Pro 3, Pro 4, 4i, 5i, 6i, 7, SE 2, FreeClip, FreeClip 2, Studio. Each model shows only its own list (for example noise control and its strength on the Pro 3, 4, 5i and 6i; touch gestures but no noise control on the SE 2 and the FreeClips). |
 | Noise control, wear and sound quality only (Gadgetbridge) | FreeBuds 6 |
-| Demo only (no documented control; the app sends such a model only reads of the battery and name) | FreeBuds 5 and any other FreeBuds (for example 7i, SE) |
+| Read-only (no documented control; the app sends such a model only reads of the battery and name) | FreeBuds 5 and any other FreeBuds (for example 7i, SE) |
 
 Honest limits: nothing here has been confirmed on Huawei hardware by this project, so every Huawei model is "experimental". OpenFreebuds marks several of
 these models "untested" itself (for example Pro 2 and Pro 3; the Pro 4 and 5i are confirmed there). Custom equalizer curves are not supported, and the
@@ -473,14 +473,14 @@ The code in `src/protocol/xiaomi/` is written from scratch; `npm test` round-tri
   noise-control switching `0x0A`, equalizer preset `0x07`, ten-band custom equalizer `0x37`, switches `0x03`, `0x04`, `0x25`, `0x29`.
 - **The real link is switched off.** The earbuds only answer a client that first passes a challenge-response handshake
   (opcodes `0x50` and `0x51`), and this app does not implement it, so `REAL_LINK` in `src/protocol/xiaomi/commands.js` is `false`:
-  every Xiaomi and Redmi model is a demo and preview only, and the app shows a message instead of opening a Bluetooth link. The
+  every Xiaomi and Redmi model is not supported, and the app shows a message instead of opening a Bluetooth link. The
   session, panels and simulator are complete and take the handshake as an `auth` object, so switching the link on later needs
   only that one piece.
 - Per model (from Gadgetbridge): Redmi Buds 5 Pro, 6 and 6 Pro have noise control with strengths, adaptive noise cancelling,
   transparency types, adaptive sound, equalizer with a ten-band custom curve, gestures, switching, wear detection, answer
   calls and two-device connection; Redmi Buds 3 Pro a smaller set with the adaptive strength; the Lite and Active models and
   the 8 series fewer, and Redmi Buds 4 Active only battery and firmware. Xiaomi Buds 3T Pro, 4 Pro and 5 Pro appear in BudsLink with
-  every setting still unverified, so they are demo only.
+  every setting still unverified, so they are not supported.
 - Deliberately not sent: "find my earbuds" (a loud tone, configuration `0x09`), the handshake messages (only the session's own
   handshake hook sends them), and every configuration id that is not listed. Custom equalizer levels are limited to +-6 dB,
   which is an assumption: the open-source projects do not state the range.
@@ -524,7 +524,7 @@ src/protocol/opo/       Realme / OnePlus earbuds: packet framing, per-model comm
 src/protocol/xiaomi/    Xiaomi / Redmi Buds: framing, configuration messages, allow-listed session (handshake hook), simulator
 src/protocol/sennheiser/ Sennheiser MOMENTUM 4 / True Wireless 4: commands, session, simulator
 src/protocol/earfun/    EarFun: commands, session, simulator
-src/protocol/apple/     AirPods demo (no protocol)
+src/protocol/apple/     AirPods simulator (no protocol; not offered in the app)
 src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   models.js             device catalogue: drivers (protocol families) and models (products)
   ui/jbl-panels.js      JBL Sound / Controls / Device panels
@@ -535,7 +535,7 @@ src/renderer/           store, transports, UI (ui/), 3D scene (scene/)
   ui/opo-panels.js      Realme / OnePlus panels; ui/xiaomi-panels.js Xiaomi / Redmi panels
   ui/report.js          "Report my device" (capability report → clipboard → GitHub issue)
   report-privacy.js     what a report may contain: hides names, serial numbers and addresses, also as raw bytes
-  ui/support-badge.js   the Verified / Experimental / Read-only / Demo only label (levels: supportOf in models.js)
+  ui/support-badge.js   the Verified / Experimental / Read-only / Not supported label (levels: supportOf in models.js)
   ui/eq-profiles.js     "Sound for" EQ profiles
   scene/xm-glb.js       glTF over-ear model: recolouring, part grouping, explode, touch overlay
   scene/headphones.js   procedural XM6 (shown until the glTF model has loaded)

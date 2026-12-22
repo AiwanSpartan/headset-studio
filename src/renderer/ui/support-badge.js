@@ -1,4 +1,4 @@
-// The Verified / Experimental / Read-only / Demo only label, the same everywhere in the app.
+// The Verified / Experimental / Read-only / Not supported label, the same everywhere in the app.
 import { h } from "./dom.js";
 
 /** `s` comes from supportOf() or supportOfDevice(). */

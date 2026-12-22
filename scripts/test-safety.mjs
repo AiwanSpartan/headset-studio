@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { MODELS, SUPPORT, modelInfo, modelForName, supportOf, supportOfDevice } from "../src/renderer/models.js";
+import { MODELS, SUPPORT, modelInfo, modelForName, supportOf, supportOfDevice, canConnect, previewModels, unsupportedModels, pairedGroups, searchModels } from "../src/renderer/models.js";
 import { HIDDEN, blankText, isFactoryName, publicLog, publicState, redact, secretsOf } from "../src/renderer/report-privacy.js";
 import { comparison } from "../src/site/comparison.js";
 import * as FAKE from "../src/protocol/soundcore/fake-device.js";
@@ -134,13 +134,27 @@ ok("report: names, serial numbers and addresses are hidden as text and as raw by
     count[s.label] = (count[s.label] || 0) + 1;
   }
   assert.deepEqual(Object.keys(MODELS).filter((id) => supportOf(id) === SUPPORT.verified), ["xm6", "liberty"], "only models tested on real hardware are Verified");
-  assert.equal(supportOf("maxwell").level, "demo");
+  assert.equal(supportOf("maxwell").level, "unsupported");
   const seen = (name) => supportOfDevice(modelForName(name), { kind: "native", name });
   assert.equal(seen("WH-1000XM6").level, "verified");
   for (const n of ["Sam's headset", "Logitech K380", "Sony WF-9999"]) assert.equal(seen(n).level, "experimental", `"${n}" is only a guess`);
   console.log("   ", count);
   ok("support levels: the app and the website agree on every model");
 }
+{
+  assert.equal(unsupportedModels().length, 39);
+  assert.ok(previewModels().every((m) => canConnect(m.id)), "no demo of a model the app can't connect to");
+  assert.deepEqual(searchModels("airpods", previewModels()), []);
+  const g = pairedGroups(["AirPods Pro", "Sam's keyboard", "WF-1000XM5", "Redmi Buds 6", "WH-1000XM6", "JBL Flip 6", "soundcore Space One"].map((name) => ({ name })));
+  assert.deepEqual(g.ready.map((d) => d.name), ["WF-1000XM5", "WH-1000XM6"]);
+  assert.deepEqual(g.unsupported.map((d) => d.name).sort(), ["AirPods Pro", "JBL Flip 6", "Redmi Buds 6", "soundcore Space One"]);
+  assert.deepEqual(g.other.map((d) => d.name), ["Sam's keyboard"]);
+  const store = readFileSync("src/renderer/store.js", "utf8");
+  assert.ok(store.indexOf('"UNSUPPORTED:"') < store.indexOf("openNative(target.address"), "refused before a connection is opened");
+  for (const f of filesIn("src/renderer")) assert.doesNotMatch(readFileSync(f, "utf8"), /every control works/i, f);
+  ok("catalogue: only models the app can connect to are offered; the rest are named as not supported");
+}
+
 /* ---------------------------------------------------------------- Store package */
 {
   const { storeVersion } = require("./store-version.cjs");

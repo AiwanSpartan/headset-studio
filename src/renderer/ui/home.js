@@ -3,7 +3,8 @@
 // connected to before and the demo devices.
 import { h, icon } from "./dom.js";
 import { knownDevices, forgetDevice, ago } from "../devices.js";
-import { modelInfo, previewModels, sceneOf, BRAND_GROUPS, brandGroup, searchModels, supportOf, supportOfDevice } from "../models.js";
+import { modelInfo, previewModels, unsupportedModels, unsupportedReason, sceneOf, BRAND_GROUPS, brandGroup, searchModels, supportOf, supportOfDevice } from "../models.js";
+import { desktopSettings } from "../../site/desktop-settings.js";
 import { supportBadge } from "./support-badge.js";
 import { bridge } from "../transports.js";
 
@@ -64,7 +65,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
   let brand = null, query = "", showTimer = 0;
   const search = h("input.hm-search-input", { type: "search", placeholder: "Search your headphones", "aria-label": "Search headphones and earbuds", spellcheck: "false", autocomplete: "off" });
   // "Gaming" (USB headsets of every brand) sits second, so it is visible without scrolling the pills.
-  const brands = h("div.hm-brands", { role: "group", "aria-label": "Brand" }, ...[BRAND_GROUPS[0], "Gaming", ...BRAND_GROUPS.slice(1)].map((b) => h("button.hm-brand-pill", { type: "button", dataset: { brand: b }, onclick: () => pickBrand(b) }, b)));
+  const brands = h("div.hm-brands", { role: "group", "aria-label": "Brand" }, ...[BRAND_GROUPS[0], "Gaming", ...BRAND_GROUPS.slice(1).filter((b) => previewModels().some((m) => brandGroup(m.id) === b))].map((b) => h("button.hm-brand-pill", { type: "button", dataset: { brand: b }, onclick: () => pickBrand(b) }, b)));
   const filter = h("div.hm-filter", {}, h("label.hm-search", {}, icon("search", 15), search), brands);
   search.addEventListener("input", () => {
     query = search.value.trim();
@@ -211,16 +212,18 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     } else {
       const known = items.filter((x) => x.type === "device").length;
       eyebrow = known ? "Demo · no headphones needed" : "Welcome · try a demo";
+      const count = Object.keys(desktopSettings(M)).length; // the same number the website shows
       stats = h("div.hm-chips", {},
         h("span.hm-chip", {}, icon("sparkle", 13), "Simulated device"),
-        h("span.hm-chip", {}, icon("check", 13), "Every control works"),
-        h("span.hm-chip", {}, icon("bt", 13), "Nothing to pair"));
+        h("span.hm-chip", {}, icon("check", 13), count ? `${count} feature${count === 1 ? "" : "s"} to try` : "Battery and details only"),
+        count ? h("span.hm-chip", {}, icon("bt", 13), "Nothing to pair") : null);
       actions = [
         h("button.btn.primary.hm-go", { type: "button", onclick: () => go(it) }, icon("play", 17), "Start demo", h("span.hm-go-key", {}, "Enter")),
         h("button.btn.ghost.hm-ghost", { type: "button", onclick: () => onAdd() }, icon("plus", 15), known ? "Add a device" : "Add your headset"),
       ];
       note = known ? "Explore every setting on a simulated headset. Nothing is sent to a real device." : "No headsets yet. Add one that's paired with this PC, or explore a simulated one first.";
-      if (M.driver === "hid" && !M.demoOnly) {
+      if (!count) note = "The app can show this headset's battery and details, but it can't change its settings.";
+      if (M.driver === "hid") {
         actions[1] = h("button.btn.ghost.hm-ghost", { type: "button", onclick: () => onConnect({ kind: "hid", model: it.model }) }, icon("link", 15), "Connect USB");
         note = "Plug in the headset's USB dongle to control a real one, or explore a simulated one first.";
       }
@@ -256,7 +259,11 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     if (known.length) rail.append(h("div.hm-group", {}, "Yours"), ...known.map(tileFor), h("span.hm-sep"));
     for (const b of brands.children) b.classList.toggle("on", !query && b.dataset.brand === brand);
     if (demos.length) rail.append(h("div.hm-group", {}, "Demos"), ...demos.map(tileFor));
-    else if (query && !known.length) rail.append(h("div.hm-none", {}, h("b", {}, `No match for “${query}”`), h("span", {}, "It may still connect: many models of a brand share the same controls.")));
+    else if (query && !known.length) {
+      const no = searchModels(query, unsupportedModels());
+      rail.append(no.length ? h("div.hm-none", {}, h("b", {}, no.length > 1 ? `“${query}” models aren't supported yet` : `${no[0].name} isn't supported yet`), h("span", {}, unsupportedReason(no[0].id)))
+        : h("div.hm-none", {}, h("b", {}, `No match for “${query}”`), h("span", {}, "If it's paired with this PC, choose Add a device to see whether the app can connect.")));
+    }
     rail.append(h("button.hm-tile.add", { type: "button", onclick: () => onAdd() },
       h("div.hm-thumb", {}, icon("plus", 26)), h("div.hm-tile-name", {}, "Add a device"), h("div.hm-tile-sub", {}, "Sony, Bose, JBL, Samsung and more")));
     if (!it) { info.innerHTML = ""; info.dataset.key = ""; wm.textContent = ""; counter.textContent = "0 / 0"; return; }

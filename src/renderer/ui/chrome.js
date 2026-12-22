@@ -6,7 +6,7 @@ import { actions, store, setUI } from "../store.js";
 import { bridge, webSerialAvailable, detectHid } from "../transports.js";
 import { EXTRA_HOTSPOTS } from "./extra-hotspots.js";
 import { GAMING_HOTSPOTS } from "./gaming-hotspots.js";
-import { BRAND_GROUPS, brandGroup, searchModels, modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf, supportOf, supportOfDevice, modelForName } from "../models.js";
+import { BRAND_GROUPS, brandGroup, searchModels, modelInfo, previewModels, matchScore, pairedGroups, unsupportedReason, unsupportedModels, SUPPORT, looksLikeEarbuds, sceneOf, noiseOf, batteryOf, supportOf, supportOfDevice, modelForName } from "../models.js";
 import { supportBadge } from "./support-badge.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../../protocol/samsung/commands.js";
 import { specOf as bwSpec } from "../../protocol/bw/commands.js";
@@ -51,7 +51,7 @@ export function deviceCard({ openConnect }) {
   const err = h("div.dc-err");
   btn.addEventListener("click", () => (store.conn.status === "connected" ? actions.disconnect() : store.conn.status === "idle" ? openConnect() : null));
   // Which headset to preview while nothing is connected.
-  const pick = h("select.dc-pick", { "aria-label": "Headset to preview" }, ...BRAND_GROUPS.map((b) => h("optgroup", { label: b },
+  const pick = h("select.dc-pick", { "aria-label": "Headset to preview" }, ...BRAND_GROUPS.filter((b) => previewModels().some((m) => brandGroup(m.id) === b)).map((b) => h("optgroup", { label: b },
     ...previewModels().filter((m) => brandGroup(m.id) === b).map((m) => h("option", { value: m.id }, m.name)))));
   pick.addEventListener("change", () => { actions.setModel(pick.value); pick.blur(); });
   const switcher = h("div.dc-models", {}, pick, icon("chevR", 14));
@@ -366,7 +366,8 @@ export function connectDialog() {
     const hits = q ? searchModels(q, demos) : BRAND_GROUPS.map((b) => demos.find((m) => brandGroup(m.id) === b)).filter(Boolean);
     demoList.replaceChildren(...hits.map((m) => h("button.cd-alt", { type: "button", onclick: () => go({ kind: "demo", model: m.id, name: `${m.name} (demo)` }) }, icon("play", 18),
       h("div", {}, h("b", {}, m.name), h("small", {}, `${m.brand} · ${m.kind === "earbuds" ? "earbuds" : "headphones"}`)), supportBadge(supportOf(m.id)))));
-    if (!hits.length) demoList.append(h("div.cd-status", {}, `No demo matches “${q}”.`));
+    const [no] = hits.length ? [] : searchModels(q, unsupportedModels());
+    if (!hits.length) demoList.append(h("div.cd-status", {}, no ? `${no.name} isn't supported yet. ${unsupportedReason(no.id)}` : `No demo matches “${q}”.`));
     demoList.scrollTop = 0;
   };
   demoSearch.addEventListener("input", fillDemos);
@@ -398,21 +399,21 @@ export function connectDialog() {
       const devs = await actions.listDevices();
       list.innerHTML = "";
       const score = (d) => matchScore(d.name);
-      const sorted = devs.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
-      const sony = sorted.filter((d) => score(d) > 0);
-      const rest = sorted.filter((d) => score(d) === 0);
+      const { ready, unsupported, other } = pairedGroups(devs);
       const last = actions.lastDevice();
       const row = (d) => h("button.cd-dev" + (score(d) === 3 ? ".best" : ""), { type: "button", onclick: () => go({ kind: "native", address: d.address, name: d.name }) },
         icon(looksLikeEarbuds(d.name) ? "earbuds" : score(d) ? "device" : "bt", 18),
         h("div.cd-dev-text", {}, h("b", {}, d.name), h("small", {}, d.address.toUpperCase().match(/../g).join(":") + (last && last.address === d.address ? " · last used" : ""))),
         score(d) ? supportBadge(supportOf(modelForName(d.name))) : null,
         h("span.cd-go", {}, icon("link", 15)));
-      sony.forEach((d) => list.appendChild(row(d)));
-      if (rest.length) {
-        const more = h("details.cd-more", {}, h("summary", {}, `Other paired devices (${rest.length})`), ...rest.map(row));
-        list.appendChild(more);
-      }
+      const offRow = (d) => h("div.cd-dev.off", {}, icon(looksLikeEarbuds(d.name) ? "earbuds" : "device", 18),
+        h("div.cd-dev-text", {}, h("b", {}, d.name), h("small", {}, unsupportedReason(modelForName(d.name)))), supportBadge(SUPPORT.unsupported));
+      const more = (title, rows) => rows.length && list.appendChild(h("details.cd-more", {}, h("summary", {}, `${title} (${rows.length})`), ...rows));
+      ready.forEach((d) => list.appendChild(row(d)));
+      more("Not supported yet", unsupported.map(offRow));
+      more("Other paired devices", other.map(row));
       if (!devs.length) status.textContent = "No paired Bluetooth devices found.";
+      else if (!ready.length) status.textContent = "None of your paired devices is a headset the app can connect to.";
     } catch (e) {
       list.innerHTML = "";
       status.textContent = "Couldn't read paired devices: " + e.message;
