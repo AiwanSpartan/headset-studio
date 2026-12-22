@@ -1,25 +1,37 @@
-name: Device report
-description: Ask for a headset to be supported, or report one that doesn't fully work. Easiest from the app (Device tab → Report my device).
+name: Headset report
+description: Tell us your headset works, that something doesn't, or that it's missing. Reports that it works help just as much.
 title: "Device report: "
 labels: ["device"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks! In the app, connect the headset, open the **Device** tab and press **Report my device**: it copies a report for you to paste below.
-        Without the app's report, tell us the exact model name and what you tried.
+        Thanks! Most models have never been tried on a real headset, so "it works" is as useful as a problem.
+        In the app, connect the headset, open the **Device** tab and press **Report my device**: it copies a report for you to paste below.
   - type: input
     id: model
     attributes:
       label: Headset
-      description: Brand and exact model, e.g. "Sony WH-1000XM5" or "soundcore Space One"
+      description: Brand and exact model, e.g. "Sony WH-1000XM5" or "soundcore Liberty 4"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How did it go?
+      options:
+        - Everything I tried works
+        - Some settings work, some don't
+        - It connects, but settings don't change
+        - It won't connect
+        - It isn't in the app yet
     validations:
       required: true
   - type: textarea
     id: report
     attributes:
       label: Report
-      description: Click here and press Ctrl+V to paste the report from the app. This page is public: the app leaves out your headset's name, serial number and Bluetooth address, but read it through before you post.
+      description: Say what you tried and what happened on the headset, then press Ctrl+V to paste the report from the app if you have one. This page is public. The app leaves out your headset's name, serial number and Bluetooth address, but read it through before you post.
       render: markdown
     validations:
       required: true

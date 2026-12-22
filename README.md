@@ -53,6 +53,16 @@ See the [device table](docs/technical-reference.md#supported-devices) for model 
 | **Read-only** | You can check information such as battery level or firmware version. Settings stay unchanged. |
 | **Not supported** | The app recognises the name but can’t connect. These models have no demo. |
 
+### Does yours work? Tell us
+
+Most models are **Experimental**: built from other people’s research and not yet tried on the real headset. If yours works, that’s worth reporting too. It’s how a model becomes **Verified**.
+
+1. Connect your headset and try a few settings.
+2. Open **Device → Report my device** in the app and select **Copy and open GitHub**.
+3. Paste the report and choose how it went. You need a free GitHub account, and the page is public.
+
+[Report a headset](https://github.com/AiwanSpartan/headset-studio/issues/new?template=device-report.yml)
+
 ## Things to try
 
 - **Hear dialogue more clearly.** On either verified headset, open **Sound → Equalizer → Sound for → TV shows** and choose **Clear dialogue**. This changes the headset’s equalizer. On the XM6, **Custom 1** and **Custom 2** stay intact.

@@ -48,6 +48,9 @@ The Store signs the package itself, so no certificate is needed, and the Store h
      full trust to open Bluetooth RFCOMM connections to the user's headphones, through a helper program in the package."
 3. Submit. Certification usually takes 1–3 business days.
 
+**When the Store page is live** (<https://apps.microsoft.com/detail/9NZ8M0B74FG2> opens and shows the app): merge the branch
+`store-live`, which puts the Microsoft Store first on the website and in the README, then publish the website.
+
 The Store refuses versions that start with 0, so `scripts/store-version.cjs` numbers the package one major version ahead of
 `package.json`: for example, app 0.4.2 is Store package 1.4.2.0. The app still shows its own version. Each submission needs a higher version
 than the last.
