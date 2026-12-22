@@ -141,5 +141,12 @@ ok("report: names, serial numbers and addresses are hidden as text and as raw by
   console.log("   ", count);
   ok("support levels: the app and the website agree on every model");
 }
+/* ---------------------------------------------------------------- Store package */
+{
+  const { storeVersion } = require("./store-version.cjs");
+  assert.equal(storeVersion("0.4.1"), "1.4.1.0", "the Store refuses versions that start with 0");
+  assert.equal(storeVersion("1.0.0"), "2.0.0.0", "still higher than every 0.x package");
+  ok("Store package: version accepted by the Store and always rising");
+}
 console.log(`\n${passed} safety checks passed`);
 process.exit(0);

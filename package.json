@@ -85,10 +85,11 @@
       ],
       "icon": "build/icon.ico"
     },
+    "appxManifestCreated": "scripts/store-version.cjs",
     "appx": {
       "applicationId": "HeadsetStudio",
-      "identityName": "HeadsetStudio.Dev",
-      "publisher": "CN=HeadsetStudioDev",
+      "identityName": "AiwanSpartan.HeadsetStudio",
+      "publisher": "CN=E70B2192-5304-405E-B934-499E1DC46DBD",
       "publisherDisplayName": "AiwanSpartan",
       "displayName": "Headset Studio",
       "backgroundColor": "#06070a",
