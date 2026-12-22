@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { oval, sweep } from "./headphones.js";
+import { oval, padSeams, sweep } from "./headphones.js";
 import { grainTexture, fabricTexture } from "./textures.js";
 
 const VARIANTS = {
@@ -179,7 +179,8 @@ function buildCup(side, V, M, partMats) {
   // Ear cushion: a thick rounded ring along the outline.
   const padGeo = sweep(loopOf(fn, (EDGE_A - C.padW / 2 + 0.006) / C.a, (EDGE_B - C.padW / 2 + 0.006) / C.b), { steps: 240, around: 32, width: () => C.padD, thick: () => C.padW, n: 2.6 });
   const cushionGroup = new THREE.Group();
-  cushionGroup.add(reg(new THREE.Mesh(padGeo, M.pad.clone()), "cushion"));
+  const pad = reg(new THREE.Mesh(padGeo, M.pad.clone()), "cushion");
+  cushionGroup.add(pad); if (!V.frame) for (const m of padSeams(pad, 32)) cushionGroup.add(reg(m, "cushion")); // the framed one has knit pads
   cushionGroup.position.z = -C.padD / 2 - 0.004;
   g.add(cushionGroup);
 

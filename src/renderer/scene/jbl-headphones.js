@@ -8,7 +8,7 @@
 // with the arc so the cups tuck in toward the head.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { oval, ovalShape, ovalDisc, sweep, touchPanelMaterial } from "./headphones.js";
+import { oval, ovalShape, ovalDisc, padSeams, sweep, touchPanelMaterial } from "./headphones.js";
 import { grainTexture, leatherTexture } from "./textures.js";
 
 /* ------------------------------------------------------------------ textures */
@@ -489,7 +489,7 @@ function buildCup(side, V, M, partMats) {
   for (let i = 0; i < pp.count; i++) { const z = pp.getZ(i); if (z < -P.depth * 0.25) pp.setZ(i, z - 0.014); }
   padGeo.computeVertexNormals();
   const cushionGroup = new THREE.Group();
-  cushionGroup.add(pad);
+  cushionGroup.add(pad); for (const m of padSeams(pad, 30)) cushionGroup.add(reg(m, "cushion"));
   cushionGroup.position.z = -P.depth / 2 - 0.004;
   g.add(cushionGroup);
 
