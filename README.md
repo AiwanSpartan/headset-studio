@@ -1,6 +1,6 @@
 # Headset Studio
 
-Control your Bluetooth headphones and earbuds from Windows. Adjust noise cancellation, tune the equalizer and check battery levels alongside an interactive 3D model of your headset.
+Control your Bluetooth headphones, earbuds and USB gaming headsets from Windows. Adjust noise cancellation, tune the equalizer and check battery levels alongside an interactive 3D model of your headset.
 
 **[Download for Windows (x64)](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe)** · [Other ways to get it](#install) · [Check your model](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) · [Try the 3D viewer](https://aiwanspartan.github.io/headset-studio/?v=features2#try) · [Troubleshooting](#troubleshooting)
 
@@ -20,7 +20,7 @@ There’s no version for Mac, Linux, phones, tablets or 32-bit Windows. Use your
 
 1. **Open the file** from your Downloads folder.
 2. **Read any Windows warning** ([see below](#windows-protected-your-pc)). In the installer, accept the licence, keep **Only for me**, then choose **Install** and **Finish**.
-3. **Pair your headset in Windows.** Put it in pairing mode, search for **Bluetooth** in the Start menu, open the settings and add your device. Skip this if it’s already paired.
+3. **Pair your headset in Windows.** Put it in pairing mode, search for **Bluetooth** in the Start menu, open the settings and add your device. Skip this if it’s already paired. For a gaming headset, plug in its USB dongle or base station instead.
 4. **Connect.** In the app, choose **Add your headset** and pick yours under **Paired devices**. **Live** in the title bar means you’re connected. Next time, select it under **Yours** and click **Connect**.
 
 ### “Windows protected your PC”
