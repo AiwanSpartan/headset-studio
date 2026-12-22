@@ -13,7 +13,6 @@
 4. Package 1.4.6.0 uses the publisher name `AiwanSpartan`. Upload it only after **Product identity** in Partner Center
    shows `AiwanSpartan`. The package identity and `CN=` publisher stay the same, so installed copies keep updating. Follow the
    Microsoft Store instructions below to build it. Check the listing in every language before submitting.
-   Promote the Store on the website only after the new version and publisher are visible publicly.
 
 ## GitHub Releases (automatic)
 
@@ -74,9 +73,8 @@ the app offers manual sharing only. Publish the matching privacy policy before d
      full trust to open Bluetooth RFCOMM connections to the user's headphones, through a helper program in the package."
 3. Submit. Certification usually takes 1–3 business days.
 
-Once the [Store listing](https://apps.microsoft.com/detail/9NZ8M0B74FG2) shows the correct public name and release,
-review the `store-live` branch to put the Store first on the website and in the README. Keep the GitHub downloads
-available. Run `npm run test:site` again before publishing the website.
+The website and README put the [Store listing](https://apps.microsoft.com/detail/9NZ8M0B74FG2) first and keep the GitHub
+downloads available. Run `npm run test:site` before publishing the website.
 
 The Store refuses versions that start with 0, so `scripts/store-version.cjs` numbers the package one major version ahead of
 `package.json`: for example, app 0.4.2 is Store package 1.4.2.0. The app still shows its own version. Each submission needs a higher version

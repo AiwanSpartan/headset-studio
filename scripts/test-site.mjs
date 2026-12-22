@@ -118,7 +118,8 @@ console.log(`${files} compressed meshes validated across ${scenes.size} viewer s
 const main = readFileSync("site/main.js", "utf8");
 const { build } = JSON.parse(readFileSync("package.json"));
 const installers = [...page.matchAll(/<a [^>]*js-download[^>]*href="([^"]+)"/g)];
-assert(installers.length >= 4 && installers.every(([, href]) => href.endsWith("/releases/latest/download/Headset-Studio-Setup.exe")));
+assert.equal(page.split('href="https://apps.microsoft.com/detail/9NZ8M0B74FG2"').length - 1, 3, "Store links");
+assert(installers.length >= 1 && installers.every(([, href]) => href.endsWith("/releases/latest/download/Headset-Studio-Setup.exe")));
 for (const target of [build.nsis, build.portable]) assert(main.includes(target.artifactName.replace("${ext}", "exe")), target.artifactName);
 assert.match(page, /<article class="choice choice-portable" hidden>/);
 assert.doesNotMatch(page, /href="[^"]*Portable\.exe/);

@@ -2,7 +2,7 @@
 
 Control your Bluetooth headphones, earbuds and USB gaming headsets from Windows. Adjust noise cancellation, tune the equalizer and check battery levels alongside an interactive 3D model of your headset.
 
-**[Download for Windows (x64)](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe)** · [Other ways to get it](#install) · [Check your model](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) · [Try the 3D viewer](https://aiwanspartan.github.io/headset-studio/?v=features2#try) · [Troubleshooting](#troubleshooting)
+**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9NZ8M0B74FG2)** · [Other ways to get it](#install) · [Check your model](https://aiwanspartan.github.io/headset-studio/?v=features2#devices) · [Try the 3D viewer](https://aiwanspartan.github.io/headset-studio/?v=features2#try) · [Troubleshooting](#troubleshooting)
 
 ## Install
 
@@ -10,7 +10,8 @@ Headset Studio is free, open source and unofficial. It runs on **Windows 10 or 1
 
 | Choice | Who it’s for | Updates itself | What happens |
 | --- | --- | --- | --- |
-| **Installer** (recommended), about 210 MB | Most people | Yes | [Download `Headset-Studio-Setup.exe`](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe), open it and install. No admin needed with **Only for me**. |
+| **Microsoft Store** (recommended) | Most people | Yes, through the Store | [Open the Store page](https://apps.microsoft.com/detail/9NZ8M0B74FG2) and choose **Install**. Microsoft signs this version, so there’s no download warning. |
+| **Installer**, about 210 MB | PCs without the Store | Yes | [Download `Headset-Studio-Setup.exe`](https://github.com/AiwanSpartan/headset-studio/releases/latest/download/Headset-Studio-Setup.exe), open it and install. No admin needed with **Only for me**. |
 | **Portable app**, similar size | Trying it without installing | No | If `Headset-Studio-Portable.exe` is listed on the [latest release](https://github.com/AiwanSpartan/headset-studio/releases/latest), download it and double-click. It takes longer to open, and settings are still saved on the PC. |
 | **In your browser** | Looking first | Nothing to install | [Open the 3D viewer](https://aiwanspartan.github.io/headset-studio/?v=features2#try). It can’t connect to your headphones. |
 
@@ -18,14 +19,14 @@ There’s no version for Mac, Linux, phones, tablets or 32-bit Windows. Use your
 
 ### After you download
 
-1. **Open the file** from your Downloads folder.
+1. **From the Store:** choose **Open** when it has installed, then go to step 3. **From GitHub:** open the file from your Downloads folder.
 2. **Read any Windows warning** ([see below](#windows-protected-your-pc)). In the installer, accept the licence, keep **Only for me**, then choose **Install** and **Finish**.
 3. **Pair your headset in Windows.** Put it in pairing mode, search for **Bluetooth** in the Start menu, open the settings and add your device. Skip this if it’s already paired. For a gaming headset, plug in its USB dongle or base station instead.
 4. **Connect.** In the app, choose **Add your headset** and pick yours under **Paired devices**. **Live** in the title bar means you’re connected. Next time, select it under **Yours** and click **Connect**.
 
 ### “Windows protected your PC”
 
-The downloads aren’t code-signed, so Windows can’t confirm who made them, and Microsoft Defender SmartScreen may show this warning. It doesn’t mean a virus was found, and it doesn’t prove the file is safe either.
+The Microsoft Store version doesn’t show this warning. The downloads on GitHub aren’t code-signed, so Windows can’t confirm who made them, and Microsoft Defender SmartScreen may show this warning. It doesn’t mean a virus was found, and it doesn’t prove the file is safe either.
 
 To continue, check you got the file from [this project’s releases](https://github.com/AiwanSpartan/headset-studio/releases/latest), choose **More info**, check the file name, then **Run anyway**. **If you’re unsure, choose Don’t run.** If there’s no **Run anyway** button (Smart App Control, or a work or school PC, can block the app), leave that protection on.
 
@@ -77,7 +78,7 @@ Most models are **Experimental**: built from other people’s research and not y
 
 | Problem | What to try |
 | --- | --- |
-| Windows shows a SmartScreen warning | The download is unsigned. [Read what it means and how to check the file](#windows-protected-your-pc). If you’re unsure, don’t run it. |
+| Windows shows a SmartScreen warning | The GitHub download is unsigned; the Microsoft Store version isn’t affected. [Read what it means and how to check the file](#windows-protected-your-pc). If you’re unsure, don’t run it. |
 | My headset is missing | Turn it on or take the earbuds out of their case. Check that Windows lists it as paired, then click **Refresh** beside **Paired devices**. Expand **Other paired devices** if needed. |
 | The connection is busy or times out | Close other headset apps on your PC and phone, including any second copy of Headset Studio. Keep the headset nearby and reconnect. |
 | Changing a setting does nothing | Check for **Live** in the title bar. If you see **Demo mode** or **Preview**, return to **Devices** and choose your paired headset. Check [model support](#supported-devices) for limitations. |
