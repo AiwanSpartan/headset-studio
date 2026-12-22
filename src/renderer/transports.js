@@ -14,7 +14,7 @@ import { createOpoDemoTransport } from "../protocol/opo/fake-device.js";
 import { driverOf } from "./models.js";
 import { EXTRA_DEMO } from "./brands-extra.js";
 import { createHidDemoTransport } from "../protocol/hid/fake-device.js";
-export { openHid } from "../protocol/hid/transport.js";
+export { openHid, detectHid } from "../protocol/hid/transport.js";
 
 const SONY_UUIDS = ["956c7b26-d49a-4ba8-b03f-b17d393cb6e2", "96cc203e-5068-46ad-b32d-e316f5e069ba"];
 const native = typeof window !== "undefined" ? window.native : undefined;

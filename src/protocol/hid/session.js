@@ -89,7 +89,11 @@ export class HidSession {
   }
 
   refresh() {
-    if (!this.family) return this.chain;
+    if (!this.family) {
+      // A demo of a headset the app can't talk to: show example readings, send nothing.
+      if (this.transport.kind === "demo") this._apply({ ...(this.spec.battery ? { battery: 76 } : {}), ...(this.spec.chatmix ? { chatmix: 64 } : {}) }, true);
+      return this.chain;
+    }
     return this._queue("Read", async () => {
       const patch = await this.family.read(this.ctx);
       if (patch.eqPreset != null && this.pending.has("eqPreset")) delete patch.eqPreset;

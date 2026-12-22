@@ -14,6 +14,13 @@ export function fit(data, size) {
   return out;
 }
 
+/** Which listed headset is plugged in (asked for from the connect dialog). Returns its model id, or null. */
+export async function detectHid(hid = typeof navigator !== "undefined" ? navigator.hid : null) {
+  if (!hid) return null;
+  const find = (devices) => Object.keys(allow.ALLOW).find((id) => devices.some((d) => allow.matches(d, allow.ALLOW[id]) && allow.hasUsage(d, allow.ALLOW[id])));
+  return find(await hid.getDevices()) || find(await hid.requestDevice({ filters: allow.filtersFor(Object.values(allow.ALLOW)) })) || null;
+}
+
 export async function openHid(model, hid = typeof navigator !== "undefined" ? navigator.hid : null) {
   const entry = allow.ALLOW[model];
   if (!entry) throw new Error("This headset can only be tried as a demo.");

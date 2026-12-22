@@ -3,8 +3,9 @@
 import { h, icon } from "./dom.js";
 import { bind, segmented, tilt } from "./controls.js";
 import { actions, store, setUI } from "../store.js";
-import { bridge, webSerialAvailable } from "../transports.js";
+import { bridge, webSerialAvailable, detectHid } from "../transports.js";
 import { EXTRA_HOTSPOTS } from "./extra-hotspots.js";
+import { GAMING_HOTSPOTS } from "./gaming-hotspots.js";
 import { BRAND_GROUPS, brandGroup, searchModels, modelInfo, previewModels, matchScore, looksLikeEarbuds, sceneOf, noiseOf, batteryOf } from "../models.js";
 import { specOf as samsungSpec, supports as samsungSupports } from "../../protocol/samsung/commands.js";
 import { specOf as bwSpec } from "../../protocol/bw/commands.js";
@@ -314,7 +315,7 @@ HOTSPOTS_BY_SCENE["sony-wfxm6"] = SONY_BUDS_HOTSPOTS;
 for (const id of ["galaxy-buds4", "galaxy-buds4-pro"]) HOTSPOTS_BY_SCENE[id] = SAMSUNG_HOTSPOTS;
 HOTSPOTS_BY_SCENE["bose-qc-ultra"] = BOSE_OVEREAR_HOTSPOTS;
 HOTSPOTS_BY_SCENE["sc-p20i"] = SC_BUDS_HOTSPOTS;
-Object.assign(HOTSPOTS_BY_SCENE, EXTRA_HOTSPOTS);
+Object.assign(HOTSPOTS_BY_SCENE, EXTRA_HOTSPOTS, GAMING_HOTSPOTS);
 export const hotspotsFor = (model) => HOTSPOTS_BY_SCENE[sceneOf(model)] || HOTSPOTS_BY_SCENE.overear;
 
 export function hotspotLayer(stage, onSelect, model = "xm6") {
@@ -376,6 +377,11 @@ export function connectDialog() {
     h("div.cd-demo-head", {}, h("div.cd-label", {}, "Or try a demo"), h("label.hm-search", {}, icon("search", 14), demoSearch)),
     demoList,
     h("div.cd-section.alt", {},
+      h("button.cd-alt", { type: "button", onclick: async () => {
+        const model = await detectHid().catch(() => null);
+        if (model) go({ kind: "hid", model });
+        else toast("No supported USB gaming headset found. Plug in its USB dongle and try again.", "err", 5200);
+      } }, icon("chip", 18), h("div", {}, h("b", {}, "USB gaming headset"), h("small", {}, "Its USB dongle must be plugged in"))),
       h("button.cd-alt", { type: "button", onclick: () => go({ kind: "webserial", model: store.model }), disabled: !webSerialAvailable() }, icon("chip", 18), h("div", {}, h("b", {}, "Web Serial"), h("small", {}, "Bluetooth serial picker (fallback)"))),
     ),
   );

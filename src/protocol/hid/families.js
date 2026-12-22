@@ -437,7 +437,7 @@ async function virtuosoTarget(ctx) {
 /** Writes only stick in software mode; hand the headset back afterwards. */
 async function inSoftwareMode(ctx, writes) {
   const found = need(await virtuosoTarget(ctx));
-  const put = async (prop, value) => need(await bragi(ctx, found.target, 0x01, prop, value));
+  const put = async (prop, value) => { if ((await bragi(ctx, found.target, 0x01, prop, value)) == null) throw new Error("No reply from the headset"); }; // 0 is a valid reply
   await put(PROP.mode, 2);
   try { for (const [prop, value] of writes) await put(prop, value); }
   finally { await put(PROP.mode, 1).catch(() => {}); }

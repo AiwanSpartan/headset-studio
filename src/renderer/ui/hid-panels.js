@@ -38,14 +38,16 @@ export function hidSoundPanel(ctx) {
       const options = presets.map((p, i) => ({ value: i, label: p.name }));
       kids.push(options.length <= 4
         ? segmented({ options, get: (s) => s.eqPreset, set: (v) => set("eqPreset", v) })
-        : selectRow({ label: "Preset", iconName: "eq", options, get: (s) => s.eqPreset, set: (v) => set("eqPreset", v) }));
+        : selectRow({ label: "Preset", iconName: "sound", options, get: (s) => s.eqPreset, set: (v) => set("eqPreset", v) }));
     }
     if (bands.length) {
       const zeros = bands.map(() => 0);
-      kids.push(eqEditor({ get: (s) => (s.eqBands?.length === bands.length ? s.eqBands : zeros), set: (v) => set("eqBands", v), range: Math.max(-min, max), labels: bands, unit: " dB" }));
+      const editor = eqEditor({ get: (s) => (s.eqBands?.length === bands.length ? s.eqBands : zeros), set: (v) => set("eqBands", v), range: Math.max(-min, max), labels: bands, unit: " dB" });
+      editor.el.querySelector("canvas").style.height = "210px"; // the editor's own height, set up front so it doesn't resize mid-layout
+      kids.push(editor.el);
       kids.push(note("Drag a point to shape the sound."));
     } else kids.push(note("The presets are stored in the headset; this app can't draw or edit their curves."));
-    cards.push(onlyIf(card("Equalizer", "eq", { id: "card-eq" }, ...kids), "eq"));
+    cards.push(onlyIf(card("Equalizer", "sound", { id: "card-eq" }, ...kids), "eq"));
   }
   if (spec.sidetone) {
     const { max, labels } = spec.sidetone;
@@ -54,7 +56,7 @@ export function hidSoundPanel(ctx) {
       : slider({ min: 0, max, step: 1, get: (s) => s.sidetone ?? 0, set: (v) => set("sidetone", v), format: (v) => (v === 0 ? "Off" : max === 100 ? `${v}%` : `${v} of ${max}`) });
     cards.push(onlyIf(card("Sidetone", "voice", { id: "card-sidetone" }, control, note("How much of your own voice you hear from the microphone.")), "sidetone"));
   }
-  if (!cards.length) cards.push(card("Sound", "eq", { id: "card-eq" }, note("This headset has no sound settings the app can change.")));
+  if (!cards.length) cards.push(card("Sound", "sound", { id: "card-eq" }, note("This headset has no sound settings the app can change.")));
   return h("div.panel", {}, card("USB headset", "info", { id: "card-dongle" }, dongleNote(spec), note(UNREAD)), ...cards);
 }
 
@@ -103,7 +105,7 @@ export function hidDevicePanel(ctx) {
       h("div.kvs", {}, info("Game / chat balance", (s, st) => (on(st) ? chatmixText(s.chatmix) : null))),
       note("Set with the dial or buttons on the headset; the app only shows it."),
     ), "chatmix") : null,
-    card("Connection", "bt", { id: "card-conn" },
+    card("Connection", "link", { id: "card-conn" },
       h("div.kvs", {},
         info("Status", (s, st) => ({ connected: "Connected", connecting: "Connecting…", idle: "Not connected" })[st.conn.status]),
         info("Link", (s, st) => ({ hid: "USB dongle", demo: "Demo headset" })[st.conn.kind] || null),

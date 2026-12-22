@@ -16,7 +16,7 @@ const REPLIES = {
   g535: (b) => (b[2] === 0x05 && b[3] === 0x0d ? [at(20, { 0: 0x11, 1: 0xff, 2: 0x05, 3: 0x0d, 4: 0x0f, 5: 0x3c, 6: 1 })] : [at(20, { 0: 0x11, 1: 0xff, 2: b[2], 3: b[3], 4: b[4] })]),
   centurion: (b, sim) => {
     const reply = (payload) => at(64, Object.assign({ 0: 0x51, 1: payload.length + 1 }, Object.fromEntries(payload.map((v, i) => [i + 3, v]))));
-    if (b[1] === 0x08) return []; // the older battery request: this pretend headset uses the newer one
+    if (b[4] === 0x1a) return []; // the older battery request: this pretend headset uses the newer one
     if (b[3] === 0x00) return [reply([0x00, 0x01, 0x02])]; // the bridge is feature 2
     const [sub, fn] = [b[8], b[9]];
     const feature = { 0x0104: 5, 0x0108: 6, 0x0604: 7 };

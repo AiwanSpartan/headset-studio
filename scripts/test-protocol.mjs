@@ -1,6 +1,7 @@
 // Protocol self-test: framing round trips and a full session against the simulated headset.
 import "./virtual-clock.mjs"; // first: the sessions and simulators below run on a simulated clock
 import { testNewBrands } from "./test-new-brands.mjs";
+import { testHid } from "./test-hid.mjs";
 import assert from "node:assert/strict";
 import { isWindows, sonyLdacNote, soundcoreLdacNote } from "../src/renderer/ldac.js";
 import { encodeFrame, FrameParser, MT, hex } from "../src/protocol/framing.js";
@@ -1710,7 +1711,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(matchScore("Xbox Wireless Controller"), 0);
   for (const m of Object.values(MODELS)) {
     assert.ok(DRIVERS[m.driver], `${m.id} has a driver`);
-    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES, "google-pixel-buds-pro", "google-pixel-buds-pro2", "bose-qc35", "bose-nc700", "realme-air", "realme-t-series", "realme-neckband", "oneplus-buds4", "xiaomi-redmi-buds-pro", "xiaomi-redmi-buds-lite", "xiaomi-buds-pro", "sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n", "sony-wfxm3", "sony-linkbuds-ring", "sony-linkbuds-open", "sony-linkbuds-fit", "sony-wfc700n", "sc-liberty4", "sc-liberty4-pro", "sc-liberty3-pro", "sc-space-one", "sc-space-q45", "sc-life-q30", "sony-wfxm6", "galaxy-buds4", "galaxy-buds4-pro", "bose-qc-ultra", "sc-p20i", "apple-airpods-pro", "apple-airpods", "apple-airpods-max", "sennheiser-momentum-4", "sennheiser-momentum-tw", "earfun-air"].includes(m.scene), `${m.id} has a known scene`);
+    assert.ok(["overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds", "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro", "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro", "jbl-tour-one", "jbl-live-over", "jbl-tune-over", "jbl-tune-on", "jbl-tour-pro", "jbl-live-beam", "jbl-live-buds", "jbl-live-flex", "jbl-tune-beam", "jbl-tune-buds", "jbl-tune-flex", "bw-px7-s2", "bw-px7-s3", "bw-px8", "bw-pi5-s2", "bw-pi7-s2", "bw-pi6", "bw-pi8", "huawei-freebuds-pro", "huawei-freebuds5", "huawei-freebuds-i", "huawei-freeclip", "huawei-studio", ...NT.SCENES, "google-pixel-buds-pro", "google-pixel-buds-pro2", "bose-qc35", "bose-nc700", "realme-air", "realme-t-series", "realme-neckband", "oneplus-buds4", "xiaomi-redmi-buds-pro", "xiaomi-redmi-buds-lite", "xiaomi-buds-pro", "sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n", "sony-wfxm3", "sony-linkbuds-ring", "sony-linkbuds-open", "sony-linkbuds-fit", "sony-wfc700n", "sc-liberty4", "sc-liberty4-pro", "sc-liberty3-pro", "sc-space-one", "sc-space-q45", "sc-life-q30", "sony-wfxm6", "galaxy-buds4", "galaxy-buds4-pro", "bose-qc-ultra", "sc-p20i", "apple-airpods-pro", "apple-airpods", "apple-airpods-max", "sennheiser-momentum-4", "sennheiser-momentum-tw", "earfun-air", "gaming-arctis", "gaming-gpro", "gaming-g733", "gaming-hyperx", "gaming-astro", "gaming-maxwell"].includes(m.scene), `${m.id} has a known scene`);
     assert.ok(["verified", "experimental"].includes(m.status), `${m.id} has a status`);
     assert.ok(Array.isArray(m.uuids) && m.uuids.length, `${m.id} inherits its driver's UUIDs`);
   }
@@ -2309,6 +2310,7 @@ const HW_FRAMES = {
   ok("LDAC notes (codec reported, Windows limit, soundcore)");
 }
 await testNewBrands({ ok, sleep });
+await testHid({ ok });
 
 console.log(`\n${passed} checks passed`);
 process.exit(0);
