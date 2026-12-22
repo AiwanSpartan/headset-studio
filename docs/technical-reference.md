@@ -47,6 +47,7 @@
 | Sennheiser MOMENTUM 4, MOMENTUM True Wireless 4 | Sennheiser | Experimental: noise control, equalizer and switches from open-source protocol notes; not tried on hardware ([details](#sennheiser-and-earfun-protocols)) |
 | EarFun Air Pro 4, Free Pro 3, Air S | EarFun | Experimental: noise control, equalizer and switches from Gadgetbridge; not tried on hardware |
 | Other Sennheiser and EarFun headsets | Sennheiser / EarFun | Experimental: battery and firmware only |
+| USB gaming headsets: SteelSeries Arctis, Logitech G and ASTRO A50, HyperX Cloud, Corsair Void and Virtuoso, Sony INZONE H5 and H9 II | Gaming (USB HID) | Experimental: ported from HeadsetControl, not tried on hardware. Needs the USB dongle. Arctis Nova Pro Wireless, Cloud Alpha Wireless, Audeze Maxwell and Razer BlackShark V2 Pro are demo only |
 
 [Send a device report](../README.md#troubleshooting) or [add a device in code](../CONTRIBUTING.md).
 
@@ -559,6 +560,7 @@ We used GPL-licensed projects as references for protocol facts and wrote our own
 | [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | Sony framing and per-model capability lists (read as facts only); Bowers & Wilkins P-series messages (Pi5 S2); Huawei FreeBuds service id, names and noise-control messages; Redmi Buds and Realme / OPPO earbuds | AGPL-3.0 |
 | [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) Sennheiser and EarFun support | MOMENTUM True Wireless 4 and EarFun commands, byte examples used as test vectors (facts only) | AGPL-3.0 |
 | [seg6/momentum](https://github.com/seg6/momentum), [mislavperi/momentum-control](https://github.com/mislavperi/momentum-control), [glaucomaa/hushd](https://github.com/glaucomaa/hushd) | MOMENTUM 4 commands and replies | MIT |
+| [HeadsetControl](https://github.com/Sapd/HeadsetControl) | USB gaming headsets: USB ids, HID messages and replies, battery curves, EQ preset values | GPL-3.0 |
 | [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) | soundcore (Liberty 4 NC, Liberty 4, Life Q30/Q35 layouts, command ids and test vectors) | GPL-3.0 |
 | [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) | Sony older-dialect message layouts, cross-check of the XM6 noise-control layout | MIT |
 | [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) | Samsung Galaxy Buds | GPL-3.0 |

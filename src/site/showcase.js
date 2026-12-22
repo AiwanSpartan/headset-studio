@@ -1,5 +1,7 @@
 // The live viewer's picks per brand. Both the viewer and the catalogue use the site's compatibility order.
 // A model whose 3D scene or cut-out picture isn't there yet is left out, so this list may run ahead of them.
+import { HID_SPECS } from "../protocol/hid/specs.js";
+
 export const SHOWCASE = [
   {
     brand: "Sony",
@@ -24,4 +26,6 @@ export const SHOWCASE = [
   { brand: "Apple", ids: ["airpodspro3", "airpods4anc", "airpodsmax"] },
   { brand: "Sennheiser", ids: ["momentum4", "momentumtw4"] },
   { brand: "EarFun", ids: ["earfun-airpro4", "earfun-freepro3", "earfun-airs"] },
+  // USB gaming headsets of every brand, in one group.
+  { brand: "Gaming", ids: Object.keys(HID_SPECS) },
 ];

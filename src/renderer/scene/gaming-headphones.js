@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { oval, sweep } from "./headphones.js";
+import { oval, sweep, padSeams } from "./headphones.js";
 import { buildHeadbandArc } from "./headband-arc.js";
 import { grainTexture, leatherTexture, fabricTexture } from "./textures.js";
 
@@ -30,7 +30,7 @@ const VARIANTS = {
     cup: { ...CUP, a: 0.41, b: 0.45, n: 2.05 },
     frame: { ...FRAME },
     band: { width: 0.25, thick: 0.1, footWidth: 0.2, footThick: 0.085, cush: 0.085 }, arm: { width: 0.075, thick: 0.05 }, armMetal: true,
-    fork: { width: 0.045, thick: 0.055, metal: true }, face: "ring", boom: { foam: 0.058 },
+    fork: { width: 0.045, thick: 0.055, metal: true }, face: "ring", boom: { foam: 0.058 }, leather: true,
     colors: { wall: 0x151619, face: 0x1f2023, accent: 0x8d9097, band: 0x17181a, bandPad: 0x121214, pad: 0x141417, arm: 0x54575e },
   },
   "gaming-g733": {
@@ -44,7 +44,7 @@ const VARIANTS = {
     cup: { ...CUP, a: 0.385, b: 0.485, n: 2.35, depth: 0.12 },
     frame: { ...FRAME },
     band: { width: 0.28, thick: 0.11, footWidth: 0.2, footThick: 0.08, cush: 0.075 }, arm: { width: 0.16, thick: 0.028 }, armMetal: true,
-    fork: { width: 0.028, thick: 0.13, metal: true }, face: "badge", boom: { foam: 0.062 }, stitched: true,
+    fork: { width: 0.028, thick: 0.13, metal: true }, face: "badge", boom: { foam: 0.062 }, stitched: true, leather: true,
     colors: { wall: 0x141416, face: 0x1b1b1e, accent: 0xb3121f, band: 0x17171a, bandPad: 0x111113, pad: 0x131315, arm: 0x6e1018 },
   },
   "gaming-astro": {
@@ -58,7 +58,7 @@ const VARIANTS = {
     cup: { ...CUP, a: 0.43, b: 0.52, n: 2.3, depth: 0.14, bevel: 0.1, bevelSize: 0.07, padD: 0.24, padW: 0.21 },
     frame: { ...FRAME, cupX: 0.57 },
     band: { width: 0.3, thick: 0.13, footWidth: 0.22, footThick: 0.1, cush: 0.09 }, arm: { width: 0.12, thick: 0.07 },
-    fork: { width: 0.065, thick: 0.1 }, face: "panel", boom: { foam: 0.085 },
+    fork: { width: 0.065, thick: 0.1 }, face: "panel", boom: { foam: 0.085 }, leather: true,
     colors: { wall: 0x1a1b1d, face: 0x35373c, accent: 0x7b7f87, band: 0x1a1b1d, bandPad: 0x131315, pad: 0x151517, arm: 0x2b2d31 },
   },
 };
@@ -122,7 +122,7 @@ function makeMaterials(V) {
       : role(V.bandMetal ? metal(C.band) : plastic(C.band, { side: THREE.DoubleSide }), "band"),
     bandPad: role(soft(C.bandPad), "bandPad"),
     arm: role(V.armMetal || V.bandMetal ? metal(C.arm) : plastic(C.arm, { side: THREE.DoubleSide }), "arm"),
-    strap: V.strap ? role(soft(C.strap, { bumpScale: 0.8, side: THREE.DoubleSide }), "strap") : null,
+    strap: V.strap ? role(soft(C.strap, { bumpScale: 0.8 }), "strap") : null,
     dark: new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.85 }),
     driver: new THREE.MeshPhysicalMaterial({ color: 0x9aa0ab, roughness: 0.35, metalness: 0.6, clearcoat: 0.6 }),
     magnet: new THREE.MeshStandardMaterial({ color: 0x55585f, roughness: 0.3, metalness: 1 }),
@@ -251,7 +251,8 @@ function buildCup(side, V, M, reg) {
   driverGroup.rotation.y = Math.PI;
 
   const padGeo = sweep(loopOf(fn, (EDGE_A - C.padW / 2 + 0.006) / C.a, (EDGE_B - C.padW / 2 + 0.006) / C.b), { steps: 240, around: 32, width: () => C.padD, thick: () => C.padW, n: 2.4 });
-  add(cushionGroup, padGeo, M.pad, "cushion");
+  const pad = add(cushionGroup, padGeo, M.pad, "cushion");
+  if (V.leather) for (const line of padSeams(pad, 32)) cushionGroup.add(reg(line, "cushion")); // fabric pads have no stitched seams
   cushionGroup.position.z = -C.padD / 2 - 0.004;
 
   const fabric = new THREE.Mesh(new THREE.ShapeGeometry(shapeOf(fn, (EDGE_A - C.padW + 0.01) / C.a, (EDGE_B - C.padW + 0.01) / C.b)), new THREE.MeshStandardMaterial({ map: fabricTexture(side), roughness: 1, side: THREE.DoubleSide }));

@@ -33,7 +33,7 @@ export async function buildReport() {
   try { app = (await window.native?.info?.()) || {}; } catch {}
   const lines = [
     "### Device",
-    `- Bluetooth name: ${c.name || "(not connected)"}`,
+    `- ${M.driver === "hid" ? "USB headset" : "Bluetooth name"}: ${c.name || "(not connected)"}`,
     `- Matched as: ${M.name} (\`${M.id}\`, ${M.driverLabel} protocol, ${M.status})`,
     `- Connection: ${c.status}${c.kind ? " via " + c.kind : ""}${c.service ? ", service " + c.service : ""}`,
     `- Firmware: ${s.firmware || "unknown"}`,
