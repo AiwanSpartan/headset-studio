@@ -30,6 +30,7 @@ import { sonySpecOf } from "../protocol/sony-models.js";
 import { homeScreen, saveThumb, thumbsToRender } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
 import { updateDevice } from "./devices.js";
+import { hidSoundPanel, hidControlsPanel, hidDevicePanel } from "./ui/hid-panels.js";
 
 const ACCENTS = {
   anc: ["#5aa9ff", "#9ad8ff"],
@@ -56,6 +57,7 @@ const PANEL_BUILDERS = {
   bose: { sound: boseSoundPanel, controls: boseControlsPanel, device: boseDevicePanel },
   xiaomi: { sound: xiaomiSoundPanel, controls: xiaomiControlsPanel, device: xiaomiDevicePanel },
   opo: { sound: opoSoundPanel, controls: opoControlsPanel, device: opoDevicePanel },
+  hid: { sound: hidSoundPanel, controls: hidControlsPanel, device: hidDevicePanel },
 };
 const SIDEBAR_W = 452;
 
@@ -370,7 +372,7 @@ function selectHotspot(part) {
 let chipTimer = 0;
 const TAP_GLYPH = { single: "•", double: "◉", triple: "⁂", long: "✋" };
 function gestureChip(kind, enabled, side = 1) {
-  if (isBw(store.model) || isGoogle(store.model) || isBose(store.model)) return; // no touch gestures to show for these yet
+  if (isBw(store.model) || isGoogle(store.model) || isBose(store.model) || modelInfo(store.model).driver === "hid") return; // no touch gestures to show for these yet
   let g = GESTURES[kind];
   if (isSoundcore(store.model)) {
     const slot = BUTTONS.findIndex((b) => b.gesture === kind && b.side === side);
@@ -523,7 +525,7 @@ window.addEventListener("keydown", (e) => {
   if (home.open && k !== "escape") return; // the home screen has its own keys
   if (["1", "2", "3"].includes(k)) selectTab(TABS[+k - 1].id);
   else if (k === "n") {
-    const order = ["jbl", "huawei", "nothing", "google", "bose", "opo", "xiaomi"].includes(modelInfo(store.model).driver) ? modelInfo(store.model).noise.map((n) => n.value) : ["anc", "ambient", "off"];
+    const order = ["jbl", "huawei", "nothing", "google", "bose", "opo", "xiaomi", "hid"].includes(modelInfo(store.model).driver) ? modelInfo(store.model).noise.map((n) => n.value) : ["anc", "ambient", "off"];
     if (order.length) actions.setNoiseMode(order[(order.indexOf(noiseOf(store.model, store.state)) + 1) % order.length]);
   } else if (k === "e") { setUI({ explode: !store.ui.explode }); stage.setExplode(store.ui.explode); }
   else if (k === "r") stage.resetView();

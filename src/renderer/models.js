@@ -20,6 +20,7 @@ import { SPECS as XM_SPECS, UUID as XM_UUID, REAL_LINK as XM_REAL_LINK } from ".
 import { SPECS as OPO_SPECS, UUID as OPO_UUID } from "../protocol/opo/commands.js";
 import { SONY_SPECS } from "../protocol/sony-models.js";
 import { SC_SPECS } from "../protocol/soundcore/models.js";
+import { GAMING_DRIVER, GAMING_BRANDS, gamingModels } from "./models-gaming.js";
 
 export const DRIVERS = {
   sony: {
@@ -162,6 +163,7 @@ export const DRIVERS = {
       { value: "off", label: "Off", icon: "off", hint: "No processing" },
     ],
   },
+  hid: GAMING_DRIVER, // USB gaming headsets (models-gaming.js)
 };
 
 const model = (m) => ({ ...DRIVERS[m.driver], ...m, driverLabel: DRIVERS[m.driver].label });
@@ -228,6 +230,7 @@ const nothing = (id, brand, scene, match, extra = {}) => {
 };
 
 export const MODELS = {
+  ...gamingModels(model),
   xm6: model({
     id: "xm6", name: "WH-1000XM6", brand: "Sony", kind: "headphones", driver: "sony", scene: "overear",
     match: /WH-1000XM6/i, status: "verified", preview: true,
@@ -442,7 +445,7 @@ export const sceneOf = (id) => modelInfo(id).scene;
 export const allScenes = () => [...new Set(Object.values(MODELS).map((m) => m.scene))];
 // Brands as people pick them: sister brands share one group.
 const GROUP = { Nothing: "Nothing & CMF", CMF: "Nothing & CMF", Xiaomi: "Xiaomi & Redmi", Redmi: "Xiaomi & Redmi", realme: "realme & OnePlus", OnePlus: "realme & OnePlus" };
-export const BRAND_GROUPS = ["Sony", "soundcore", "Samsung", "JBL", "Bowers & Wilkins", "Bose", "Google", "Nothing & CMF", "Huawei", "Xiaomi & Redmi", "realme & OnePlus"];
+export const BRAND_GROUPS = ["Sony", "soundcore", "Samsung", "JBL", "Bowers & Wilkins", "Bose", "Google", "Nothing & CMF", "Huawei", "Xiaomi & Redmi", "realme & OnePlus", ...GAMING_BRANDS];
 export const brandGroup = (id) => { const b = modelInfo(id).brand; return GROUP[b] || b; };
 /** The models (from `list`) that match every word typed, whatever the spacing or dashes; best matches first. */
 export function searchModels(text, list) {
@@ -451,7 +454,7 @@ export function searchModels(text, list) {
   if (!words.length) return [];
   const all = norm(text), starts = (m) => norm(m.name).startsWith(all);
   return list
-    .filter((m) => { const hay = `${norm(m.brand + m.name + m.id)} ${m.kind === "earbuds" ? "earbuds buds inear earphones" : "headphones headset overear"}`; return words.every((w) => hay.includes(w)); })
+    .filter((m) => { const hay = `${norm(m.brand + m.name + m.id)} ${m.kind === "earbuds" ? "earbuds buds inear earphones" : "headphones headset overear"} ${m.tags || ""}`; return words.every((w) => hay.includes(w)); })
     .sort((a, b) => (starts(b) - starts(a)) || ((b.status === "verified") - (a.status === "verified")) || a.name.localeCompare(b.name));
 }
 /** Models people can preview or demo without a headset. */
