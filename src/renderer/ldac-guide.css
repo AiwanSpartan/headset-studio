@@ -1,0 +1,31 @@
+/* LDAC setup guide (ui/ldac-guide.js). Sits on the shared .modal / .cd dialog. */
+.ld-open { margin-top: 10px; width: 100%; }
+.cd.ld { width: 700px; max-height: calc(100vh - 56px); }
+.ld .cd-head { margin-bottom: 12px; }
+.ld p { margin: 0; }
+.ld [hidden] { display: none; }
+.ld-format { padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); font-size: 13px; }
+.ld-tabs { display: flex; gap: 6px; margin: 10px 0; }
+.ld-tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--dim); font-size: 12.5px; }
+.ld-tab b { width: 18px; height: 18px; border-radius: 50%; background: rgba(255, 255, 255, 0.07); font-size: 11px; display: grid; place-items: center; }
+.ld-tab[aria-current] { color: var(--text); border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ld-body { overflow: auto; min-height: 250px; }
+.ld-panel { display: flex; flex-direction: column; gap: 10px; }
+.ld-panel > p:empty { display: none; }
+.ld-big { font: 600 16px var(--font-display); }
+.ld-big.ok { color: var(--ok); }
+.ld-dim { color: var(--dim); font-size: 12px; }
+.ld-panel ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; }
+.ld-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ld-choice { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); font-size: 12.5px; }
+.ld-choice h3 { margin: 0; font: 600 14px var(--font-display); }
+.ld-choice dl { margin: 0; display: grid; gap: 1px; }
+.ld-choice dt { font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.09em; margin-top: 4px; }
+.ld-choice dd { margin: 0; }
+.ld-foot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.ld-spot { width: 100%; color: var(--accent-2); font-size: 12px; }
+.ld-spot:empty { display: none; }
+.ld-tick { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.ld-tick input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.ld-end { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.ld-end p { flex: 1; }

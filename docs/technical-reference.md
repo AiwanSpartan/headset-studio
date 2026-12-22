@@ -495,6 +495,16 @@ allow-list of commands (`commands.js` in each driver). Nothing here has been run
   written but not read back.
 - Never sent: factory reset, reboot, renaming, paired-device changes and anything to do with firmware updates.
 
+## LDAC setup guide
+
+The app never sends LDAC: Windows encodes the audio and only offers SBC, AAC and aptX. A guide next to the LDAC notes
+(Sony models with the connection choice and soundcore models with the LDAC switch, on Windows) walks through three
+steps: allow LDAC on the headphones, set up the PC (Alternative A2DP Driver, or a USB transmitter such as the FiiO
+BT11), and check the reported format. Only Sony reports one; on step 3 the guide re-reads it every few seconds.
+Words and decisions are in `src/renderer/ldac-guide.js` (with the sources and check date for prices and links), the
+dialog in `ui/ldac-guide.js`. `app/ldac.cjs` looks, read-only, at the sound output names and Windows' installed apps.
+Nothing is downloaded or installed. The simulated Sony headphones report AAC; the guide's demo shows LDAC as "Simulated".
+
 ## Code map
 
 ```text

@@ -135,6 +135,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("app:info", () => ({ platform: process.platform, version: app.getVersion(), electron: process.versions.electron }));
 
+  require("./ldac.cjs")(ipcMain);
   ipcMain.handle("update:install", () => { if (updater) updater.quitAndInstall(true, true); });
 
   createWindow();

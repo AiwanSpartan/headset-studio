@@ -6,6 +6,7 @@ import { profilePicker, profileBands } from "./eq-profiles.js";
 import { EQ_PRESETS, EQ_CUSTOM, BAND_HZ, NC_MODES, TRANSPORT, TRANSPARENCY, BUTTON_ACTIONS, BUTTONS, GESTURE_LABEL, AUTO_OFF, VOLUME_REFRESH } from "../../protocol/soundcore/commands.js";
 import { actions } from "../store.js";
 import { isWindows, soundcoreLdacNote } from "../ldac.js";
+import { ldacGuideButton } from "./ldac-guide.js";
 import { scHas, scSpecOf, NC_MODES_LEGACY } from "../../protocol/soundcore/models.js";
 import { eqPresetsFor, autoOffFor } from "../../protocol/soundcore/layouts.js";
 
@@ -142,6 +143,7 @@ export function libertySoundPanel(ctx) {
     orNull(has("ldac") || has("surround") || has("soundLeak") || has("gaming"), card("Sound", "sparkle", { id: "card-quality" },
       orNull(has("ldac"), toggle({ label: "LDAC", sub: (s) => (s.ldac ? "Hi-Res wireless. Dual connection is off while LDAC is on" : "Hi-Res wireless when your source supports it"), iconName: "sparkle", get: (s) => s.ldac, set: (v) => sc.flag("ldac", v) })),
       orNull(has("ldac") && isWindows(navigator.userAgent), note(soundcoreLdacNote({ model: ctx.store.model, windows: true }))),
+      orNull(has("ldac"), ldacGuideButton(ctx.store.model)),
       orNull(has("surround"), toggle({ label: "3D surround", sub: "Wider, more spacious stage", iconName: "cube", get: (s) => s.surround, set: (v) => sc.flag("surround", v) })),
       orNull(has("soundLeak"), toggle({ label: "Sound leak compensation", sub: "Keeps the bass full when the fit isn't perfect", iconName: "ear", get: (s) => s.soundLeak, set: (v) => sc.flag("soundLeak", v) })),
       orNull(has("gaming"), toggle({ label: "Gaming mode", sub: "Lower latency for games and video", iconName: "game", get: (s) => s.gamingMode, set: (v) => sc.flag("gamingMode", v) })),

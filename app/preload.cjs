@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("native", {
     ipcRenderer.on("bridge:line", fn);
     return () => ipcRenderer.removeListener("bridge:line", fn);
   },
+  ldacDetect: () => ipcRenderer.invoke("ldac:detect"),
   onUpdate: (cb) => {
     const fn = (_e, info) => cb(info);
     ipcRenderer.on("update:state", fn);
