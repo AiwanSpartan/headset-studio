@@ -73,7 +73,7 @@ export function sweep(curve, { steps = 160, around = 28, width, thick, n = 5, of
     for (let j = 0; j < around; j++) {
       const a = i * around + j, b = i * around + ((j + 1) % around);
       const c = (i + 1) * around + j, d = (i + 1) * around + ((j + 1) % around);
-      idx.push(a, c, b, b, c, d);
+      idx.push(a, b, c, b, d, c); // facing out: the other way round only the far inside of the tube is drawn
     }
   }
   const g = new THREE.BufferGeometry();
@@ -82,6 +82,24 @@ export function sweep(curve, { steps = 160, around = 28, width, thick, n = 5, of
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
+}
+
+/**
+ * The two seams of a leather ear pad, where its front panel is sewn to the side and to the inner wall. They follow
+ * rows of the finished sweep() geometry, so they sit on the pad whatever its outline. Tinted black: fits any finish.
+ */
+export function padSeams(pad, around) {
+  const p = pad.geometry.attributes.position, rows = p.count / around;
+  return [[0.555, 0.0034], [0.875, 0.003]].map(([turn, radius]) => {
+    const j = Math.round(turn * around) % around, pts = [];
+    for (let i = 0; i < rows - 1; i += 2) pts.push(new THREE.Vector3().fromBufferAttribute(p, i * around + j));
+    const line = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 200, radius, 6, true),
+      new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 1, transparent: true, opacity: 0.55 }),
+    );
+    line.position.copy(pad.position); line.rotation.copy(pad.rotation); line.scale.copy(pad.scale);
+    return line;
+  });
 }
 
 /** Closed tube following the cup outline (the cushion). */
@@ -337,7 +355,7 @@ function buildCup(side, M, partMats) {
   for (let i = 0; i < pp.count; i++) { const z = pp.getZ(i); if (z < -PAD.depth * 0.25) pp.setZ(i, z - 0.012); }
   padGeo.computeVertexNormals();
   const cushionGroup = new THREE.Group();
-  cushionGroup.add(pad);
+  cushionGroup.add(pad); for (const m of padSeams(pad, 30)) cushionGroup.add(reg(m, "cushion"));
   cushionGroup.position.z = -PAD.depth / 2 - 0.004;
   g.add(cushionGroup);
 

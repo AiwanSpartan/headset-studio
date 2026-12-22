@@ -12,7 +12,7 @@
 // Same returned API as createHeadphones() in headphones.js.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { oval, ovalDisc, sweep, touchPanelMaterial } from "./headphones.js";
+import { oval, ovalDisc, padSeams, sweep, touchPanelMaterial } from "./headphones.js";
 import { buildHeadbandArc } from "./headband-arc.js";
 import { grainTexture, leatherTexture, fabricTexture } from "./textures.js";
 
@@ -415,7 +415,7 @@ function buildCup(side, V, M, partMats, variant) {
   for (let i = 0; i < pp.count; i++) { const z = pp.getZ(i); if (z < -C.padD * 0.25) pp.setZ(i, z - 0.014); }
   padGeo.computeVertexNormals();
   const cushionGroup = new THREE.Group();
-  cushionGroup.add(pad);
+  cushionGroup.add(pad); for (const m of padSeams(pad, 32)) cushionGroup.add(reg(m, "cushion"));
   cushionGroup.position.z = -C.padD / 2 - 0.004;
   g.add(cushionGroup);
 

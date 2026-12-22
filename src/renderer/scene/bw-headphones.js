@@ -8,7 +8,7 @@
 // Same returned API as createHeadphones() in headphones.js.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { oval, sweep } from "./headphones.js";
+import { oval, padSeams, sweep } from "./headphones.js";
 import { grainTexture, leatherTexture, fabricTexture } from "./textures.js";
 
 /* ------------------------------------------------------------------ finishes */
@@ -457,7 +457,7 @@ function buildCup(side, V, M, partMats) {
     stitches = dash;
   }
   const cushionGroup = new THREE.Group();
-  cushionGroup.add(pad);
+  cushionGroup.add(pad); cushionGroup.add(reg(padSeams(pad, 32)[1], "cushion")); // its outer seam is the stitching above
   cushionGroup.add(stitches);
   cushionGroup.position.z = -C.padD / 2 - 0.004;
   g.add(cushionGroup);

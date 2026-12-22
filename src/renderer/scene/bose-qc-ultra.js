@@ -7,7 +7,7 @@
 // The band and yokes are ONE smooth arc curving into the cups. Same returned API as createHeadphones().
 import * as THREE from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { oval, ovalDisc, sweep } from "./headphones.js";
+import { oval, ovalDisc, padSeams, sweep } from "./headphones.js";
 import { grainTexture, leatherTexture, fabricTexture } from "./textures.js";
 
 const Vv = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -109,7 +109,8 @@ function buildCup(side, M, reg) {
 
   // Thick rounded ear pad.
   const padGeo = sweep(loopOf((EDGE_A - CUP.padW / 2 + 0.008) / CUP.a, (EDGE_B - CUP.padW / 2 + 0.008) / CUP.b), { steps: 240, around: 32, width: () => CUP.padD, thick: () => CUP.padW, n: 2.3 });
-  cushionGroup.add(reg(new THREE.Mesh(padGeo, M.pad.clone()), "cushion"));
+  const pad = reg(new THREE.Mesh(padGeo, M.pad.clone()), "cushion");
+  cushionGroup.add(pad); for (const m of padSeams(pad, 32)) cushionGroup.add(reg(m, "cushion"));
   cushionGroup.position.z = -CUP.padD / 2 - 0.004;
 
   const fabric = new THREE.Mesh(

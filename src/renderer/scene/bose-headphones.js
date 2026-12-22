@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { oval, sweep } from "./headphones.js";
+import { oval, padSeams, sweep } from "./headphones.js";
 import { grainTexture, leatherTexture, fabricTexture } from "./textures.js";
 
 /* ------------------------------------------------------------------ finishes */
@@ -375,7 +375,7 @@ function buildCup(side, V, M, partMats) {
   for (let i = 0; i < pp.count; i++) { const z = pp.getZ(i); if (z < -C.padD * 0.25) pp.setZ(i, z - 0.014); }
   padGeo.computeVertexNormals();
   const cushionGroup = new THREE.Group();
-  cushionGroup.add(pad);
+  cushionGroup.add(pad); for (const m of padSeams(pad, 32)) cushionGroup.add(reg(m, "cushion"));
   cushionGroup.position.z = -C.padD / 2 - 0.004;
   g.add(cushionGroup);
 
