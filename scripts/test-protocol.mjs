@@ -3,6 +3,7 @@ import "./virtual-clock.mjs"; // first: the sessions and simulators below run on
 import { testNewBrands } from "./test-new-brands.mjs";
 import assert from "node:assert/strict";
 import { isWindows, sonyLdacNote, soundcoreLdacNote } from "../src/renderer/ldac.js";
+import { LINKS, NO_FORMAT, TWO_DEVICES, checkStep, choices, formatLine, hasLdac, headphoneStep, spotTransmitter } from "../src/renderer/ldac-guide.js";
 import { encodeFrame, FrameParser, MT, hex } from "../src/protocol/framing.js";
 import { Set, decode, gsSlotFor } from "../src/protocol/commands.js";
 import { Session } from "../src/protocol/session.js";
@@ -135,7 +136,8 @@ ok("builders");
   assert.equal(s.state.protocol, "v2");
   assert.equal(s.state.firmware, "3.1.5");
   assert.equal(s.state.noiseVariant, 0x19);
-  assert.equal(s.state.codec, "LDAC");
+  assert.equal(s.state.codec, "AAC", "the demo does not pretend the PC sends LDAC");
+  assert.equal(decode(MT.CMD1, [0x13, 0x02, 0x10]).patch.codec, "LDAC");
   assert.equal(s.state.battery, 84);
   assert.equal(s.state.eqBands.length, 10);
   assert.equal(s.state.eqStep, 13);
@@ -2307,6 +2309,43 @@ const HW_FRAMES = {
   assert.doesNotMatch(soundcoreLdacNote({ model: "liberty4", windows: true }), /phone app/);
   assert.equal(soundcoreLdacNote({ model: "liberty", windows: false }), "");
   ok("LDAC notes (codec reported, Windows limit, soundcore)");
+}
+{
+  assert.equal(hasLdac("xm6"), true);
+  assert.equal(hasLdac("liberty"), true);
+  for (const id of Object.keys(MODELS).filter((m) => !["sony", "soundcore"].includes(MODELS[m].driver))) assert.equal(hasLdac(id), false, id);
+  const base = { connected: true, driver: "sony", model: "xm6", codec: "AAC", allowed: true, reported: true, demo: false, simulated: null, path: "" };
+  assert.match(formatLine(base), /report AAC/);
+  assert.match(formatLine({ ...base, connected: false }), /Not connected/);
+  for (const codec of [null, "Unknown"]) assert.equal(formatLine({ ...base, codec }), NO_FORMAT);
+  assert.equal(formatLine({ ...base, driver: "soundcore", model: "liberty", codec: "LDAC" }), NO_FORMAT);
+  assert.match(formatLine({ ...base, demo: true }), /^Simulated format: AAC/);
+  assert.match(formatLine({ ...base, demo: true, simulated: "LDAC" }), /^Simulated format: LDAC/);
+  assert.equal(headphoneStep(base).state, "on");
+  assert.equal(headphoneStep({ ...base, allowed: false }).canTurnOn, true);
+  assert.equal(headphoneStep({ ...base, reported: false }).state, "checking");
+  assert.equal(headphoneStep({ ...base, connected: false }).canTurnOn, false);
+  assert.match(headphoneStep({ ...base, allowed: false }).before, /reconnect/);
+  assert.equal(headphoneStep(base).before, "");
+  assert.match(headphoneStep({ ...base, driver: "soundcore", model: "liberty" }).extra, /phone app/);
+  assert.equal(checkStep({ ...base, connected: false }).state, "disconnected");
+  assert.equal(checkStep({ ...base, codec: "LDAC" }).caveat, TWO_DEVICES);
+  for (const path of ["", "driver", "usb"]) for (const allowed of [true, false]) {
+    const r = checkStep({ ...base, path, allowed });
+    assert.equal(r.state, "other");
+    assert.ok(r.fixes.length >= 3 && r.fixes.length <= 4);
+    assert.match(r.fixes.join(" "), allowed ? /two connected/ : /step 1/);
+  }
+  assert.equal(checkStep({ ...base, driver: "soundcore" }).state, "unreported");
+  assert.equal(checkStep({ ...base, demo: true }).state, "waiting");
+  assert.match(checkStep({ ...base, demo: true, simulated: "LDAC" }).title, /^Simulated/);
+  assert.equal(checkStep({ ...base, demo: true, simulated: "AAC", allowed: false }).state, "other");
+  assert.match(choices("sony")[1].catch, /own Bluetooth.*haven't tested/);
+  assert.match(choices("soundcore")[1].catch, /only one device/);
+  assert.equal(spotTransmitter(["Speakers (Realtek)", "Speakers (FIIO BT11)"]), "Speakers (FIIO BT11)");
+  assert.equal(spotTransmitter(["Speakers (BT110)"]), null);
+  for (const url of Object.values(LINKS)) assert.match(url, /^https:\/\//);
+  ok("LDAC setup guide (statuses, unknown format, two devices, unsupported models, demo)");
 }
 await testNewBrands({ ok, sleep });
 

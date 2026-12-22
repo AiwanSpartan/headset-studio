@@ -95,7 +95,7 @@ export class FakeHeadphones {
     switch (p[0]) {
       case 0x00: return this._notify([0x01, 0x00, 0x03, 0x00, 0x10, 0x04, 0x00, 0x00]);
       case 0x04: { const v = [..."3.1.5"].map((c) => c.charCodeAt(0)); return this._notify([0x05, 0x02, v.length, ...v]); }
-      case 0x12: return this._notify([0x13, 0x02, 0x10]);
+      case 0x12: return this._notify([0x13, 0x02, 0x02]); // AAC, what Windows itself would send
       case 0x22:
         if (p[1] === 0x00) return this._notify([0x23, 0x00, s.battery, s.charging ? 1 : 0]);
         if (p[1] === 0x01 || p[1] === 0x09) return this._notify([0x23, p[1], s.batteryL, 0, s.batteryR, 0]);

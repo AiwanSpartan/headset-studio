@@ -8,6 +8,7 @@ import { eqEditor } from "./eq-editor.js";
 import { eqPresetsFor, eqRangeOf, BUTTON_MODES, XM6_EQ_PRESETS, XM6_AUTO_OFF, AUTO_OFF, NC_BUTTON_MODES, QUICK_ACCESS, VOICE_ASSISTANT, S2C_SENSITIVITY, S2C_TIMEOUT } from "../../protocol/commands.js";
 import { actions } from "../store.js";
 import { isWindows, sonyLdacNote } from "../ldac.js";
+import { ldacGuideButton } from "./ldac-guide.js";
 import { sonySpecOf, sonyHas } from "../../protocol/sony-models.js";
 import { SURROUND_MODES, SOUND_POSITIONS, NC_BUTTON_FUNCTIONS } from "../../protocol/commands-v1.js";
 
@@ -179,6 +180,7 @@ export function soundPanel(ctx) {
       segmented({ options: [{ value: true, label: "Prioritize sound quality" }, { value: false, label: "Prioritize stable connection" }], get: (s) => s.preferQuality, set: (v) => actions.toggle("preferQuality", v) }),
     ) : null,
     has("quality") ? ldacNote : null,
+    has("quality") ? ldacGuideButton(ctx.store.model) : null,
   );
 
   return h("div.panel", {},
