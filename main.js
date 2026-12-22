@@ -176,7 +176,7 @@
       support.hidden = note.hidden = filtering;
       count.hidden = !filtering;
       note.textContent = current.section.id === "limited"
-        ? "Read-only and demo models. Headset Studio can’t change settings on these devices."
+        ? "Headset Studio shows information such as battery on these devices, but can’t change settings."
         : "Highest compatibility first. Models with identical comparisons share a card.";
       let hits = 0;
       for (const group of sections) {
@@ -203,7 +203,9 @@
         heading.querySelector("small").textContent = filtering ? matches : button.querySelector("small").textContent;
         hits += matches;
       }
-      count.textContent = hits ? `${hits} matching model${hits === 1 ? "" : "s"}` : "No matching models.";
+      const off = filtering && !hits && [...document.querySelectorAll("#not-supported span")].find((node) =>
+        words.every((word) => norm(node.closest("li").querySelector("b").textContent + node.textContent + node.dataset.id).includes(word)));
+      count.textContent = hits ? `${hits} matching model${hits === 1 ? "" : "s"}` : off ? `${off.closest("li").querySelector("b").textContent} ${off.textContent} isn’t supported yet.` : "No matching models.";
     };
     search();
     q.addEventListener("input", search);
@@ -215,7 +217,7 @@
         Verified: "Tested on real hardware.",
         Experimental: "May work. Not yet tested on real hardware.",
         "Read-only": "Shows information such as battery. It can’t change settings.",
-        "Demo only": "Demo only. It can’t control your headphones.",
+        "Not supported": "Not supported yet. The app can’t connect to it.",
       };
       const models = [...devices.querySelectorAll(".device")].flatMap((card) => {
         const maker = card.querySelector("figcaption > span").textContent.split(" · ")[0];
@@ -224,6 +226,10 @@
         return [...card.querySelectorAll("b > span")].map((node, i) => (
           { name: `${maker} ${node.textContent}`, status, terms: norm(maker + node.textContent + ids[i]) }));
       });
+      for (const node of document.querySelectorAll("#not-supported span")) {
+        const maker = node.closest("li").querySelector("b").textContent;
+        models.push({ name: `${maker} ${node.textContent}`, status: "Not supported", terms: norm(maker + node.textContent + node.dataset.id) });
+      }
       const result = check.parentElement.querySelector(".check-result");
       check.addEventListener("input", () => {
         const words = check.value.trim().split(/\s+/).map(norm).filter(Boolean);
@@ -239,7 +245,7 @@
         };
         for (const { name, status } of hits.slice(0, 4)) line(`${name}:`, answers[status] || status);
         if (hits.length > 4) line(`${hits.length - 4} more match.`, "Type more of the name.");
-        if (!hits.length) line("Not in the list.", "It may not work. Check the spelling, or try the demo first.");
+        if (!hits.length) line("Not in the list.", "It may not work. Check the spelling first.");
       });
       check.parentElement.hidden = false;
     }
