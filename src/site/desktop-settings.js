@@ -14,6 +14,7 @@ import * as bose from "../protocol/bose/commands.js";
 import * as opo from "../protocol/opo/commands.js";
 import * as sennheiser from "../protocol/sennheiser/commands.js";
 import * as earfun from "../protocol/earfun/commands.js";
+import { HID_SPECS } from "../protocol/hid/specs.js";
 
 export const demoOnly = (m) => !!m.demoOnly || m.link === null;
 
@@ -29,6 +30,7 @@ export const labels = {
   limit: "Volume limit", dual: "Multipoint connection", switch: "Seamless switching",
   gestures: "Button or gesture assignments", lock: "Touch controls on/off", cycle: "Noise mode cycle",
   sensitivity: "Touch sensitivity", style: "Voice prompt style",
+  lights: "Headset lights", micLed: "Mic mute light brightness",
   quick: "Quick Access", assistant: "Voice assistant", prompts: "Voice prompts", promptVolume: "Guidance volume",
   answer: "Auto-answer calls", firmware: "Firmware updates", language: "Voice prompt language", find: "Find earbuds",
   fit: "Ear tip fit test", tracking: "Head tracking", head: "Head gestures", le: "LE Audio",
@@ -56,6 +58,15 @@ const modes = (m) => m.noise.map((item) => item.label).join(" / ");
 const countEQ = (n) => `${n} EQ presets`;
 
 const controls = {
+  hid(m) {
+    const spec = HID_SPECS[m.id];
+    const eq = spec.eq;
+    return settings({
+      noise: spec.noise && modes(m), eq: eq && eq.presets.length > 0 && countEQ(eq.presets.length),
+      custom: eq && eq.bands.length > 0 && `${eq.bands.length}-band EQ (${eq.min} to +${eq.max} dB)`,
+      side: spec.sidetone && "Sidetone", timer: spec.inactive && "Turn off when idle", lights: spec.lights, micLed: spec.micLed, prompts: spec.voicePrompts,
+    });
+  },
   sennheiser(m) {
     const spec = sennheiser.specOf(m.id);
     if (spec.readOnly) return {};

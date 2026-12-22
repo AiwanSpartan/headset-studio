@@ -46,9 +46,11 @@ export const VIEWS = {
 // Keep this public so lightweight hosts (the website) can avoid offering a catalogue
 // entry before its scene has a corresponding builder here.
 import { EXTRA_BUILDERS } from "./extra-scenes.js";
+import { GAMING_BUILDERS } from "./gaming-scenes.js";
 
 export const STAGE_SCENES = new Set([
   ...Object.keys(EXTRA_BUILDERS),
+  ...Object.keys(GAMING_BUILDERS),
   "overear", "overear-xm4", "earbuds", "sony-wfxm5", "sony-wfxm4", "sony-linkbuds",
   "galaxy-buds", "galaxy-budsplus", "galaxy-buds-live", "galaxy-buds-pro", "galaxy-buds2", "galaxy-buds2-pro",
   "galaxy-buds-fe", "galaxy-buds3", "galaxy-buds3-pro",
@@ -127,6 +129,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
   // 3D scenes by kind; each catalogue model names the scene it uses.
   const builders = {
     ...EXTRA_BUILDERS,
+    ...GAMING_BUILDERS,
     overear: createHeadphones,
     "overear-xm4": createHeadphones, // replaced by the WH-1000XM4 glTF once it loads
     earbuds: createEarbuds,

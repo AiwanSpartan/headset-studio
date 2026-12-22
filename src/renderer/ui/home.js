@@ -62,7 +62,8 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
   // The demos: one brand at a time, or whatever the search finds.
   let brand = null, query = "", showTimer = 0;
   const search = h("input.hm-search-input", { type: "search", placeholder: "Search your headphones", "aria-label": "Search headphones and earbuds", spellcheck: "false", autocomplete: "off" });
-  const brands = h("div.hm-brands", { role: "group", "aria-label": "Brand" }, ...BRAND_GROUPS.map((b) => h("button.hm-brand-pill", { type: "button", dataset: { brand: b }, onclick: () => pickBrand(b) }, b)));
+  // "Gaming" (USB headsets of every brand) sits second, so it is visible without scrolling the pills.
+  const brands = h("div.hm-brands", { role: "group", "aria-label": "Brand" }, ...[BRAND_GROUPS[0], "Gaming", ...BRAND_GROUPS.slice(1)].map((b) => h("button.hm-brand-pill", { type: "button", dataset: { brand: b }, onclick: () => pickBrand(b) }, b)));
   const filter = h("div.hm-filter", {}, h("label.hm-search", {}, icon("search", 15), search), brands);
   search.addEventListener("input", () => {
     query = search.value.trim();
@@ -136,7 +137,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
       filter,
       h("div.hm-row", {}, rail, h("div.hm-nav", {}, counter, prev, next)),
       h("footer.hm-foot", {},
-        "Headset Studio is free, open-source software (GPL-3.0), not affiliated with Sony, soundcore/Anker, Samsung, JBL/Harman, Bowers & Wilkins, Huawei, Nothing/CMF, Google, Bose, Xiaomi, Redmi, Realme, OnePlus, Sennheiser, EarFun or Apple. Product names are trademarks of their owners. ",
+        "Headset Studio is free, open-source software (GPL-3.0), not affiliated with Sony, soundcore/Anker, Samsung, JBL/Harman, Bowers & Wilkins, Huawei, Nothing/CMF, Google, Bose, Xiaomi, Redmi, Realme, OnePlus, Sennheiser, EarFun, Apple, SteelSeries, Logitech, HyperX, Corsair, Audeze or Razer. Product names are trademarks of their owners. ",
         h("button.home-link", { type: "button", onclick: () => onReport && onReport() }, "Headset not listed or not working? Report it."))));
 
   let paired = null; // addresses Windows has paired, when the bridge can tell us
@@ -158,7 +159,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     if (!brand) { const m = sel && sel.startsWith("demo:") ? all.find((x) => "demo:" + x.id === sel) : mine[0] && modelInfo(mine[0].model); brand = m ? brandGroup(m.id) : BRAND_GROUPS[0]; }
     if (query) mine = mine.filter((d) => searchModels(query, [{ ...modelInfo(d.model), name: `${modelInfo(d.model).name} ${d.name || ""}` }]).length);
     const known = mine.map((d) => ({ type: "device", key: `dev:${d.id}`, model: d.model, d }));
-    const demos = (query ? searchModels(query, all) : all.filter((m) => brandGroup(m.id) === brand)).map((m) => ({ type: "demo", key: `demo:${m.id}`, model: m.id }));
+    const demos = (query ? searchModels(query, all) : all.filter((m) => (brand === "Gaming" ? m.driver === "hid" : brandGroup(m.id) === brand))).map((m) => ({ type: "demo", key: `demo:${m.id}`, model: m.id }));
     items = [...known, ...demos];
     if (!items.some((i) => i.key === sel)) sel = items[0]?.key;
     return { known, demos };
@@ -188,8 +189,9 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
   function infoFor(it, index, total) {
     const M = modelInfo(it.model);
     const name = it.type === "device" ? it.d.name || M.name : M.name;
-    const isPaired = it.type === "device" && paired ? paired.has(String(it.d.address || "").toLowerCase()) : null;
+    const isPaired = it.type === "device" && it.d.kind !== "hid" && paired ? paired.has(String(it.d.address || "").toLowerCase()) : null;
     const badge = M.driver === "apple" ? h("span.home-badge", { title: "The app cannot change AirPods settings from Windows." }, "Demo only")
+      : M.driver === "hid" && M.demoOnly ? h("span.home-badge", { title: "The app cannot control a real one." }, "Demo only")
       : M.status !== "verified" ? h("span.home-badge", { title: "Not yet tested on this model. Some settings may not work." }, "Experimental") : null;
 
     let eyebrow, stats, actions, note;
@@ -206,6 +208,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
       forget.addEventListener("click", () => { forgetDevice(it.d.id); sel = null; render(); const c = current(); if (c && onShowcase) onShowcase(c.model); });
       actions = [h("button.btn.primary.hm-go", { type: "button", onclick: () => go(it) }, icon("link", 17), "Connect", h("span.hm-go-key", {}, "Enter")), forget];
       note = isPaired === false ? "Windows doesn't list it as paired. Pair it in Bluetooth settings first, then connect." : "Turn it on, then connect. Settings sync both ways.";
+      if (it.d.kind === "hid") note = "Plug in its USB dongle, turn the headset on, then connect.";
     } else {
       const known = items.filter((x) => x.type === "device").length;
       eyebrow = known ? "Demo · no headphones needed" : "Welcome · try a demo";
@@ -218,6 +221,10 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
         h("button.btn.ghost.hm-ghost", { type: "button", onclick: () => onAdd() }, icon("plus", 15), known ? "Add a device" : "Add your headset"),
       ];
       note = known ? "Explore every setting on a simulated headset. Nothing is sent to a real device." : "No headsets yet. Add one that's paired with this PC, or explore a simulated one first.";
+      if (M.driver === "hid" && !M.demoOnly) {
+        actions[1] = h("button.btn.ghost.hm-ghost", { type: "button", onclick: () => onConnect({ kind: "hid", model: it.model }) }, icon("link", 15), "Connect USB");
+        note = "Plug in the headset's USB dongle to control a real one, or explore a simulated one first.";
+      } else if (M.driver === "hid") note = "Demo only: the app can't control a real one of these yet.";
     }
     return [
       h("div.hm-eyebrow", {}, eyebrow),

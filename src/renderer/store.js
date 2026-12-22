@@ -28,7 +28,9 @@ import { Set as OpoCmd, Get as OpoGet, specOf as opoSpec, supports as opoSupport
 import { XiaomiSession, DEFAULT_STATE as XM_DEFAULT } from "../protocol/xiaomi/session.js";
 import { Set as XmCmd, Get as XmGet, specOf as xiaomiSpec } from "../protocol/xiaomi/commands.js";
 import { EXTRA_SESSION, EXTRA_STATE, extraActions, extraRaw, isExtraDriver, APPLE_UNSUPPORTED, APPLE_UNSUPPORTED_TEXT } from "./brands-extra.js";
-import { openNative, openBle, openWebSerial, openDemo, bridge } from "./transports.js";
+import { openNative, openBle, openWebSerial, openDemo, openHid, bridge } from "./transports.js";
+import { HidSession, DEFAULT_STATE as HID_DEFAULT } from "../protocol/hid/session.js";
+import { HID_SPECS } from "../protocol/hid/specs.js";
 import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, isOpo, isXiaomi, GENERIC_TO_SC } from "./models.js";
 import { rememberDevice, deviceId } from "./devices.js";
 
@@ -38,8 +40,8 @@ const LAST_MODEL = "studio.model";
 
 // Per-driver pieces: the session that speaks the protocol and the state it starts from.
 // Each session is built with the transport and the model id (the Samsung one needs it to pick the message layout).
-const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession, huawei: HuaweiSession, nothing: NothingSession, google: GoogleSession, bose: BoseSession, opo: OpoSession, xiaomi: XiaomiSession };
-const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT, huawei: HW_DEFAULT, nothing: NT_DEFAULT, google: GOOGLE_DEFAULT, bose: BOSE_DEFAULT, opo: OPO_DEFAULT, xiaomi: XM_DEFAULT };
+const DRIVER_SESSION = { sony: Session, soundcore: SoundcoreSession, samsung: SamsungSession, jbl: JblSession, bw: BwSession, huawei: HuaweiSession, nothing: NothingSession, google: GoogleSession, bose: BoseSession, opo: OpoSession, xiaomi: XiaomiSession, hid: HidSession };
+const DRIVER_STATE = { sony: DEFAULT_STATE, soundcore: SC_DEFAULT, samsung: SM_DEFAULT, jbl: JBL_DEFAULT, bw: BW_DEFAULT, huawei: HW_DEFAULT, nothing: NT_DEFAULT, google: GOOGLE_DEFAULT, bose: BOSE_DEFAULT, opo: OPO_DEFAULT, xiaomi: XM_DEFAULT, hid: HID_DEFAULT };
 Object.assign(DRIVER_SESSION, EXTRA_SESSION);
 Object.assign(DRIVER_STATE, EXTRA_STATE);
 const freshState = (model) => structuredClone({ ...DRIVER_STATE[modelInfo(model).driver] });
@@ -120,7 +122,17 @@ export const actions = {
     else if (modelInfo(store.model).driver === "apple") actions.apple.noise(mode);
     else if (modelInfo(store.model).driver === "sennheiser") actions.senn.noise(mode);
     else if (modelInfo(store.model).driver === "earfun") actions.earfun.noise(mode);
+    else if (modelInfo(store.model).driver === "hid") actions.hid.noise(mode);
     else actions.setNoise({ noiseMode: mode });
+  },
+  /** USB gaming headsets (protocol/hid). The session sends only what the model has. */
+  hid: {
+    set(key, value) {
+      const bands = key === "eqPreset" && HID_SPECS[store.model]?.eq?.presets[value]?.bands;
+      patchState({ [key]: value, ...(bands ? { eqBands: [...bands] } : {}), ...(key === "eqBands" ? { eqPreset: null } : {}) });
+      store.session?.set(key, value);
+    },
+    noise(mode) { patchState({ noiseMode: mode }); store.session?.set("noise", mode); },
   },
   setNoise(p) {
     patchState(p);
@@ -183,6 +195,7 @@ export const actions = {
   powerOff() { send(v1() ? SetV1.powerOff() : Cmd.powerOff()); log("info", "Power off sent"); },
   refreshAll() {
     if (!connected() || isSamsung(store.model) || isOpo(store.model) || isXiaomi(store.model)) return; // Galaxy Buds, Realme / OnePlus and Xiaomi earbuds push their status themselves
+    if (modelInfo(store.model).driver === "hid") { store.session.refresh(); return; }
     if (isExtraDriver(modelInfo(store.model).driver)) { store.session.refresh(); return; }
     if (isGoogle(store.model) || isBose(store.model)) { store.session.refresh(); return; }
     if (isJbl(store.model)) { store.session._readAll(); return; }
@@ -195,6 +208,7 @@ export const actions = {
   },
   refreshBattery() {
     if (!connected() || isSamsung(store.model)) return;
+    if (modelInfo(store.model).driver === "hid") { store.session.refresh(); return; }
     if (isExtraDriver(modelInfo(store.model).driver)) { store.session.refresh(); return; }
     if (isGoogle(store.model)) { store.session.refresh(); return; } // the battery also arrives by itself
     if (isBose(store.model)) { store.session.send(BoseGet.battery()); return; }
@@ -578,7 +592,7 @@ export const actions = {
     const model = target.model || modelForName(target.name);
     actions.setModel(model, true);
     const M = modelInfo(model);
-    setConn({ status: "connecting", kind: target.kind, name: target.name || null, address: target.address || null, error: null, info: "Opening Bluetooth link…" });
+    setConn({ status: "connecting", kind: target.kind, name: target.name || null, address: target.address || null, error: null, info: target.kind === "hid" ? "Opening the USB dongle…" : "Opening Bluetooth link…" });
     log("info", `Connecting via ${target.kind}${target.address ? " to " + maskAddress(target.address) : ""}`);
     let t;
     try {
@@ -595,6 +609,7 @@ export const actions = {
       else if (M.driver === "bw" && target.kind === "webserial") throw new Error("BW-NEEDS-NATIVE");
       else if (target.kind === "native") t = await openNative(target.address, (info) => { setConn({ info }); log("info", info); }, M.uuids);
       else if (target.kind === "webserial") t = await openWebSerial(M.uuids);
+      else if (target.kind === "hid") t = await openHid(model);
       else t = openDemo(model);
     } catch (e) {
       setConn({ status: "idle", error: friendlyError(e), info: "" });

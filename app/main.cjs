@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, session, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
+const { hidAllowed } = require("./hid-allow.cjs");
 
 // Laptops with two GPUs otherwise render on the low-power integrated chip; ask for the
 // discrete one (e.g. NVIDIA) so the 3D scenes stay smooth.
@@ -115,8 +116,14 @@ app.whenReady().then(() => {
     if (win) win.webContents.send("serial:ports", portList.map((p) => ({ id: p.portId, name: p.displayName || p.portName, uuid: p.bluetoothServiceClassId })));
     callback(sony ? sony.portId : portList[0] ? portList[0].portId : "");
   });
-  ses.setPermissionCheckHandler((_wc, permission) => permission === "serial" || permission === "clipboard-sanitized-write");
-  ses.setDevicePermissionHandler((details) => details.deviceType === "serial");
+  ses.setPermissionCheckHandler((_wc, permission) => permission === "serial" || permission === "hid" || permission === "clipboard-sanitized-write");
+  // USB HID: only the gaming headset dongles listed in hid-allow.cjs; every other HID device (mice, keyboards) is refused.
+  ses.setDevicePermissionHandler((details) => details.deviceType === "serial" || (details.deviceType === "hid" && hidAllowed(details.device)));
+  ses.on("select-hid-device", (event, details, callback) => {
+    event.preventDefault();
+    const found = details.deviceList.find(hidAllowed);
+    callback(found ? found.deviceId : null);
+  });
 
   ipcMain.handle("bridge:start", () => startBridge());
   ipcMain.handle("bridge:send", (_e, line) => {

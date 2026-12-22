@@ -3,6 +3,7 @@
 // "family" marks shared app/series evidence rather than a model-specific guide.
 // An empty list means no reliable comparison, never a zero denominator.
 import { labels } from "./desktop-settings.js";
+import { HID_SPECS } from "../protocol/hid/specs.js";
 
 const profiles = new Map();
 function app(name, ...common) {
@@ -187,3 +188,6 @@ sennheiser("momentumtw4", "noise ambient eq custom fit find firmware", "https://
 const earfun = app("EarFun Audio", "https://apps.apple.com/us/app/earfun-audio/id1612795156");
 earfun("earfun-airpro4", "eq custom hd find firmware", "https://www.notebookcheck.net/EarFun-Air-Pro-4-wireless-earbuds-review-Solid-sound-ANC-and-some-quirks-on-a-budget.1185965.0.html", true);
 earfun("earfun-freepro3 earfun-airs", "eq firmware", "https://apps.apple.com/us/app/earfun-audio/id1612795156", true);
+
+// USB gaming headsets are set up with the makers' PC software, not a phone app: no phone comparison.
+app("No phone app comparison")(Object.keys(HID_SPECS).join(" "), null, "https://github.com/Sapd/HeadsetControl");
