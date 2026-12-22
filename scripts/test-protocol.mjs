@@ -2348,6 +2348,11 @@ const HW_FRAMES = {
   for (const url of Object.values(LINKS)) assert.match(url, /^https:\/\//);
   ok("LDAC setup guide (statuses, unknown format, two devices, unsupported models, demo)");
 }
+{
+  const shown = previewModels();
+  for (const m of shown) assert.equal(searchModels(m.name, shown)[0]?.name, m.name, `searching "${m.name}" finds it first`);
+  ok("search: a full model name always comes first");
+}
 await testNewBrands({ ok, sleep });
 await testHid({ ok });
 

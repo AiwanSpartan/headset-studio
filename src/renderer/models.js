@@ -485,9 +485,10 @@ export function searchModels(text, list) {
   const words = text.trim().split(/\s+/).map(norm).filter(Boolean);
   if (!words.length) return [];
   const all = norm(text), starts = (m) => norm(m.name).startsWith(all);
+  const same = (m) => m.name.toLowerCase() === text.trim().toLowerCase(); // "Arctis 7+" is not "Arctis 7"
   return list
     .filter((m) => { const hay = `${norm(m.brand + m.name + m.id)} ${m.kind === "earbuds" ? "earbuds buds inear earphones" : "headphones headset overear"} ${m.tags || ""}`; return words.every((w) => hay.includes(w)); })
-    .sort((a, b) => (starts(b) - starts(a)) || ((b.status === "verified") - (a.status === "verified")) || a.name.localeCompare(b.name));
+    .sort((a, b) => (same(b) - same(a)) || (starts(b) - starts(a)) || ((b.status === "verified") - (a.status === "verified")) || a.name.localeCompare(b.name));
 }
 /** Models people can preview or demo without a headset. */
 export const previewModels = () => Object.values(MODELS).filter((m) => m.preview || !m.generic);
