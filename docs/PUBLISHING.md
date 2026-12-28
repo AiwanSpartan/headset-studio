@@ -10,8 +10,8 @@
 3. This working copy is already at 0.4.4. Tag that tested commit `v0.4.4` once. Skip the usual version bump.
    Verify the setup and portable downloads, blockmap and `latest.yml` in the published GitHub release.
    Deploy the website copy after the files are available. The website reads the release version from GitHub.
-4. Wait for the publisher change in Partner Center. Follow the Microsoft Store instructions below to rebuild
-   package 1.4.4.0 with the approved display name. Check the listing in every language before submitting.
+4. The publisher name in Partner Center is now `HeadsetStudio`, and `package.json` matches it. Follow the Microsoft
+   Store instructions below to build package 1.4.4.0. Check the listing in every language before submitting.
    Promote the Store on the website only after the new version and publisher are visible publicly.
 
 ## GitHub Releases (automatic)
