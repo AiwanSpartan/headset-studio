@@ -17,9 +17,11 @@ const nameLine = (c, M) => (c.kind === "demo" ? "demo" : !c.name ? "not connecte
 export const issueUrl = (M) => `${REPO}/issues/new?template=device-report.yml&title=${encodeURIComponent(`Device report: ${M.generic ? `unlisted ${M.brand} model` : M.name}`)}`;
 
 export async function buildReport() {
-  const c = store.conn;
+  const c = { ...store.conn };
   const M = modelInfo(store.model);
-  const s = store.state;
+  const s = structuredClone(store.state);
+  const known = [...store.known];
+  const hidden = secrets();
   let app = {};
   try { app = (await window.native?.info?.()) || {}; } catch {}
   const lines = [
@@ -39,10 +41,10 @@ export async function buildReport() {
       `- Noise control type: ${s.noiseVariant != null ? "0x" + s.noiseVariant.toString(16) : "unknown"}, codec ${s.codec || "?"}`,
     );
   }
-  lines.push(`- Settings it reported: ${store.known && store.known.size ? [...store.known].map((k) => (typeof k === "number" ? "0x" + k.toString(16) : k)).join(", ") : "none"}`);
+  lines.push(`- Settings it reported: ${known.length ? known.map((k) => (typeof k === "number" ? "0x" + k.toString(16) : k)).join(", ") : "none"}`);
   lines.push("", "<details><summary>State</summary>", "", "```json", JSON.stringify(publicState(s)).slice(0, 2400), "```", "</details>");
   lines.push("", `App ${app.version || "?"} · Electron ${app.electron || "?"} · ${navigator.userAgent.match(/Windows NT [\d.]+/)?.[0] || app.platform || ""}`);
-  return redact(lines.join("\n"), secrets());
+  return redact(lines.join("\n"), hidden);
 }
 
 /** What the headset and the app said to each other: only added when the person ticks the box. */
@@ -59,8 +61,9 @@ export function openReportDialog(toast) {
   const what = h("textarea.rp-what", { placeholder: "What works and what doesn't? (e.g. \"EQ works, noise cancelling switch does nothing\")", "aria-label": "What works and what doesn't", rows: 3 });
   const log = h("textarea.rp-text.rp-log.hidden", { spellcheck: "false", "aria-label": "Technical log" });
   const withLog = h("input", { type: "checkbox" });
+  const sessionLog = buildLog();
   withLog.addEventListener("change", () => {
-    if (withLog.checked && !log.value) log.value = buildLog();
+    if (withLog.checked && !log.value) log.value = sessionLog;
     log.classList.toggle("hidden", !withLog.checked);
   });
   const box = h("div.cd.rp.glass", {},

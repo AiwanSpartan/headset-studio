@@ -1,7 +1,8 @@
 import "./styles.css";
 import { h, icon } from "./ui/dom.js";
-import { runUpdaters, scoped, card } from "./ui/controls.js";
-import { store, subscribe, setUI, actions, log } from "./store.js";
+import { runUpdaters, scoped, card, segmented } from "./ui/controls.js";
+import { store, subscribe, setUI, actions, log, batteryThresholds } from "./store.js";
+import { startTray } from "./tray.js";
 import { createStage } from "./scene/stage.js";
 import { createMeshWorker } from "./scene/mesh-worker-client.js";
 import { createGlbHeadphones, MODEL_FILE, XM4_FILE, XM4_CREDIT, XM4_FINISHES } from "./scene/xm-glb.js";
@@ -30,8 +31,8 @@ import { bridge } from "./transports.js";
 import { sonySpecOf } from "../protocol/sony-models.js";
 import { homeScreen, saveThumb, thumbsToRender } from "./ui/home.js";
 import { openReportDialog } from "./ui/report.js";
+import { compatibilityButton, initCompatibility } from "./ui/compatibility.js";
 import { supportOfDevice } from "./models.js";
-import { updateDevice } from "./devices.js";
 import { hidSoundPanel, hidControlsPanel, hidDevicePanel } from "./ui/hid-panels.js";
 
 const ACCENTS = {
@@ -250,6 +251,7 @@ async function connectTo(target) {
 const home = homeScreen({
   onReport: () => openReportDialog(toast),
   onConnect: (t) => { home.hide(); connectTo(t); },
+  onForget: (id) => actions.forget(id),
   onAdd: () => { home.hide(); connect.open(); },
   onDemo: (model) => { home.hide(); connectTo({ kind: "demo", model, name: `${modelInfo(model).name} (demo)` }); },
   onPreview: () => home.hide(),
@@ -278,7 +280,10 @@ function buildForModel() {
     for (const t of TABS) {
       panels[t.id] = PANEL_BUILDERS[modelInfo(model).driver][t.id](ctx);
       panels[t.id].dataset.tab = t.id;
-      if (t.id === "device") panels[t.id].appendChild(reportCard());
+      if (t.id === "device") {
+        if (window.native?.trayState) panels[t.id].appendChild(batteryAlertCard());
+        panels[t.id].appendChild(reportCard());
+      }
       panelsWrap.appendChild(panels[t.id]);
     }
     dockSlot.innerHTML = "";
@@ -333,6 +338,16 @@ function supportNotice(model) {
   toast(`${s.label}: ${s.hint}`, "warn", 8000);
 }
 
+function batteryAlertCard() {
+  return card("Low battery alert", "battery", { id: "card-alert" },
+    h("p.hint", {}, "Get one alert when a connected headset reaches this level. For earbuds, the lower active bud counts."),
+    segmented({
+      options: batteryThresholds.map(value => ({ value, label: value ? value + "%" : "Off" })),
+      get: () => store.ui.lowBattery, set: actions.setLowBattery,
+    }),
+    h("p.hint", {}, "Right-click the Headset Studio icon in the Windows system tray for quick controls. Choose Hide to tray to keep alerts on while the window is hidden."));
+}
+
 // Shared by every driver: send what the app learned about this headset to the project.
 function reportCard() {
   const M = modelInfo(store.model);
@@ -340,7 +355,8 @@ function reportCard() {
     h("p.hint", {}, supportOfDevice(store.model, store.conn).level === "verified"
       ? "Something not working on your headset? Send a report with what the app sees, so it can be fixed."
       : `${supportOfDevice(store.model, store.conn).label}: ${supportOfDevice(store.model, store.conn).hint} A report from you helps make it work fully.`),
-    h("button.btn.ghost.sm", { type: "button", onclick: () => openReportDialog(toast) }, icon("send", 14), "Report my device"));
+    h("div.btn-row", {}, compatibilityButton(),
+      h("button.btn.ghost.sm", { type: "button", onclick: () => openReportDialog(toast) }, icon("send", 14), "Report my device")));
 }
 
 /* ------------------------------------------------------------------ behaviour */
@@ -487,8 +503,6 @@ subscribe((st, keys, source) => {
   else if (c.status === "connected") stage.hp.setLed(bat.charging ? "charging" : "connected", bat.charging ? "#ff9a3a" : bat.pct != null && bat.pct <= 10 ? "#ff4040" : isSoundcore(st.model) || isSamsung(st.model) || isJbl(st.model) || isBw(st.model) || isHuawei(st.model) || isNothing(st.model) || isGoogle(st.model) || isBose(st.model) || isOpo(st.model) || isXiaomi(st.model) ? "#f4f6ff" : "#3a8cff");
   else stage.hp.setLed("off");
 
-  if (c.status === "connected" && c.deviceId) rememberLive(c.deviceId, st.model, s);
-
   if (c.status !== lastStatus) {
     if (c.status === "connected") {
       stage.celebrate();
@@ -505,20 +519,6 @@ subscribe((st, keys, source) => {
     toast("This headset uses Sony's older protocol, so some settings may not work. Device → Report my device helps add support.", "warn", 7000);
   if (keys.includes("eqBass") && s.eqBass > 0) stage.hp.thump(Math.min(1, s.eqBass / 10));
 });
-
-// Keep the home screen's "last battery / firmware" for this headset current (written at most every few seconds).
-let liveTimer = 0;
-function rememberLive(id, model, s) {
-  if (liveTimer) return;
-  liveTimer = setTimeout(() => {
-    liveTimer = 0;
-    const b = batteryOf(model, s);
-    const battery = b.parts ? { L: b.parts.L, R: b.parts.R, case: b.parts.C } : b.pct != null ? { pct: b.pct } : null;
-    const patch = { battery };
-    if (s.firmware) patch.firmware = s.firmware;
-    if (battery) updateDevice(id, patch);
-  }, 3000);
-}
 
 /* ------------------------------------------------------------------ input */
 
@@ -558,6 +558,7 @@ log("info", "Headset Studio ready. Settings change the 3D preview until a headse
 
 // Start on the home screen: the headsets this PC has used before, one click to connect.
 home.show();
+initCompatibility();
 started = true;
 
 // The loading screen (markup in index.html, splash.js keeps it going before this script runs) waits only for the
@@ -612,6 +613,8 @@ picked = prepare(firstScene, true, (f) => splashUI.progress(0.15 + f * 0.8, f >=
 if (bridge.available) bridge.start().catch((e) => log("warn", "Bridge: " + e.message));
 
 // A new version was downloaded in the background: offer to restart into it.
+if (window.native?.trayState) startTray({ store, subscribe, actions, native: window.native, toast });
+
 if (window.native && window.native.onUpdate) {
   window.native.onUpdate(({ state, version }) => {
     if (state !== "ready") return;

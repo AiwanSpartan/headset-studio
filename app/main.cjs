@@ -1,5 +1,5 @@
 // Electron main process: window, native Bluetooth bridge process, and Web Serial permissions.
-const { app, BrowserWindow, ipcMain, session, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, session, shell, dialog, Tray, Menu } = require("electron");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -166,10 +166,28 @@ app.whenReady().then(() => {
   });
   handle("app:info", () => ({ platform: process.platform, version: app.getVersion(), electron: process.versions.electron }));
 
+  const sharing = require("./sharing.cjs").createSharing({
+    ...require("../dist/compatibility.json"),
+    file: path.join(app.getPath("userData"), "compatibility-consent.json"),
+    version: app.getVersion(),
+    confirm: async (origin) => (await dialog.showMessageBox(win, {
+      type: "question", buttons: ["Keep off", "Turn on sharing"], defaultId: 0, cancelId: 0,
+      message: "Automatically share headset compatibility summaries?",
+      detail: "For current and future real connections, Headset Studio will send the catalogue model and match type, app version, connection type and result, firmware major version, protocol, EQ band count and names of successful or failed feature reads to " + origin +
+        ". The server sees your IP during delivery. The collector keeps counts for up to three calendar months. Turn sharing off anytime under Compatibility.",
+    })).response === 1,
+  });
+  handle("sharing:status", sharing.status);
+  handle("sharing:change", (_e, on) => sharing.change(on));
+  handle("sharing:send", (_e, report) => sharing.send(report));
+
   require("./ldac.cjs")({ handle });
   handle("update:install", () => { if (updateReady) updater.quitAndInstall(true, true); });
 
   createWindow();
+  require("./tray.cjs").installTray({
+    Tray, Menu, win, handle, icon: path.join(__dirname, "..", "dist", "tray.ico"), quit: () => app.quit(),
+  });
   setupAutoUpdate();
 });
 

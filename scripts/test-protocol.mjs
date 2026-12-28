@@ -1011,7 +1011,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 24. Google catalogue
 {
-  const names = { "Pixel Buds Pro": "pixelbudspro", "Pixel Buds Pro 2": "pixelbudspro2", "Google Pixel Buds Pro (Aiwan)": "pixelbudspro", "Pixel Buds A-Series": "google-generic", "Pixel Buds": "google-generic" };
+  const names = { "Pixel Buds Pro": "pixelbudspro", "Pixel Buds Pro 2": "pixelbudspro2", "Google Pixel Buds Pro (Work)": "pixelbudspro", "Pixel Buds A-Series": "google-generic", "Pixel Buds": "google-generic" };
   for (const [n, id] of Object.entries(names)) assert.equal(modelForName(n), id, n);
   assert.equal(MODELS.pixelbudspro.scene, "google-pixel-buds-pro"); assert.equal(MODELS.pixelbudspro2.scene, "google-pixel-buds-pro2");
   for (const id of ["pixelbudspro", "pixelbudspro2", "google-generic"]) {

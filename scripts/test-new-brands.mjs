@@ -140,7 +140,7 @@ export async function testNewBrands({ ok, sleep }) {
   const names = { "AirPods Max": "airpodsmax", "AirPods Pro": "apple-generic", "AirPods": "apple-generic", "MOMENTUM 4": "momentum4", "MOMENTUM TW 4": "momentumtw4", "ACCENTUM Plus": "sennheiser-generic",
     "EarFun Air Pro 4": "earfun-airpro4", "EarFun Air Pro 4+": "earfun-generic", "EarFun Free Pro 3": "earfun-freepro3", "EarFun Air S": "earfun-airs" };
   for (const [name, id] of Object.entries(names)) assert.equal(modelForName(name), id, name);
-  assert.ok(!modelForName("MOMENTUM 3").startsWith("sennheiser") && modelForName("MOMENTUM 3") !== "momentum4", "the MOMENTUM 3 is not claimed");
+  assert.equal(modelForName("MOMENTUM 3"), null, "the MOMENTUM 3 is not claimed");
   for (const id of ["airpodspro3", "momentum4", "earfun-airs"]) assert.ok(BRAND_GROUPS.includes(brandGroup(id)), id);
   ok("Apple (demo only, nothing sent), Sennheiser and EarFun catalogue entries");
 }

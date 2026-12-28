@@ -1,5 +1,20 @@
 # Publishing Headset Studio
 
+## Release checklist for 0.4.3
+
+1. Run `npm test` and `npm run test:site`. Build the installer and portable app with `npm run dist`.
+   Test the update over an existing install, including saved presets, switching between a WH-1000XM6 and
+   Liberty 4 NC, link loss and reconnection, a renamed device, Forget, and separate reports. Check tray
+   noise controls, Hide and restore, and one battery alert at the chosen threshold. Confirm Off persists.
+2. Publish the revised `PRIVACY.md` before distributing the release. Include the new tray, compatibility,
+   collector and test files in the release commit. Keep `HEADSET_COMPATIBILITY_ORIGIN` unset for manual sharing.
+3. This working copy is already at 0.4.3. Tag that tested commit `v0.4.3` once. Skip the usual version bump.
+   Verify the setup and portable downloads, blockmap and `latest.yml` in the published GitHub release.
+   Deploy the website copy after the files are available. The website reads the release version from GitHub.
+4. Wait for the publisher change in Partner Center. Follow the Microsoft Store instructions below to rebuild
+   package 1.4.3.0 with the approved display name. Check the listing in every language before submitting.
+   Promote the Store on the website only after the new version and publisher are visible publicly.
+
 ## GitHub Releases (automatic)
 
 1. Bump the version and tag it: `npm version patch` (or `minor`), then `git push --follow-tags`.
@@ -36,20 +51,32 @@ The Store signs the package itself, so no certificate is needed, and the Store h
    - `Package/Identity/Publisher` (starts with `CN=`) → `publisher`
    - `Package/Properties/PublisherDisplayName` → `publisherDisplayName`
 
-**Each release:**
+**Before each release**
+
+Use **Headset Studio Project** for **Developed by** in each Store listing. **Published by** comes from the
+[Partner Center account](https://learn.microsoft.com/en-us/partner-center/account-settings/partner-center-account-setup).
+Request a public publisher name change through Microsoft support. After approval, copy the exact
+`PublisherDisplayName` from **Product identity** into `build.appx.publisherDisplayName` and rebuild.
+Keep the existing package identity, publisher certificate identity and app ID for updates.
+
+Check the [compatibility reporting setup](COMPATIBILITY.md) before building. Without an HTTPS destination,
+the app offers manual sharing only. Publish the matching privacy policy before distributing the update.
+
 1. `npm run store` → `release/Headset-Studio-<version>.appx`. "AppX is not signed" is expected: the Store signs it.
 2. Partner Center → your app → **Start your submission**:
    - **Packages:** upload the `.appx`.
    - **Properties:** category Utilities & tools. Privacy policy URL:
      `https://github.com/AiwanSpartan/headset-studio/blob/main/PRIVACY.md`
-   - **Age ratings:** complete the questionnaire (no user interaction, no data sharing; reports are posted by the person on GitHub, outside the app).
+   - **Age ratings and privacy:** answer for the actual build. Review the privacy and data collection answers when
+     enabling optional compatibility sharing. Public GitHub reports still require a separate manual post.
    - **Store listing:** text from `docs/store-listing.md`, plus at least one screenshot (1366×768 or larger).
    - **Submission options → restricted capabilities:** explain `runFullTrust`: "Desktop (Electron) app; needs
      full trust to open Bluetooth RFCOMM connections to the user's headphones, through a helper program in the package."
 3. Submit. Certification usually takes 1–3 business days.
 
-**When the Store page is live** (<https://apps.microsoft.com/detail/9NZ8M0B74FG2> opens and shows the app): merge the branch
-`store-live`, which puts the Microsoft Store first on the website and in the README, then publish the website.
+Once the [Store listing](https://apps.microsoft.com/detail/9NZ8M0B74FG2) shows the correct public name and release,
+review the `store-live` branch to put the Store first on the website and in the README. Keep the GitHub downloads
+available. Run `npm run test:site` again before publishing the website.
 
 The Store refuses versions that start with 0, so `scripts/store-version.cjs` numbers the package one major version ahead of
 `package.json`: for example, app 0.4.2 is Store package 1.4.2.0. The app still shows its own version. Each submission needs a higher version

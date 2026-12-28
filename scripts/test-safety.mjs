@@ -137,7 +137,12 @@ ok("report: names, serial numbers and addresses are hidden as text and as raw by
   assert.equal(supportOf("maxwell").level, "unsupported");
   const seen = (name) => supportOfDevice(modelForName(name), { kind: "native", name });
   assert.equal(seen("WH-1000XM6").level, "verified");
-  for (const n of ["Sam's headset", "Logitech K380", "Sony WF-9999"]) assert.equal(seen(n).level, "experimental", `"${n}" is only a guess`);
+  for (const n of ["Sam's headset", "Logitech K380", "Sony WF-9999"]) {
+    assert.equal(modelForName(n), null);
+    assert.equal(seen(n).level, "unsupported");
+    assert.equal(canConnect(modelForName(n)), false);
+  }
+  assert.equal(supportOfDevice("xm6", { kind: "native", name: "Sam's headset" }).level, "experimental");
   console.log("   ", count);
   ok("support levels: the app and the website agree on every model");
 }

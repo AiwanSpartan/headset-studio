@@ -32,11 +32,21 @@ import { openNative, openBle, openWebSerial, openDemo, openHid, bridge } from ".
 import { HidSession, DEFAULT_STATE as HID_DEFAULT } from "../protocol/hid/session.js";
 import { HID_SPECS } from "../protocol/hid/specs.js";
 import { MODELS, DEFAULT_MODEL, modelForName, modelInfo, canConnect, unsupportedReason, isSoundcore, isSamsung, isJbl, isBw, isHuawei, isNothing, isGoogle, isBose, isOpo, isXiaomi, GENERIC_TO_SC } from "./models.js";
-import { rememberDevice, deviceId } from "./devices.js";
+import { rememberDevice, rememberReadings, deviceId, knownDevices, forgetDevice } from "./devices.js";
+import { connectionFailure } from "./compatibility.js";
 
-const LAST_DEVICE = "xm6.lastDevice";
+let pending = null;
 const MY_PRESETS = "xm6.myPresets";
 const LAST_MODEL = "studio.model";
+const LOW_BATTERY = "studio.lowBattery";
+export const batteryThresholds = [0, 10, 20, 30];
+function savedThreshold() {
+  try {
+    const saved = localStorage.getItem(LOW_BATTERY);
+    if (saved != null && batteryThresholds.includes(Number(saved))) return Number(saved);
+  } catch {}
+  return 20;
+}
 
 // Per-driver pieces: the session that speaks the protocol and the state it starts from.
 // Each session is built with the transport and the model id (the Samsung one needs it to pick the message layout).
@@ -54,7 +64,7 @@ export const store = {
   model: savedModel,
   state: freshState(savedModel),
   conn: { status: "idle", kind: null, name: null, address: null, error: null, info: "", service: null },
-  ui: { tab: "sound", explode: false, autoRotate: true, hoverPart: null },
+  ui: { tab: "sound", explode: false, autoRotate: true, hoverPart: null, lowBattery: savedThreshold() },
   known: new Set(),
   logs: [],
   session: null,
@@ -98,6 +108,11 @@ function send(req) { if (connected()) store.session.send(req); }
 /* ------------------------------------------------------------------ actions */
 
 export const actions = {
+  setLowBattery(value) {
+    if (!batteryThresholds.includes(value)) return;
+    try { localStorage.setItem(LOW_BATTERY, String(value)); } catch {}
+    setUI({ lowBattery: value });
+  },
   /** Switch which headset the app shows (only while disconnected, or as part of connect). */
   setModel(model, force = false) {
     if (!MODELS[model] || (model === store.model && !force)) return;
@@ -584,85 +599,124 @@ export const actions = {
 
   /* ---------- connection ---------- */
   listDevices: () => bridge.list(),
-  lastDevice() { try { return JSON.parse(localStorage.getItem(LAST_DEVICE) || "null"); } catch { return null; } },
-
-  async connect(target) {
-    if (store.conn.status === "connecting") return;
-    await actions.disconnect(true);
-    const model = target.model || modelForName(target.name);
-    actions.setModel(model, true);
-    const M = modelInfo(model);
-    setConn({ status: "connecting", kind: target.kind, name: target.name || null, address: target.address || null, error: null, info: target.kind === "hid" ? "Opening the USB dongle…" : "Opening Bluetooth link…" });
-    log("info", `Connecting via ${target.kind}`);
-    let t;
-    try {
-      // Models without a working connection: stop before anything is opened or sent.
-      if (target.kind !== "demo" && !canConnect(model)) throw new Error("UNSUPPORTED:" + model);
-      if (M.driver === "jbl" && target.kind === "native" && M.link === "ble") t = await openBle(target.address, (info) => { setConn({ info }); log("info", info); }, { ...M.ble, name: target.name });
-      else if (M.driver === "jbl" && target.kind === "webserial" && M.link === "ble") throw new Error("JBL-NEEDS-NATIVE");
-      // Bowers & Wilkins: replies come on `response`, requests go to `request` (the optional second "notification"
-      // characteristic isn't opened: the shared transport subscribes to one, and settings are read back after each write).
-      else if (M.driver === "bw" && target.kind === "native") t = await openBle(target.address, (info) => { setConn({ info }); log("info", info); }, { service: M.ble.service, notify: M.ble.response, write: M.ble.request, name: target.name });
-      else if (M.driver === "bw" && target.kind === "webserial") throw new Error("BW-NEEDS-NATIVE");
-      else if (target.kind === "native") t = await openNative(target.address, (info) => { setConn({ info }); log("info", info); }, M.uuids);
-      else if (target.kind === "webserial") t = await openWebSerial(M.uuids);
-      else if (target.kind === "hid") t = await openHid(model);
-      else t = openDemo(model);
-    } catch (e) {
-      setConn({ status: "idle", error: friendlyError(e), info: "" });
-      log("err", "Connect failed: " + e.message);
-      return false;
-    }
-    store.transport = t;
-    const s = new DRIVER_SESSION[M.driver](t, model);
-    store.session = s;
-    store.known = s.known;
-    s.on("log", (l) => log(l.kind, l.text));
-    s.on("state", ({ patch, fromDevice }) => { if (fromDevice) patchState(patch, "device"); });
-    // JBL: a headset only talks to one controller at a time. No answer at all usually means the phone app has it.
-    if (M.driver === "jbl" && target.kind !== "demo") s.on("busy", () => { if (store.session === s) actions.disconnect(true, JBL_BUSY); });
-    t.onClose && t.onClose((why) => {
-      log("warn", "Link closed: " + why);
-      // Some changes (like connection priority) make the headset drop and rejoin: follow it back.
-      if (target.kind === "native") { actions.disconnect(true, null); autoReconnect(target); }
-      else actions.disconnect(true, "The headphones disconnected");
-    });
-    setConn({ status: "connected", service: t.service || null, info: "", name: target.name || (target.kind === "demo" ? `${M.name} (demo)` : M.name) });
-    if (target.kind !== "demo") localStorage.setItem(LAST_DEVICE, JSON.stringify({ kind: target.kind, address: target.address, name: target.name, model }));
-    rememberDevice(target, model);
-    setConn({ deviceId: target.kind === "demo" ? null : deviceId(target) });
-    s.start();
-    return true;
+  lastDevice: () => knownDevices()[0] || null,
+  forget(id) {
+    if (store.conn.deviceId === id || pending?.id === id || store.reconnectToken?.id === id) actions.disconnect();
+    forgetDevice(id);
   },
 
-  async disconnect(silent = false, reason = null) {
-    if (!silent) store.reconnectToken = null; // the user chose to disconnect: stop any auto-reconnect
+  async connect(target, retry = null) {
+    if (pending || (retry && retry !== store.reconnectToken)) return false;
+    if (!retry) store.reconnectToken = null;
+    const id = target.kind === "demo" ? null : deviceId(target);
+    const attempt = pending = { id, cancelled: false };
+    try {
+      return await openConnection(target, attempt);
+    } finally { pending = null; }
+  },
+
+  async disconnect(silent = false, reason = null, dropped = !!reason) {
+    if (!silent) {
+      store.reconnectToken = null;
+      if (pending) pending.cancelled = true;
+    }
     const t = store.transport;
     const s = store.session;
     store.transport = null;
     store.session = null;
     if (s) s.close();
-    if (t) { try { await t.close(); } catch {} }
     if (s || !silent || reason) {
-      setConn({ status: "idle", kind: null, info: "", error: reason, service: null });
+      store.logs.length = 0;
+      setConn({ status: "idle", kind: null, deviceId: null, name: null, address: null, info: "", error: reason, service: null, failure: null, dropped });
       if (!silent) log("info", "Disconnected");
     }
+    if (t) { try { await t.close(); } catch {} }
   },
 };
+
+async function openConnection(target, attempt) {
+  await actions.disconnect(true);
+  if (attempt.cancelled) return false;
+  store.logs.length = 0;
+  const matched = modelForName(target.name);
+  const model = target.kind === "native" ? matched || (target.manualModel && target.model) : target.model;
+  if (!Object.hasOwn(MODELS, model) || !["demo", "native", "hid", "webserial"].includes(target.kind) ||
+      (target.kind !== "demo" && (target.kind === "hid") !== (MODELS[model].driver === "hid")) ||
+      (target.kind === "native" && !matched && MODELS[model].generic)) {
+    setConn({ status: "idle", kind: null, name: null, address: null, deviceId: null, failure: null, info: "",
+      error: "Choose your exact headset model in the connection window first." });
+    return false;
+  }
+  actions.setModel(model, true);
+  const M = modelInfo(model);
+  setConn({ status: "connecting", kind: target.kind, name: target.name || null, address: target.address || null, error: null, failure: null, dropped: false, info: target.kind === "hid" ? "Opening the USB dongle…" : "Opening Bluetooth link…" });
+  log("info", `Connecting via ${target.kind}`);
+  const onInfo = (info) => { if (!attempt.cancelled) { setConn({ info }); log("info", info); } };
+  let t;
+  try {
+    // Models without a working connection: stop before anything is opened or sent.
+    if (target.kind !== "demo" && !canConnect(model)) throw new Error("UNSUPPORTED:" + model);
+    if (M.driver === "jbl" && target.kind === "native" && M.link === "ble") t = await openBle(target.address, onInfo, { ...M.ble, name: target.name });
+    else if (M.driver === "jbl" && target.kind === "webserial" && M.link === "ble") throw new Error("JBL-NEEDS-NATIVE");
+    // Bowers & Wilkins: replies come on `response`, requests go to `request` (the optional second "notification"
+    // characteristic isn't opened: the shared transport subscribes to one, and settings are read back after each write).
+    else if (M.driver === "bw" && target.kind === "native") t = await openBle(target.address, onInfo, { service: M.ble.service, notify: M.ble.response, write: M.ble.request, name: target.name });
+    else if (M.driver === "bw" && target.kind === "webserial") throw new Error("BW-NEEDS-NATIVE");
+    else if (target.kind === "native") t = await openNative(target.address, onInfo, M.uuids);
+    else if (target.kind === "webserial") t = await openWebSerial(M.uuids);
+    else if (target.kind === "hid") t = await openHid(model);
+    else t = openDemo(model);
+  } catch (e) {
+    if (attempt.cancelled) return false;
+    setConn({ status: "idle", error: friendlyError(e), failure: connectionFailure(e.message), info: "" });
+    log("err", "Connect failed: " + e.message);
+    return false;
+  }
+  if (attempt.cancelled) { await t.close(); return false; }
+  store.transport = t;
+  const s = new DRIVER_SESSION[M.driver](t, model);
+  store.session = s;
+  store.known = s.known;
+  s.on("log", (l) => { if (store.session === s) log(l.kind, l.text); });
+  s.on("state", ({ patch, fromDevice }) => {
+    if (store.session !== s || !fromDevice) return;
+    if (attempt.id) {
+      try { rememberReadings(attempt.id, model, s, patch); } catch { /* local storage unavailable */ }
+    }
+    patchState(patch, "device");
+  });
+  // JBL: a headset only talks to one controller at a time. No answer at all usually means the phone app has it.
+  if (M.driver === "jbl" && target.kind !== "demo") s.on("busy", () => { if (store.session === s) actions.disconnect(true, JBL_BUSY); });
+  t.onClose && t.onClose((why) => {
+    if (store.session !== s) return;
+    log("warn", "Link closed: " + why);
+    // Some changes (like connection priority) make the headset drop and rejoin: follow it back.
+    if (target.kind === "native") { actions.disconnect(true, null, true); autoReconnect(target); }
+    else actions.disconnect(true, "The headphones disconnected");
+  });
+  try { rememberDevice(target, model); } catch { /* connection still works without history */ }
+  store.reconnectToken = null;
+  setConn({ status: "connected", deviceId: attempt.id, service: t.service || null, info: "", name: target.name || (target.kind === "demo" ? `${M.name} (demo)` : M.name) });
+  s.start();
+  return true;
+}
 
 Object.assign(actions, extraActions({ store, patchState, send }));
 
 /** Try to rejoin a headset that dropped the link, a few times with growing gaps. */
 async function autoReconnect(target) {
-  const token = (store.reconnectToken = {});
+  const token = (store.reconnectToken = { id: deviceId(target) });
   for (const wait of [2500, 5000, 9000, 15000]) {
     setConn({ status: "idle", error: null, info: "Reconnecting…" });
     await new Promise((r) => setTimeout(r, wait));
     if (store.reconnectToken !== token || store.conn.status === "connected") return;
     log("info", "Reconnecting"); // names and addresses stay out of the log: it can go into a public report
-    if (await actions.connect(target)) return;
+    if (await actions.connect(target, token) || store.reconnectToken !== token) return;
   }
-  if (store.reconnectToken === token) setConn({ status: "idle", info: "", error: "The headphones disconnected. Press Connect when they're back." });
+  if (store.reconnectToken === token) {
+    store.reconnectToken = null;
+    setConn({ status: "idle", info: "", error: "The headphones disconnected. Press Connect when they're back." });
+  }
 }
 
 const JBL_BUSY = "Close the JBL Headphones app on your phone, then try again.";

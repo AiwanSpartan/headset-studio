@@ -7,7 +7,8 @@ body:
     attributes:
       value: |
         Thanks! Most models have never been tried on a real headset, so "it works" is as useful as a problem.
-        In the app, connect the headset, open the **Device** tab and press **Report my device**: it copies a report for you to paste below.
+        For a short summary, open **Compatibility** and select **Copy summary**. For more detail, use **Device → Report my device**.
+        Review what you paste below. GitHub issues are public.
   - type: input
     id: model
     attributes:

@@ -411,9 +411,18 @@ export function connectDialog() {
       const more = (title, rows) => rows.length && list.appendChild(h("details.cd-more", {}, h("summary", {}, `${title} (${rows.length})`), ...rows));
       ready.forEach((d) => list.appendChild(row(d)));
       more("Not supported yet", unsupported.map(offRow));
-      more("Other paired devices", other.map(row));
+      const choices = demos.filter(m => !m.generic && m.driver !== "hid").sort((a, b) => a.name.localeCompare(b.name));
+      more("Other paired devices", other.map(d => {
+        const select = h("select.cd-model", { "aria-label": "Headset model for " + d.name },
+          h("option", { value: "" }, "Choose headset model"),
+          choices.map(m => h("option", { value: m.id }, m.name)));
+        const button = h("button.btn.ghost.sm", { type: "button", disabled: true, onclick: () =>
+          go({ kind: "native", address: d.address, name: d.name, model: select.value, manualModel: true }) }, "Connect");
+        select.addEventListener("change", () => { button.disabled = !select.value; });
+        return h("div.cd-dev", {}, h("div.cd-dev-text", {}, h("b", {}, d.name), select), button);
+      }));
       if (!devs.length) status.textContent = "No paired Bluetooth devices found.";
-      else if (!ready.length) status.textContent = "None of your paired devices is a headset the app can connect to.";
+      else if (!ready.length) status.textContent = other.length ? "Renamed your headset? Choose its exact model under Other paired devices." : "No supported headsets found.";
     } catch (e) {
       list.innerHTML = "";
       status.textContent = "Couldn't read paired devices: " + e.message;

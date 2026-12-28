@@ -41,8 +41,11 @@ class Bridge {
           if (cmd === "ERR" && rest.startsWith("compile")) { off(); this.ready = null; reject(new Error(rest)); }
           if (cmd === "EXIT") { off(); this.ready = null; reject(new Error("Bridge exited (" + rest + ")")); }
         });
-        native.bridgeStart().then((ok) => { if (!ok) { off(); this.ready = null; reject(new Error("Native bridge is Windows-only")); } });
-        setTimeout(() => { off(); reject(new Error("Bridge did not start in time")); }, 20000);
+        native.bridgeStart().then((ok) => { if (!ok) { off(); this.ready = null; reject(new Error("Native bridge is Windows-only")); } })
+          .catch(e => { off(); this.ready = null; reject(e); });
+        setTimeout(() => {
+          if (off()) { this.ready = null; reject(new Error("Bridge did not start in time")); }
+        }, 20000);
       });
     }
     return this.ready;
@@ -62,17 +65,21 @@ class Bridge {
 
   async list() {
     await this.start();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const out = [];
+      const fail = e => { clearTimeout(timer); off(); reject(e); };
+      const timer = setTimeout(() => fail(new Error("Reading paired devices timed out. Try Refresh.")), 20000);
       const off = this._wait((cmd, rest) => {
         if (cmd === "DEV") {
           const [addr, nameHex = ""] = rest.split(" ");
           const bytes = Uint8Array.from((nameHex.match(/../g) || []).map((h) => parseInt(h, 16)));
           out.push({ address: addr, name: new TextDecoder().decode(bytes) || addr });
         }
-        if (cmd === "LISTED") { off(); resolve(out); }
+        if (cmd === "LISTED") { clearTimeout(timer); off(); resolve(out); }
+        if (cmd === "EXIT") fail(new Error("Bluetooth bridge stopped. Try Refresh."));
+        if (cmd === "ERR" && rest.startsWith("list:")) fail(new Error("Check Windows Bluetooth settings and try Refresh."));
       });
-      native.bridgeSend("LIST");
+      native.bridgeSend("LIST").then(ok => { if (!ok) fail(new Error("Bluetooth bridge unavailable. Try Refresh.")); }, fail);
     });
   }
 
@@ -82,11 +89,20 @@ class Bridge {
     return new Promise((resolve, reject) => {
       const off = this._wait((cmd, rest) => {
         if (cmd === "INFO") onInfo && onInfo(rest);
-        if (cmd === "CONNECTED") { off(); resolve(rest.split(" ")[1]); }
-        if (cmd === "ERR" && rest.startsWith("connect")) { off(); reject(new Error(rest.replace(/^connect:\s*/, ""))); }
+        if (cmd === "CONNECTED") {
+          const [connected, service] = rest.split(" ");
+          off();
+          if (connected.toLowerCase() !== address.replace(/[:-]/g, "").toLowerCase()) {
+            native.bridgeSend("CLOSE");
+            reject(new Error("The paired device changed. Refresh the device list and try again."));
+          } else resolve(service);
+        }
+        if (cmd === "ERR" && /^(ble)?connect:/.test(rest)) { off(); reject(new Error(rest.replace(/^(ble)?connect:\s*/, ""))); }
         if (cmd === "EXIT") { off(); reject(new Error("Bridge stopped")); }
       });
-      native.bridgeSend(command || "CONNECT " + address + (uuids && uuids.length ? " " + uuids.join(",") : ""));
+      native.bridgeSend(command || "CONNECT " + address + (uuids && uuids.length ? " " + uuids.join(",") : ""))
+        .then(ok => { if (!ok) { off(); reject(new Error("Bluetooth bridge unavailable. Refresh the device list and try again.")); } },
+          e => { off(); reject(e); });
     });
   }
 }
@@ -101,7 +117,7 @@ export async function openNative(address, onInfo, uuids) {
     send: (bytes) => native.bridgeSend("TX " + hex(bytes)),
     onData: (cb) => (bridge.dataCb = cb),
     onClose: (cb) => (bridge.closeCb = cb),
-    close: () => { bridge.closeCb = null; return native.bridgeSend("CLOSE"); },
+    close: () => { bridge.dataCb = bridge.closeCb = null; return native.bridgeSend("CLOSE"); },
   };
 }
 
@@ -137,7 +153,7 @@ export async function openBle(address, onInfo, gatt) {
     send: (bytes, opts = {}) => native.bridgeSend((opts.noResponse ? "TXNR " : "TX ") + hex(bytes)),
     onData: (cb) => (bridge.dataCb = cb),
     onClose: (cb) => (bridge.closeCb = cb),
-    close: () => { bridge.closeCb = null; return native.bridgeSend("CLOSE"); },
+    close: () => { bridge.dataCb = bridge.closeCb = null; return native.bridgeSend("CLOSE"); },
   };
 }
 

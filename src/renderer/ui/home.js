@@ -2,10 +2,11 @@
 // last-known state sit beside it, and a carousel along the bottom picks between the headsets this PC has
 // connected to before and the demo devices.
 import { h, icon } from "./dom.js";
-import { knownDevices, forgetDevice, ago } from "../devices.js";
-import { modelInfo, previewModels, unsupportedModels, unsupportedReason, sceneOf, BRAND_GROUPS, brandGroup, searchModels, supportOf, supportOfDevice } from "../models.js";
+import { knownDevices, HOME_SELECTION as SEL_KEY, ago } from "../devices.js";
+import { modelInfo, modelForName, previewModels, unsupportedModels, unsupportedReason, sceneOf, BRAND_GROUPS, brandGroup, searchModels, supportOf, supportOfDevice } from "../models.js";
 import { desktopSettings } from "../../site/desktop-settings.js";
 import { supportBadge } from "./support-badge.js";
+import { compatibilityButton } from "./compatibility.js";
 import { bridge } from "../transports.js";
 
 const THUMB_KEY = (scene) => `studio.thumb.${scene}`;
@@ -13,7 +14,6 @@ const THUMB_REV_KEY = "studio.thumb.rev";
 // Bump when a scene's visible geometry or its thumbnail presentation changes.
 export const THUMB_REV = 5;
 const SHIPPED = typeof __THUMBS__ !== "undefined" ? __THUMBS__ : []; // scenes whose picture comes with the app
-const SEL_KEY = "studio.homeSel";
 /** Save a rendered picture of a 3D scene ("overear", "earbuds", ...) for the carousel. */
 export function saveThumb(scene, url) { try { if (url) localStorage.setItem(THUMB_KEY(scene), url); } catch {} }
 /** Scenes that need a picture drawn this launch: the ones that don't ship with one (or whose finish was changed: `own`). */
@@ -54,7 +54,7 @@ function shortBattery(b) {
  * onDemo(model): start a simulated headset. onPreview(): just open the studio.
  * onShowcase(model): show this model in the 3D scene. onVisible(open): the home screen opened or closed.
  */
-export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onShowcase, onVisible }) {
+export function homeScreen({ onConnect, onAdd, onForget, onDemo, onPreview, onReport, onShowcase, onVisible }) {
   const wm = h("div.hm-wm");
   const info = h("div.hm-info");
   const counter = h("div.hm-count");
@@ -134,6 +134,7 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     wm,
     info,
     h("div.hm-top", {},
+      compatibilityButton(),
       h("button.btn.ghost.sm", { type: "button", onclick: () => onPreview() }, icon("cube", 15), "Open studio without connecting")),
     h("div.hm-bottom", {},
       filter,
@@ -182,10 +183,12 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
     select(items[(i + dir + items.length) % items.length].key);
     rail.querySelector(".hm-tile.on")?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
   }
+  const needsModel = (d) => d.kind === "native" && !d.manualModel && !modelForName(d.name);
   function go(it = current()) {
     if (!it) return;
     if (it.type === "demo") onDemo(it.model);
-    else onConnect({ kind: it.d.kind, address: it.d.address, name: it.d.name, model: it.d.model });
+    else if (needsModel(it.d)) onAdd();
+    else onConnect({ kind: it.d.kind, address: it.d.address, name: it.d.name, model: it.d.model, manualModel: it.d.manualModel });
   }
 
   function infoFor(it, index, total) {
@@ -205,10 +208,11 @@ export function homeScreen({ onConnect, onAdd, onDemo, onPreview, onReport, onSh
           h("div.hm-stat-label", {}, icon("bt", 13), "Bluetooth"),
           h("div.hm-stat-value", {}, isPaired ? "Paired with this PC" : "Not paired here")));
       const forget = h("button.btn.ghost.hm-ghost", { type: "button", title: "Remove it from this list. You can add it again any time." }, icon("trash", 15), "Forget");
-      forget.addEventListener("click", () => { forgetDevice(it.d.id); sel = null; render(); const c = current(); if (c && onShowcase) onShowcase(c.model); });
-      actions = [h("button.btn.primary.hm-go", { type: "button", onclick: () => go(it) }, icon("link", 17), "Connect", h("span.hm-go-key", {}, "Enter")), forget];
+      forget.addEventListener("click", () => { onForget(it.d.id); sel = null; render(); const c = current(); if (c && onShowcase) onShowcase(c.model); });
+      actions = [h("button.btn.primary.hm-go", { type: "button", onclick: () => go(it) }, icon("link", 17), needsModel(it.d) ? "Choose model" : "Connect", h("span.hm-go-key", {}, "Enter")), forget];
       note = isPaired === false ? "Windows doesn't list it as paired. Pair it in Bluetooth settings first, then connect." : "Turn it on, then connect. Settings sync both ways.";
       if (it.d.kind === "hid") note = "Plug in its USB dongle, turn the headset on, then connect.";
+      if (needsModel(it.d)) note = "Find your headset under Other paired devices and choose its exact model before connecting.";
     } else {
       const known = items.filter((x) => x.type === "device").length;
       eyebrow = known ? "Demo · no headphones needed" : "Welcome · try a demo";

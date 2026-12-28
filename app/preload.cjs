@@ -3,6 +3,15 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("native", {
   isElectron: true,
   info: () => ipcRenderer.invoke("app:info"),
+  trayState: (data) => ipcRenderer.invoke("tray:state", data),
+  onTrayAction: (cb) => {
+    const fn = (_e, action) => cb(action);
+    ipcRenderer.on("tray:action", fn);
+    return () => ipcRenderer.removeListener("tray:action", fn);
+  },
+  sharingStatus: () => ipcRenderer.invoke("sharing:status"),
+  changeSharing: (on) => ipcRenderer.invoke("sharing:change", on),
+  shareSummary: (report) => ipcRenderer.invoke("sharing:send", report),
   readAsset: (rel) => ipcRenderer.invoke("asset:read", rel),
   bridgeStart: () => ipcRenderer.invoke("bridge:start"),
   bridgeSend: (line) => ipcRenderer.invoke("bridge:send", line),

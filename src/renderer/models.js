@@ -468,6 +468,7 @@ export const SUPPORT = {
 };
 const supportCache = {};
 export function supportOf(id) {
+  if (!Object.hasOwn(MODELS, id)) return SUPPORT.unsupported;
   return (supportCache[id] ??= (() => {
     const m = modelInfo(id);
     if (demoOnly(m)) return SUPPORT.unsupported;
@@ -548,7 +549,7 @@ export function modelForName(name = "") {
   if (DRIVERS.xiaomi.family.test(name)) return "xiaomi-generic";
   if (DRIVERS.jbl.family.test(name)) return looksLikeEarbuds(name) ? "jbl-generic-buds" : "jbl-generic";
   if (DRIVERS.sony.family.test(name)) return looksLikeEarbuds(name) ? "sony-generic-buds" : "sony-generic";
-  return DEFAULT_MODEL;
+  return null;
 }
 /** 3 = a known product, 2 = a known family, 0 = something else. Used to sort the device list. */
 export function matchScore(name = "") {

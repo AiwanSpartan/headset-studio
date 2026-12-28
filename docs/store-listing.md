@@ -2,11 +2,14 @@
 
 **Name:** Headset Studio
 
-**Short description (≤ 100 chars):**
-Control your wireless headphones from your PC, with a live 3D model of your headset.
+**Developed by** Headset Studio Project
+
+**Short description** (keep it under 100 characters: the Store cuts it off after two lines)
+
+Tune your headphones’ EQ, adjust noise cancellation and check battery levels on Windows.
 
 **Description:**
-Headset Studio lets you change your headphones' settings from your Windows PC instead of your phone.
+Headset Studio is a free, open-source app for compatible Bluetooth headphones, earbuds and USB gaming headsets. Explore a live 3D model of your headset and change its settings from your Windows PC. Available controls vary by model.
 
 Tested on real hardware:
 • Sony WH-1000XM6
@@ -26,7 +29,9 @@ What you can do:
 • See battery levels, codec and firmware at a glance
 • Explore an interactive 3D model of your headset that reacts to every setting
 
-Your headsets are remembered, so reconnecting is one click. There are no accounts, ads or tracking.
+Your headsets are remembered, so reconnecting is one click. There are no accounts or ads.
+You can review and share an optional compatibility summary to help improve support for your model.
+Automatic sharing is off by default and only available in builds with a reporting server.
 The app doesn't play or stream sound: Windows does that.
 
 Headset Studio is an independent, open-source project and is not affiliated with Sony, Anker (soundcore) or any other
@@ -35,4 +40,9 @@ Product names are trademarks of their owners.
 
 **Search terms:** headphones, earbuds, equalizer, noise cancelling, bluetooth, WH-1000XM6, soundcore
 
-**What's new (first release):** First Microsoft Store release.
+**What's new in 0.4.3**
+
+Check battery levels and change supported noise modes from the Windows system tray. Set a low battery alert at
+10%, 20% or 30%, or turn it off. You can now choose the model of a renamed headset before connecting.
+Switching devices keeps battery history and diagnostic logs separate. Review an optional compatibility summary
+before sharing it.

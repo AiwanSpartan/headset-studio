@@ -65,6 +65,10 @@ Most models are **Experimental**: built from other people’s research and not y
 
 ## Things to try
 
+- **Use the Windows system tray.** Right-click the headset icon to check battery, change supported noise modes, disconnect or hide the window. Click the icon to bring it back. Closing the window quits the app.
+- **Set a low battery alert.** Open **Device → Low battery alert** or use the tray menu. Choose Off, 10%, 20% (default) or 30%. The app uses the lower active earbud and ignores the charging case. Alerts work while the app is running and a real headset reports battery levels.
+- **Connect a renamed headset.** Under **Other paired devices**, choose the exact model and then **Connect**. Use **Forget** on the home screen to remove its saved entry.
+
 - **Hear dialogue more clearly.** On either verified headset, open **Sound → Equalizer → Sound for → TV shows** and choose **Clear dialogue**. This changes the headset’s equalizer. On the XM6, **Custom 1** and **Custom 2** stay intact.
 - **Check a gesture.** In the Liberty 4 NC demo, open **Controls** and tap a stem on the 3D model to see what the tap does.
 - **Explore the hardware.** Press `E` to spread the 3D model into its parts. Press `E` again to put it back together and `R` to reset the camera.
@@ -112,7 +116,9 @@ npm start
 
 ## Privacy
 
-No account or telemetry. Your device history, saved equalizer presets and appearance settings stay on your PC. The installed GitHub version checks GitHub Releases for updates. [Read the privacy policy](PRIVACY.md).
+No account required. Device history, saved equalizer presets and appearance settings stay on your PC. The installed GitHub version checks GitHub Releases for updates.
+
+Open **Compatibility** on the home screen or under **Device** to review a short, model-specific summary. You can copy it for a public GitHub issue. Builds with a [reporting server](docs/COMPATIBILITY.md) also offer automatic sharing, off by default. You can turn it off at any time. [Read the privacy policy](PRIVACY.md).
 
 ## Credits
 

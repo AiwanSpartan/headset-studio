@@ -47,4 +47,5 @@ The full step-by-step procedure, including the checks that caught past mistakes,
   confirmation.
 - Credit protocol sources in the [technical reference](docs/technical-reference.md#credits).
   This GPL-3.0-or-later project accepts GPL and AGPL sources. Avoid code under incompatible licenses.
-- No telemetry.
+- Keep compatibility sharing optional and off by default. Never include identifiers, raw logs or user settings.
+  Changes to the reporting fields require a schema bump, fresh consent, updated disclosures and [tests](scripts/test-compatibility.mjs).

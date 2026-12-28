@@ -40,6 +40,7 @@ jobs:
       - name: Build and publish
         run: npm run release
         env:
+          HEADSET_COMPATIBILITY_ORIGIN: ${{ vars.HEADSET_COMPATIBILITY_ORIGIN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish the release
         if: startsWith(github.ref, 'refs/tags/v')
