@@ -187,7 +187,7 @@ const SONY_BUDS_MORE_HOTSPOTS = { ...SONY_BUDS_HOTSPOTS, mics: { label: "Microph
 for (const id of ["sony-wfxm3", "sony-linkbuds-ring", "sony-linkbuds-open", "sony-linkbuds-fit", "sony-wfc700n"]) HOTSPOTS_BY_SCENE[id] = SONY_BUDS_MORE_HOTSPOTS;
 // The other Sony headphones (WH-1000XM3, ULT WEAR, CH720N, XB910N) use the over-ear labels, with the microphones leading to noise control.
 const SONY_OVEREAR_MORE_HOTSPOTS = { ...HOTSPOTS_BY_SCENE.overear, mics: { label: "Microphones", sub: "Noise cancelling & ambient sound", tab: "sound", card: "card-noise" } };
-for (const id of ["sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n"]) HOTSPOTS_BY_SCENE[id] = SONY_OVEREAR_MORE_HOTSPOTS;
+for (const id of ["overear-xm4", "sony-xm3", "sony-ult-wear", "sony-ch720n", "sony-xb910n"]) HOTSPOTS_BY_SCENE[id] = SONY_OVEREAR_MORE_HOTSPOTS;
 // soundcore models other than the Liberty 4 NC (the plain "earbuds" scene): cards are in ui/liberty-panels.js and are shown per model.
 const SC_BUDS_HOTSPOTS = {
   touch: { label: "Touch control", sub: "Noise control cycle", tab: "controls", card: "card-cycle" },

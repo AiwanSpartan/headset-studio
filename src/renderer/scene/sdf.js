@@ -54,13 +54,78 @@ export const union = (k, ...fs) => (x, y, z) => fs.reduce((d, f, i) => (i === 0 
 export const subtract = (a, b, k = 0) => (x, y, z) => smax(a(x, y, z), -b(x, y, z), k);
 export const intersect = (a, b, k = 0) => (x, y, z) => smax(a(x, y, z), b(x, y, z), k);
 
+/* ------------------------------------------------------------------ moulded floors */
+/**
+ * Height offsets for the floor of a tray, so it is never a dead-flat sheet: it rises to `crown` in the middle and dips by
+ * `moat` along the walls. hw/hd: half-width and half-depth of the floor.
+ */
+export const relief = (hw, hd, { crown = 0.026, moat = 0.02, reach = 0.11 } = {}) => {
+  const m = Math.min(hw, hd);
+  return (x, z) => {
+    const n = Math.min(1, Math.cbrt(Math.abs(x / hw) ** 3 + Math.abs(z / hd) ** 3)); // 0 in the middle, 1 at the walls
+    return crown * (1 - n * n) - moat * Math.exp(-((((1 - n) * m) / reach) ** 2));
+  };
+};
+/** A shape whose floor (or ceiling) follows a relief. */
+export const moulded = (f, h) => (x, y, z) => f(x, y - h(x, z), z);
+/** The inside of a lid with a softly domed ceiling: `drop` lower at the walls than in the middle. */
+export const domedCeiling = (cavity, hw, hd, drop = 0.03) => (x, y, z) => cavity(x, y + drop * Math.min(1.2, (x / hw) ** 2 + (z / hd) ** 2), z);
+
 /* ------------------------------------------------------------------ meshing */
+/**
+ * Sort triangles into material groups, cutting the ones that straddle a border along it, so the line between two
+ * finishes is smooth rather than a saw edge of whole triangles. pos and nrm are plain arrays; the cuts add vertices to them.
+ */
+export function splitByClass(pos, nrm, tris, classify) {
+  const at = (i) => classify(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) || 0;
+  const count = pos.length / 3;
+  const cls = new Uint8Array(count);
+  for (let i = 0; i < count; i++) cls[i] = at(i);
+  const buckets = [], cuts = new Map();
+  const put = (m, a, b, c) => (buckets[m] ||= []).push(a, b, c);
+  const p = [0, 0, 0, 0, 0, 0];
+  const lerpTo = (a, b, t) => {
+    for (let k = 0; k < 3; k++) { p[k] = pos[a * 3 + k] + (pos[b * 3 + k] - pos[a * 3 + k]) * t; p[k + 3] = nrm[a * 3 + k] + (nrm[b * 3 + k] - nrm[a * 3 + k]) * t; }
+  };
+  // The vertex where the edge a-b crosses the border (shared by the two triangles on that edge).
+  const cut = (a, b) => {
+    if (a > b) [a, b] = [b, a];
+    const key = a * count + b;
+    let v = cuts.get(key);
+    if (v != null) return v;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 9; i++) {
+      const t = (lo + hi) / 2;
+      lerpTo(a, b, t);
+      if ((classify(p[0], p[1], p[2], p[3], p[4], p[5]) || 0) === cls[a]) lo = t; else hi = t;
+    }
+    lerpTo(a, b, (lo + hi) / 2);
+    const l = Math.hypot(p[3], p[4], p[5]) || 1;
+    v = pos.length / 3;
+    pos.push(p[0], p[1], p[2]);
+    nrm.push(p[3] / l, p[4] / l, p[5] / l);
+    cuts.set(key, v);
+    return v;
+  };
+  for (let t = 0; t < tris.length; t += 3) {
+    let a = tris[t], b = tris[t + 1], c = tris[t + 2];
+    if (cls[a] === cls[b] && cls[b] === cls[c]) { put(cls[a], a, b, c); continue; }
+    if (cls[a] !== cls[b] && cls[b] !== cls[c] && cls[a] !== cls[c]) { put(cls[a], a, b, c); continue; } // three finishes meet: leave it whole
+    // Turn the triangle so that a is the odd one out.
+    if (cls[a] === cls[c]) [a, b, c] = [b, c, a]; else if (cls[a] === cls[b]) [a, b, c] = [c, a, b];
+    const ab = cut(a, b), ac = cut(a, c);
+    put(cls[a], a, ab, ac);
+    put(cls[b], ab, b, c);
+    put(cls[b], ab, c, ac);
+  }
+  return buckets;
+}
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
 
 /**
  * Mesh the surface f = 0 inside [min, max] with cells of size `step` (surface nets), snap the vertices onto
  * the surface and give them smooth normals from the field's gradient.
- * classify(cx, cy, cz, nx, ny, nz) → material index per triangle (makes geometry groups).
+ * classify(x, y, z, nx, ny, nz) → material index at a point (makes geometry groups, cut cleanly along their borders).
  */
 export function sdfGeometry(f, min, max, step, { classify = null, mix = null, uvScale = 3 } = {}) {
   const nx = Math.ceil((max[0] - min[0]) / step) + 1;
@@ -111,7 +176,7 @@ export function sdfGeometry(f, min, max, step, { classify = null, mix = null, uv
     out[0] /= l; out[1] /= l; out[2] /= l;
   };
   const g = [0, 0, 0];
-  const nrm = new Float32Array(pos.length);
+  const nrm = new Array(pos.length);
   for (let p = 0; p < pos.length; p += 3) {
     for (let it = 0; it < 2; it++) {
       const d = f(pos[p], pos[p + 1], pos[p + 2]);
@@ -152,6 +217,8 @@ export function sdfGeometry(f, min, max, step, { classify = null, mix = null, uv
     quad(cell[cat(i - 1, j - 1, k)], cell[cat(i, j - 1, k)], cell[cat(i, j, k)], cell[cat(i - 1, j, k)]);
   }
 
+  const buckets = classify ? splitByClass(pos, nrm, tris, classify) : null;
+
   // Box-projected UVs (for fine grain bump maps).
   const uv = new Float32Array((pos.length / 3) * 2);
   for (let p = 0, q = 0; p < pos.length; p += 3, q += 2) {
@@ -172,16 +239,7 @@ export function sdfGeometry(f, min, max, step, { classify = null, mix = null, uv
     geo.setAttribute("aMix", new THREE.Float32BufferAttribute(m, 1));
   }
 
-  if (!classify) { geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(tris), 1)); return geo; }
-  // Sort triangles into material groups.
-  const buckets = [];
-  for (let t = 0; t < tris.length; t += 3) {
-    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3;
-    const m = classify(
-      (pos[a] + pos[b] + pos[c]) / 3, (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3,
-      (nrm[a] + nrm[b] + nrm[c]) / 3, (nrm[a + 1] + nrm[b + 1] + nrm[c + 1]) / 3, (nrm[a + 2] + nrm[b + 2] + nrm[c + 2]) / 3) || 0;
-    (buckets[m] ||= []).push(tris[t], tris[t + 1], tris[t + 2]);
-  }
+  if (!buckets) { geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(tris), 1)); return geo; }
   const total = buckets.reduce((n, l) => n + (l ? l.length : 0), 0);
   const index = new Uint32Array(total);
   let at0 = 0;

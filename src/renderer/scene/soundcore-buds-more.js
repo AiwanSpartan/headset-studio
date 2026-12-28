@@ -16,7 +16,8 @@ import * as THREE from "three";
 import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
-import { sdfGeometry, surfacePoint, ellipsoid, sphere, capsule, roundBox, smin, smax } from "./sdf.js";
+import { sdfGeometry, surfacePoint, ellipsoid, sphere, capsule, roundBox, smin, smax, relief, moulded, domedCeiling } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const GRAIN = grainTexture(512, 0.7);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -150,18 +151,7 @@ function driverGroup(M, reg) {
 }
 /** A dome ear tip pointing down -X with a closed back (the Liberty tips), `w` the dome radius, `len` its length. */
 function earTip(M, reg, { w = 0.062, len = 0.12, r0 = 0.044, oval = 1.12, mouth = 0.036 } = {}) {
-  const g = new THREE.Group();
-  const prof = [new THREE.Vector2(0.03, 0)];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    prof.push(new THREE.Vector2(r0 + w * Math.sin(Math.min(1, (1 - t) / 0.75) * Math.PI * 0.5) * (0.8 + 0.2 * Math.min(1, t * 5)), t * len));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 48).rotateZ(Math.PI / 2), M.tip), "tips");
-  tip.scale.set(1, 1, oval);
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(mouth, 28).rotateY(-Math.PI / 2), M.nozzleMesh);
-  mesh.position.x = -len - 0.002;
-  g.add(tip, mesh);
-  return g;
+  return solidEarTip(reg, { material: M.tip, mesh: M.nozzleMesh, radius: r0 + w, length: len, core: r0 * 1.1, mouth, scale: [1, oval] });
 }
 function placeTip(tipGroup, from, to, push = 0.01) {
   const d = new THREE.Vector3().subVectors(to, from).normalize();
@@ -437,7 +427,7 @@ function wellFields(S, C, HB) {
     return (x, y, z) => {
       const lx = b0 * x + b4 * y + b8 * z + b12, ly = b1 * x + b5 * y + b9 * z + b13, lz = b2 * x + b6 * y + b10 * z + b14;
       const rr = Math.hypot(lx, ly, lz);
-      return rr > S.R ? rr - S.R + 0.04 : S.cut(lx, ly, lz);
+      return rr > S.R ? rr - S.R + 0.12 : S.cut(lx, ly, lz);
     };
   };
   const L = mk("L"), R = mk("R");
@@ -460,8 +450,9 @@ function caseShapes(v, S) {
   const slab = slabOf(plan, 0, H, rr);
   const outer = (x, y, z) => slab(x, y, z) - (dome ? dome * Math.max(0, Math.min(1, (y - HB) / LH)) * Math.max(0, 1 - (x / hw) ** 2 - (z / hd) ** 2 * 0.4) : 0);
   const planIn = planOf(hw - T, hd - T, n);
-  const cavity = slabOf(planIn, HB - 0.2, H - T - 0.01, Math.max(0.02, rr - T));
-  const deck = slabOf(planIn, HB - DECK_DROP, HB + 0.2, 0.01);
+  const cavity = domedCeiling(slabOf(planIn, HB - 0.2, H - T - 0.01, Math.max(0.02, rr - T)), hw - T, hd - T, 0.02);
+  const floor = relief(hw - T, hd - T, C.led === "display" ? { crown: 0.008, moat: 0.006 } : {}); // the display needs a nearly level spot
+  const deck = moulded(slabOf(planIn, HB - DECK_DROP, HB + 0.2, 0.024), floor);
   const wells = wellFields(S, C, HB);
   const usb = roundBox(0, HB * 0.42, -hd, 0.048, 0.015, 0.03, 0.013);
   const bar = C.led === "display" ? roundBox(0, HB - 0.1, hd, 0.19, 0.018, 0.04, 0.016) : null;
@@ -469,14 +460,14 @@ function caseShapes(v, S) {
   const base = (x, y, z) => {
     let d = smax(outer(x, y, z), y - (HB - g), 0.02);
     d = smax(d, -deck(x, y, z), 0.02);
-    d = smax(d, -Math.max(wells(x, y, z), outer(x, y, z) + 0.045), 0.012);
+    d = smax(d, -Math.max(wells(x, y, z), outer(x, y, z) + 0.045), 0.045);
     d = smax(d, -usb(x, y, z), 0.003);
     if (bar) d = smax(d, -bar(x, y, z), 0.004);
     if (screen) d = smax(d, -screen(x, y, z), 0.003);
     return d;
   };
   const lid = (x, y, z) => smax(smax(outer(x, y, z), HB + g - y, 0.022), -cavity(x, y, z), 0.024);
-  return { C, HB, outer, base, lid, cavity, deck, wells };
+  return { C, HB, outer, base, lid, cavity, deck, wells, floor };
 }
 
 function buildCase(v, S, M, reg) {
@@ -486,7 +477,7 @@ function buildCase(v, S, M, reg) {
   // Inner surfaces (cavity, tray, wells) are told from the outside by the shapes that cut them, which keeps the seam line smooth.
   const classify = (x, y, z) => (SH.cavity(x, y, z) < 0.007 ? 1 : 0);
   // The base's classification: 2 marks a trim band under the lid seam.
-  const classifyBase = (x, y, z, nx, ny, nz) => (SH.deck(x, y, z) < 0.007 || SH.wells(x, y, z) < 0.012 ? 1 : (C.band && y > HB - 0.075 ? 2 : 0));
+  const classifyBase = (x, y, z, nx, ny, nz) => (SH.deck(x, y, z) < 0.007 || SH.wells(x, y, z) < 0.022 ? 1 : (C.band && y > HB - 0.075 ? 2 : 0));
   const pad = 0.03;
   const baseGeo = cached(`scmore-${v}-case`, () => sdfGeometry(SH.base, [-hw - pad, -pad, -hd - pad], [hw + pad, HB + 0.02, hd + pad], STEP_CASE, { classify: classifyBase }));
   const lidGeo = cached(`scmore-${v}-lid`, () => sdfGeometry(SH.lid, [-hw - pad, HB - 0.02, -hd - pad], [hw + pad, H + dome + 0.05, hd + pad], STEP_CASE, { classify }).translate(0, -HB, hd));
@@ -537,7 +528,7 @@ function buildCase(v, S, M, reg) {
     // Two small indicator lights in the tray, beside the front of each well.
     for (const x of [-0.19, 0.19]) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.012, 14, 10), ledMat());
-      m.position.set(x, HB - DECK_DROP + 0.002, hd - 0.17);
+      m.position.set(x, HB - DECK_DROP + 0.002 + SH.floor(x, hd - 0.17), hd - 0.17);
       m.scale.y = 0.4;
       m.userData.part = "case";
       caseGroup.add(m);

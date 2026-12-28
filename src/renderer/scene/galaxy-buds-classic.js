@@ -13,6 +13,7 @@ import { grainTexture } from "./textures.js";
 import { touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
 import { sdfGeometry, surfacePoint, sphere, capsule, roundBox, roundSlab, smin, smax } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const GRAIN = grainTexture(512, 0.7);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -192,28 +193,10 @@ function budShape(v) {
 
 /** Ear tip pointing down -X: dome-shaped silicone with a mouth, a mesh grille deep inside and a short collar. */
 function earTip(M, reg) {
-  const g = new THREE.Group();
+  const g = solidEarTip(reg, { material: M.silicone, mesh: M.grille, radius: 0.115, length: 0.115, core: 0.058, mouth: 0.038, at: 0.018, scale: [1, 0.8] });
   const collar = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.07, 0.03, 32).rotateZ(Math.PI / 2), M.silicone), "tips");
   collar.position.x = -0.012;
   g.add(collar);
-  const L = 0.1, prof = [];
-  for (let i = 0; i <= 20; i++) { // outer skin, base to rim
-    const t = i / 20;
-    prof.push(new THREE.Vector2(0.07 + 0.05 * Math.sin(Math.min(1, t * 1.12) * Math.PI * 0.68) * (1 - 0.28 * t * t), t * L));
-  }
-  for (let i = 1; i <= 8; i++) { // rim curls inwards to the mouth
-    const t = i / 8;
-    prof.push(new THREE.Vector2(0.115 - t * 0.075, L - Math.sin(t * Math.PI) * 0.01 - t * 0.012));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 56).rotateZ(Math.PI / 2), M.silicone), "tips");
-  tip.position.x = -0.03;
-  tip.scale.z = 0.8;
-  g.add(tip);
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.036, 28).rotateY(-Math.PI / 2), M.grille); // nozzle mesh
-  mesh.position.x = -0.03 - L + 0.018;
-  const throat = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 28, 1, true).rotateZ(Math.PI / 2), M.inner);
-  throat.position.x = mesh.position.x + 0.025;
-  g.add(mesh, throat);
   return g;
 }
 /** A flexible band hugging the body: the stabiliser fin that tucks into the ear. */
@@ -391,8 +374,8 @@ function caseShapes(v) {
   const usb = roundBox(0, HB - 0.042, hd * 0.52, 0.05, 0.026, 0.012, 0.01);
   const notch = roundBox(0, HB - 0.045, hd + 0.01, 0.19, 0.03, 0.035, 0.03);
   const base = (x, y, z) => {
-    let d = smax(outer(x, y, z), y - (HB - g), 0.008);
-    d = smax(d, -deck(x, y, z), 0.008);
+    let d = smax(outer(x, y, z), y - (HB - g), 0.016);
+    d = smax(d, -deck(x, y, z), 0.016);
     if (d < 0.1 && y > 0.02) d = smax(d, -wellsMix(x, y, z), 0.022);
     d = smax(d, -usb(x, y, z), 0.004);
     d = smax(d, -notch(x, y, z), 0.01);
@@ -408,7 +391,7 @@ function caseShapes(v) {
   };
   const dishL = dish(-0.335), dishR = dish(0.335);
   const lid = (x, y, z) => {
-    let d = smax(smax(outer(x, y, z), HB + g - y, 0.008), -cavity(x, y, z), 0.01);
+    let d = smax(smax(outer(x, y, z), HB + g - y, 0.021), -cavity(x, y, z), 0.016);
     if (y > H - 0.1) d = smax(d, -Math.min(dishL(x, y, z), dishR(x, y, z)), 0.02);
     return d;
   };

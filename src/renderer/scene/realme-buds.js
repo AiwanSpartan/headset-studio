@@ -14,6 +14,7 @@
 import * as THREE from "three";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { createStemBuds, finishScene, stemMaterials, mat, V3, lerp, clamp01, driverGroup } from "./xiaomi-buds.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const plain = (c, r = 0.6) => ({ color: c, roughness: r, bump: 0.1 });
 
@@ -180,20 +181,7 @@ const NB = {
 
 /** The shared silicone ear tip (pointing -X). */
 function barrelTip(M, reg) {
-  const g = new THREE.Group();
-  const prof = [];
-  for (let i = 0; i <= 28; i++) {
-    const t = i / 28;
-    const r = t < 0.5 ? 0.04 + (0.088 - 0.04) * Math.sin((t / 0.5) * Math.PI * 0.5) : 0.04 + (0.088 - 0.04) * Math.sqrt(Math.max(0, 1 - ((t - 0.5) / 0.5) ** 2)) * 0.9 + 0.0;
-    prof.push(new THREE.Vector2(r, t * 0.12));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 40).rotateZ(Math.PI / 2), M.silicone), "tips");
-  tip.position.x = -0.04;
-  g.add(tip);
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.028, 24).rotateY(-Math.PI / 2), M.mesh);
-  hole.position.x = -0.158;
-  g.add(hole);
-  return g;
+  return solidEarTip(reg, { material: M.silicone, mesh: M.mesh, radius: 0.09, length: 0.122, core: 0.042, mouth: 0.034, at: 0.04 });
 }
 
 /** A barrel earbud lying along X: nozzle and tip toward -X, the magnetic back cap (and cable) toward +X. */

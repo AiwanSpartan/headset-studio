@@ -1,18 +1,17 @@
 # Publishing Headset Studio
 
-## Release checklist for 0.4.3
+## Release checklist for 0.4.4
 
 1. Run `npm test` and `npm run test:site`. Build the installer and portable app with `npm run dist`.
    Test the update over an existing install, including saved presets, switching between a WH-1000XM6 and
    Liberty 4 NC, link loss and reconnection, a renamed device, Forget, and separate reports. Check tray
    noise controls, Hide and restore, and one battery alert at the chosen threshold. Confirm Off persists.
-2. Publish the revised `PRIVACY.md` before distributing the release. Include the new tray, compatibility,
-   collector and test files in the release commit. Keep `HEADSET_COMPATIBILITY_ORIGIN` unset for manual sharing.
-3. This working copy is already at 0.4.3. Tag that tested commit `v0.4.3` once. Skip the usual version bump.
+2. If `PRIVACY.md` changed, publish it before distributing the release. Keep `HEADSET_COMPATIBILITY_ORIGIN` unset for manual sharing.
+3. This working copy is already at 0.4.4. Tag that tested commit `v0.4.4` once. Skip the usual version bump.
    Verify the setup and portable downloads, blockmap and `latest.yml` in the published GitHub release.
    Deploy the website copy after the files are available. The website reads the release version from GitHub.
 4. Wait for the publisher change in Partner Center. Follow the Microsoft Store instructions below to rebuild
-   package 1.4.3.0 with the approved display name. Check the listing in every language before submitting.
+   package 1.4.4.0 with the approved display name. Check the listing in every language before submitting.
    Promote the Store on the website only after the new version and publisher are visible publicly.
 
 ## GitHub Releases (automatic)

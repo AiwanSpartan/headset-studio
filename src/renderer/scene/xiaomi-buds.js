@@ -14,7 +14,8 @@ import * as THREE from "three";
 import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
-import { sdfGeometry, surfacePoint, sphere, capsule, roundBox, roundSlab, smin, smax } from "./sdf.js";
+import { sdfGeometry, surfacePoint, sphere, capsule, roundBox, roundSlab, smin, smax, relief, moulded, domedCeiling } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const GRAIN = grainTexture(512, 0.7);
 export const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -89,31 +90,12 @@ const gradient = (f, p) => {
 };
 
 /** Ear tip pointing down -X: a collar and a silicone dome. */
-function earTip(M, reg, { r0 = 0.06, dome = 0.09, len = 0.12, oval = 1, mouth = 0.72 } = {}) {
-  const g = new THREE.Group();
+function earTip(M, reg, { r0 = 0.06, dome = 0.09, len = 0.12, oval = 1 } = {}) {
+  const g = solidEarTip(reg, { material: M.silicone, mesh: M.mesh, radius: dome, length: len, core: r0 * 0.85, mouth: r0 * 0.68, at: 0.05, scale: [1, oval] });
   const nozzle = reg(new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.95, r0, 0.1, 32).rotateZ(Math.PI / 2), M.silicone), "tips");
   nozzle.position.x = -0.03;
   nozzle.scale.z = oval;
   g.add(nozzle);
-  const prof = [];
-  const rEnd = r0 * mouth;
-  for (let i = 0; i <= 32; i++) {
-    const t = i / 32;
-    const r = t < 0.6 ? r0 * 0.95 + (dome - r0 * 0.95) * Math.sin((t / 0.6) * Math.PI * 0.5)
-      : rEnd + (dome - rEnd) * Math.sqrt(Math.max(0, 1 - ((t - 0.6) / 0.4) ** 2));
-    prof.push(new THREE.Vector2(r, t * len));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 48).rotateZ(Math.PI / 2), M.silicone), "tips");
-  tip.position.x = -0.05;
-  tip.scale.z = oval;
-  g.add(tip);
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.7, r0 * 0.7, 0.05, 28, 1, true).rotateZ(Math.PI / 2), M.mesh);
-  sleeve.position.x = -0.05 - len + 0.012;
-  sleeve.scale.z = oval;
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(r0 * 0.58, 24).rotateY(-Math.PI / 2), M.mesh);
-  hole.position.x = sleeve.position.x - 0.014;
-  hole.scale.z = oval;
-  g.add(sleeve, hole);
   return g;
 }
 /** A hard, grille-covered nozzle end (semi-in-ear buds have no silicone tip). */
@@ -323,12 +305,12 @@ function wellFor(cfg, SH) {
   const clear = cfg.case.clear ?? 0.014;
   const one = (x, y, z) => {
     const d0 = Math.hypot(x - c.x, y - c.y, z - c.z) - rho;
-    if (d0 > 0.04) return d0;
+    if (d0 > 0.04) return d0 + 0.12;
     const px = x - P.T.x, py = y - P.T.y, pz = z - P.T.z;
     const lx = e[0] * px + e[4] * py + e[8] * pz, ly = e[1] * px + e[5] * py + e[9] * pz, lz = e[2] * px + e[6] * py + e[10] * pz;
     return Math.min(SH.base(lx, ly, lz), tipCap(lx, ly, lz)) - clear;
   };
-  return (x, y, z) => Math.min(one(x, y, z), one(-x, y, z));
+  return (x, y, z) => smin(one(x, y, z), one(-x, y, z), 0.03);
 }
 
 function caseShapes(cfg, SH) {
@@ -342,25 +324,25 @@ function caseShapes(cfg, SH) {
     const dm = dome ? dome * clamp01((y - HB) / LH) * Math.max(0, 1 - (x / hw) ** 2 - (z / hd) ** 2 * 0.4) : 0;
     return slab(x / s, y, z / s) * s - dm;
   };
-  const cavity = roundSlab(hw - T, hd - T, r - T, HB - 0.2, H - T - 0.01, Math.max(0.02, rr - T));
-  const deck = roundSlab(hw - T, hd - T, r - T, HB - 0.035, HB + 0.2, 0.012);
+  const cavity = domedCeiling(roundSlab(hw - T, hd - T, r - T, HB - 0.2, H - T - 0.01, Math.max(0.02, rr - T)), hw - T, hd - T);
+  const deck = moulded(roundSlab(hw - T, hd - T, r - T, HB - 0.035, HB + 0.2, 0.026), relief(hw - T, hd - T));
   const well = wellFor(cfg, SH);
   const scoop = C.thumb ? ell(V3(0, HB - 0.02, hd + 0.03), 0.27, 0.125, 0.17) : null;
   const tab = C.thumb ? ell(V3(0, HB - 0.01, hd - 0.04), 0.245, 0.1, 0.075) : null;
   const notch = C.notch ? roundBox(0, HB - g, hd, C.notch, 0.011, 0.03, 0.009) : null;
   const usb = roundBox(0, HB * 0.38, -hd, 0.05, 0.015, 0.03, 0.013);
   const base = (x, y, z) => {
-    let d = smax(outer(x, y, z), y - (HB - g), 0.008);
-    d = smax(d, -deck(x, y, z), 0.008);
-    d = smax(d, -Math.max(well(x, y, z), outer(x, y, z) + (C.guard ?? 0.035)), 0.02); // never cut through the skin
+    let d = smax(outer(x, y, z), y - (HB - g), 0.016);
+    d = smax(d, -deck(x, y, z), 0.016);
+    d = smax(d, -Math.max(well(x, y, z), outer(x, y, z) + (C.guard ?? 0.035)), 0.05); // never cut through the skin
     if (tab) d = smin(d, smax(smax(tab(x, y, z), outer(x, y, z), 0.01), (HB - 0.03) - y, 0.008), 0.012);
     if (notch) d = smax(d, -notch(x, y, z), 0.004);
     d = smax(d, -usb(x, y, z), 0.003);
     return d;
   };
   const lid = (x, y, z) => {
-    let d = smax(smax(outer(x, y, z), HB + g - y, 0.008), -cavity(x, y, z), 0.01);
-    if (scoop) d = smax(d, -scoop(x, y, z), 0.01);
+    let d = smax(smax(outer(x, y, z), HB + g - y, 0.016), -cavity(x, y, z), 0.016);
+    if (scoop) d = smax(d, -scoop(x, y, z), 0.02);
     return d;
   };
   return { C, HB, outer, base, lid, deck, cavity, well };
@@ -370,7 +352,7 @@ function buildCase(cfg, SH, M, reg) {
   const S = caseShapes(cfg, SH);
   const { hw, hd, H } = S.C;
   const HB = S.HB;
-  const classifyBase = (x, y, z) => ((S.deck(x, y, z) < 0.006 || S.well(x, y, z) < 0.012) && S.outer(x, y, z) < -0.022 ? 1 : 0);
+  const classifyBase = (x, y, z) => ((S.deck(x, y, z) < 0.006 || S.well(x, y, z) < 0.028) && S.outer(x, y, z) < -0.022 ? 1 : 0);
   const classifyLid = (x, y, z) => (S.cavity(x, y, z) < 0.012 ? 1 : 0);
   const pad = 0.03 + (S.C.belly ?? 0.04) * Math.max(hw, hd); // the belly bulges past the plan outline
   const baseGeo = cached(`${cfg.cachePrefix}-case`, () => sdfGeometry(S.base, [-hw - pad, -pad, -hd - pad], [hw + pad, HB + 0.16, hd + pad], STEP_CASE, { classify: classifyBase }));

@@ -17,7 +17,8 @@ import * as THREE from "three";
 import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
-import { sdfGeometry, surfacePoint, capsule, roundBox, roundSlab, roundRect2, smin, smax } from "./sdf.js";
+import { sdfGeometry, surfacePoint, capsule, roundBox, roundSlab, roundRect2, smin, smax, splitByClass } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const GRAIN = grainTexture(512, 0.7);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -190,7 +191,7 @@ function sparseSdfGeometry(f, min, max, step, { classify = null, mix = null, uvS
     out[0] /= l; out[1] /= l; out[2] /= l;
   };
   const g = [0, 0, 0];
-  const nrm = new Float32Array(pos.length);
+  const nrm = new Array(pos.length);
   for (let p = 0; p < pos.length; p += 3) {
     for (let it = 0; it < 2; it++) {
       const d = f(pos[p], pos[p + 1], pos[p + 2]);
@@ -231,6 +232,8 @@ function sparseSdfGeometry(f, min, max, step, { classify = null, mix = null, uvS
     quad(cell[cat(i - 1, j - 1, k)], cell[cat(i, j - 1, k)], cell[cat(i, j, k)], cell[cat(i - 1, j, k)]);
   }
 
+  const buckets = classify ? splitByClass(pos, nrm, tris, classify) : null;
+
   // Box-projected UVs (for fine grain bump maps).
   const uv = new Float32Array((pos.length / 3) * 2);
   for (let p = 0, q = 0; p < pos.length; p += 3, q += 2) {
@@ -251,16 +254,7 @@ function sparseSdfGeometry(f, min, max, step, { classify = null, mix = null, uvS
     geo.setAttribute("aMix", new THREE.Float32BufferAttribute(m, 1));
   }
 
-  if (!classify) { geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(tris), 1)); return geo; }
-  // Sort triangles into material groups.
-  const buckets = [];
-  for (let t = 0; t < tris.length; t += 3) {
-    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3;
-    const m = classify(
-      (pos[a] + pos[b] + pos[c]) / 3, (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3,
-      (nrm[a] + nrm[b] + nrm[c]) / 3, (nrm[a + 1] + nrm[b + 1] + nrm[c + 1]) / 3, (nrm[a + 2] + nrm[b + 2] + nrm[c + 2]) / 3) || 0;
-    (buckets[m] ||= []).push(tris[t], tris[t + 1], tris[t + 2]);
-  }
+  if (!buckets) { geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(tris), 1)); return geo; }
   const total = buckets.reduce((n, l) => n + (l ? l.length : 0), 0);
   const index = new Uint32Array(total);
   let at0 = 0;
@@ -407,24 +401,7 @@ function budsShape(v = "buds3") {
 
 /** Ear tip pointing along +X: a mushroom dome of dark silicone with its mouth open toward the ear. */
 function earTip(M, reg) {
-  const g = new THREE.Group();
-  const prof = [new THREE.Vector2(0.03, 0)];
-  const L = 0.17;
-  for (let i = 0; i <= 26; i++) {
-    const t = i / 26;
-    prof.push(new THREE.Vector2(0.056 + 0.068 * Math.sin(Math.min(1, t * 1.05) * Math.PI * 0.56) * (0.65 + 0.35 * Math.min(1, t * 4)), t * L));
-  }
-  // The lip curling inward to the mouth.
-  for (let i = 1; i <= 8; i++) {
-    const a = (i / 8) * Math.PI * 0.5;
-    prof.push(new THREE.Vector2(0.118 - 0.032 * Math.sin(a) - 0.026 * (i / 8), L + 0.012 * Math.sin(a) - 0.004));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 56).rotateZ(-Math.PI / 2), M.silicone), "tips");
-  tip.scale.set(1, 1, 0.9); // slightly oval, like the real tips
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.056, 28).rotateY(Math.PI / 2), M.grille);
-  mesh.position.x = L - 0.01;
-  g.add(tip, mesh);
-  return g;
+  return solidEarTip(reg, { material: M.silicone, mesh: M.grille, radius: 0.12, length: 0.172, core: 0.06, mouth: 0.05, wall: 0.02, dir: 1, scale: [1, 0.9] });
 }
 
 function driverGroup(M, reg) {
@@ -564,12 +541,12 @@ function caseShapes(v) {
   const outer = (x, y, z) => { const s = 1 - 0.03 * Math.max(0, Math.min(1, (HB - y) / HB)); return slab(x / s, y, z / s) * s; };
   const cavity = roundSlab(hw - T, hd - T, r - T, HB - 0.2, H - T - 0.01, Math.max(0.03, rr - T));
   const base = (x, y, z) => {
-    let d = smax(outer(x, y, z), y - (HB - g), 0.008);
+    let d = smax(outer(x, y, z), y - (HB - g), 0.016);
     return d;
   };
   // Lid is a genuinely hollow clear shell. The thin lower silver material group becomes its frame;
   // do not union an opaque top plate here, as that reads as a white solid panel under bloom.
-  const lid = (x, y, z) => smax(smax(outer(x, y, z), HB + g - y, 0.008), -cavity(x, y, z), 0.01);
+  const lid = (x, y, z) => smax(smax(outer(x, y, z), HB + g - y, 0.016), -cavity(x, y, z), 0.016);
   return { C, HB, outer, base, lid };
 }
 

@@ -19,7 +19,8 @@ import * as THREE from "three";
 import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
-import { sdfGeometry, surfacePoint, sphere, ellipsoid, capsule, roundCylX, roundBox, roundSlab, smin, smax } from "./sdf.js";
+import { sdfGeometry, surfacePoint, sphere, ellipsoid, capsule, roundCylX, roundBox, roundSlab, smin, smax, relief, moulded } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const GRAIN = grainTexture(512, 0.7);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -169,23 +170,10 @@ function materials(v, finish) {
 
 /** Silicone ear tip pointing down -X (same construction as sony-buds.js). */
 function earTip(M, reg, bulb = 0.055) {
-  const g = new THREE.Group();
+  const g = solidEarTip(reg, { material: M.silicone, mesh: M.inner, ring: M.sleeve, radius: 0.048 + bulb, length: 0.14, core: 0.046, mouth: 0.04, at: 0.035 });
   const nozzle = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 32).rotateZ(Math.PI / 2), M.inner), "tips");
   nozzle.position.x = -0.04;
   g.add(nozzle);
-  const prof = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    prof.push(new THREE.Vector2(0.05 + bulb * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.62), t * 0.14));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 48).rotateZ(Math.PI / 2), M.silicone), "tips");
-  tip.position.x = -0.06;
-  g.add(tip);
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.05, 28, 1, true).rotateZ(Math.PI / 2), M.sleeve);
-  sleeve.position.x = -0.185;
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.03, 24).rotateY(-Math.PI / 2), M.inner);
-  hole.position.x = sleeve.position.x - 0.02;
-  g.add(sleeve, hole);
   return g;
 }
 function placeTip(tipGroup, from, to) {
@@ -587,11 +575,11 @@ function wellFields(S, C, HB) {
     return (x, y, z) => {
       const lx = b0 * x + b4 * y + b8 * z + b12, ly = b1 * x + b5 * y + b9 * z + b13, lz = b2 * x + b6 * y + b10 * z + b14;
       const rr = Math.hypot(lx, ly, lz);
-      return rr > 0.9 ? rr - 0.86 : S.cut(lx, ly, lz);
+      return rr > 0.9 ? Math.max(rr - 0.86, 0.12) : S.cut(lx, ly, lz);
     };
   };
   const L = mk("L"), R = mk("R");
-  return (x, y, z) => Math.min(L(x, y, z), R(x, y, z)) - C.margin;
+  return (x, y, z) => smin(L(x, y, z), R(x, y, z), 0.03) - C.margin;
 }
 
 function caseShapes(v, S) {
@@ -601,13 +589,13 @@ function caseShapes(v, S) {
   const slab = roundSlab(hw, hd, r, 0, H, rr);
   const outer = (x, y, z) => slab(x, y, z) - (dome ? dome * Math.max(0, Math.min(1, (y - HB) / LH)) * Math.max(0, 1 - (x / hw) ** 2) : 0);
   const cavity = roundSlab(hw - T, hd - T, Math.max(0.03, r - T), HB - 0.2, H - T - 0.01, Math.max(0.02, rr - T));
-  const deck = roundSlab(hw - T, hd - T, Math.max(0.03, r - T), HB - DECK_DROP, HB + 0.2, 0.01);
+  const deck = moulded(roundSlab(hw - T, hd - T, Math.max(0.03, r - T), HB - DECK_DROP, HB + 0.2, 0.024), relief(hw - T, hd - T));
   const wells = wellFields(S, C, HB);
   const usb = roundBox(0, HB * 0.42, -hd, 0.048, 0.015, 0.03, 0.013);
   const base = (x, y, z) => {
     let d = smax(outer(x, y, z), y - (HB - g), 0.022);
     d = smax(d, -deck(x, y, z), 0.022);
-    d = smax(d, -Math.max(wells(x, y, z), outer(x, y, z) + 0.045), 0.012); // never cut through the skin
+    d = smax(d, -Math.max(wells(x, y, z), outer(x, y, z) + 0.045), 0.05); // never cut through the skin
     if (C.usb) d = smax(d, -usb(x, y, z), 0.003);
     return d;
   };

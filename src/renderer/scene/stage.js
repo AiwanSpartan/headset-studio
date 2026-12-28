@@ -131,7 +131,7 @@ export function createStage(container, { model = "overear", getState, onPick, on
     ...EXTRA_BUILDERS,
     ...GAMING_BUILDERS,
     overear: createHeadphones,
-    "overear-xm4": createHeadphones, // replaced by the WH-1000XM4 glTF once it loads
+    "overear-xm4": () => createSonyHeadphonesMore("sony-xm3"), // its near twin, until the detailed WH-1000XM4 has loaded
     earbuds: createEarbuds,
     "sony-wfxm5": () => createSonyBuds("wfxm5"),
     "sony-wfxm4": () => createSonyBuds("wfxm4"),

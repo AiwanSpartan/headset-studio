@@ -18,6 +18,7 @@ import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
 import { sdfGeometry, surfacePoint, sphere, capsule, ellipsoid, roundCylX, roundBox, roundSlab, smin, smax } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const STEP_BUD = 0.0056;
@@ -195,18 +196,7 @@ function glassSlab(hw, hh, r, depth) {
 
 /** Silicone ear tip pointing down -X: a dome, closed at the back, slightly oval, with a mesh in its mouth. */
 function earTip(M, reg, s = 1) {
-  const g = new THREE.Group();
-  const prof = [new THREE.Vector2(0.03 * s, 0)];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    prof.push(new THREE.Vector2((0.046 + 0.062 * Math.sin(Math.min(1, (1 - t) / 0.75) * Math.PI * 0.5) * (0.8 + 0.2 * Math.min(1, t * 5))) * s, t * 0.12 * s));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 48).rotateZ(Math.PI / 2), M.silicone), "tips");
-  tip.scale.set(1, 1, 1.1);
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.036 * s, 28).rotateY(-Math.PI / 2), M.micMesh);
-  mesh.position.x = -0.118 * s;
-  g.add(tip, mesh);
-  return g;
+  return solidEarTip(reg, { material: M.silicone, mesh: M.micMesh, radius: 0.106 * s, length: 0.122 * s, core: 0.05 * s, mouth: 0.038 * s, scale: [1, 1.1] });
 }
 
 function placeTip(tipGroup, from, to, gap = 0.01) {
@@ -518,13 +508,13 @@ function caseShapes(v) {
   const wellL = wellShape(C, HB, -1), wellR = wellShape(C, HB, 1);
   const usb = roundBox(0, HB * 0.36, -hd, 0.05, 0.017, 0.03, 0.014);
   const base = (x, y, z) => {
-    let d = smax(outer(x, y, z), y - (HB - g), 0.008);
-    d = smax(d, -deck(x, y, z), 0.01);
+    let d = smax(outer(x, y, z), y - (HB - g), 0.016);
+    d = smax(d, -deck(x, y, z), 0.016);
     d = smax(d, -Math.min(wellL(x, y, z), wellR(x, y, z)), 0.02);
     d = smax(d, -usb(x, y, z), 0.003);
     return d;
   };
-  const lid = (x, y, z) => smax(smax(outer(x, y, z), HB + g - y, 0.008), -cavity(x, y, z), 0.012);
+  const lid = (x, y, z) => smax(smax(outer(x, y, z), HB + g - y, 0.016), -cavity(x, y, z), 0.016);
   return { C, HB, outer, base, lid };
 }
 

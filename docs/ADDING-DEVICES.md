@@ -180,7 +180,7 @@ to "follow a curved shape like the xm5 and the xm6".
 - **The arc curves inward into the cups.** The band is widest a little above the hinges and narrows again
   below that, so the cups tuck in towards the head (a horseshoe, not a ∩ with vertical legs). A first XM4
   fix had a round top but straight-down legs, and the owner pointed out it still wasn't "curving inwards
-  like the xm6". In `scripts/blender/build_xm4.py` this is `HB_BULGE` (1.06, about 26° of inward tilt).
+  like the xm6". `src/renderer/scene/headband-arc.js` builds this arc for every hand-built over-ear model.
   The hinge and cup assembly swings in by the arc's angle at its foot, so the curve flows into the cups.
 - Check it from the front view and in the devices-section render. A row of straight segments shows up as
   visible corners there.
@@ -195,14 +195,19 @@ to "follow a curved shape like the xm5 and the xm6".
      you changed). Credit CC BY authors in the README, the app and the website footer.
    - **GLB:** load it through `src/renderer/scene/xm-glb.js` (`createGlbHeadphones`). Tag each part's role
      (cup, pad, band, slider, touch area) so hotspots, explode and recolouring work.
-   - **FBX or other formats:** convert headless with Blender (`scripts/blender/build_xm4.py` is the
-     example). Tag each part's role **before** splitting objects, because Blender renames parts when it
-     splits them and two XM4 parts ended up mislabelled.
+   - **Fixing a model's shape:** `scripts/blender/refine_xm4.py` is the example. It keeps the original's pads, leather
+     and cup shape, and redraws the headband, arms and yokes from measurements taken off front and side photos. Its input is the first conversion, `xm4.glb` in tag `v0.4.3`.
+   - **FBX or other formats:** convert headless with Blender. Tag each part's role **before** splitting
+     objects, because Blender renames parts when it splits them and two XM4 parts ended up
+     mislabelled.
    - **Recolouring** (the white XM5 became black): change material colours. If the colour is baked into a
      texture, darken the texture so the leather grain and seams survive. Don't just tint it.
 2. **A hand-built model**, when nothing free exists. The Sony earbuds and the Liberty 4 NC are built in
-   code with signed-distance shapes (`src/renderer/scene/sdf.js`, `sony-buds.js`, `earbuds.js`). Shape every
-   part from the references, and add detail: seams, grilles, mic holes, LEDs, pins, light bars.
+   code with signed-distance shapes (`src/renderer/scene/sdf.js`, `sony-buds.js`, `earbuds.js`). Over-ear
+   headphones are swept along one arc (`headband-arc.js`, `sony-headphones-more.js`).
+   Shape every part from the references, and add detail: seams, grilles, mic holes, LEDs, pins, light bars.
+   - **No flat trays.** The floor of a charging case rises around the earbuds and curves up to the rim. Use
+     `moulded()` for the tray and `domedCeiling()` for the inside of the lid, both in `sdf.js`.
 3. **Paid models** (CGTrader and similar): only if the owner buys one. Don't download them otherwise.
 
 ### Problems that already happened, so check for them
@@ -332,6 +337,9 @@ Each line is something the owner had to point out. Don't make them point it out 
 | "fix this screenshot" | The dock overlapped the toolbar, and images were squashed without `height: auto` | Check captures at several window sizes, and keep image aspect ratios |
 | "its lagging every time i switch between models" | Earbud meshes were generated on the page's main thread | Heavy work goes to a worker. Measure frame times |
 | "update app when ur all done" | — | Finish every batch by installing the new release on the owner's PC |
+| "xm4 does not look like this look at references" | A rework smoothed the cups into domes and thinned the band without checking photos | Open front and side photos first, measure them, and compare the render at the same angles |
+| "flat thin rims at the eartips" | Tips were one-sided shells, so they looked paper-thin or hollow | Every silicone tip uses `solidEarTip()` in `ear-tip.js`: a closed shape with a thick rim and lip |
+| "make sure there's no flat surfaces like this" | Case trays were a flat sheet with holes cut in it, and the XM4 still had its source file's stiff shape | Moulded trays and domed lids in `sdf.js`; the XM4 model was refined against photos in `scripts/blender/refine_xm4.py` |
 | "ensure the xm4000 follows a curved shape like the xm5 and the xm6" | The XM4 headband was angular and segmented | Over-ear headbands are one smooth arc ([step 6](#over-ear-headbands-follow-a-smooth-curve)) |
 | "using pinterest for references to ensure highest detail … if none are found online" | — | With no model online, build from Pinterest photos at the highest detail you can |
 | "ensure smooth interaction with this part of the website" | The viewer stuck on "Building model…" and stuttered | Test the viewer by switching models quickly and rotating. Measure frame times |

@@ -18,7 +18,7 @@ export const MODEL_CREDIT = {
   license: "CC Attribution 4.0",
 };
 
-// "Sony WH-1000XM4 - Black and brown" by La_Grekula (CC BY 4.0), converted with scripts/blender/build_xm4.py.
+// "Sony WH-1000XM4 - Black and brown" by La_Grekula (CC BY 4.0), refined with scripts/blender/refine_xm4.py.
 export const XM4_FILE = "models/sony-wh-1000xm4-black-and-brown/source/xm4.glb";
 export const XM4_CREDIT = {
   title: "Sony WH-1000XM4 - Black and brown",

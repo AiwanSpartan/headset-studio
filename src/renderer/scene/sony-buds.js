@@ -14,7 +14,8 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
-import { sdfGeometry, surfacePoint, ellipsoid, sphere, capsule, roundCylX, roundBox, roundSlab, smin, smax } from "./sdf.js";
+import { sdfGeometry, surfacePoint, ellipsoid, sphere, capsule, roundCylX, roundBox, roundSlab, smin, smax, relief, moulded, domedCeiling } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const GRAIN = grainTexture(512, 0.7);
 
@@ -61,6 +62,7 @@ const VARIANTS = {
     body: { color: 0x34363a, roughness: 0.82, bump: 0.2 },
     face: { color: 0x34363a, roughness: 0.82, bump: 0.2 },
     case: { color: 0x37393d, roughness: 0.82, bump: 0.22 },
+    under: 0x1d1e21,
     tip: "silicone",
   },
 };
@@ -98,6 +100,7 @@ function materials(v) {
   return {
     body: mat(V.body),
     face: mat(V.face),
+    under: mat({ ...V.body, color: V.under ?? V.body.color }),
     shell: twoTone(mat(V.body), V.face),
     case: mat(V.case),
     inner: new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 0.85 }),
@@ -113,40 +116,21 @@ function materials(v) {
 }
 
 /** Ear tip pointing down -X: a foam cylinder with a rounded end, or a silicone dome with a coloured sleeve. */
-function earTip(kind, M, reg) {
-  const g = new THREE.Group();
+function earTip(kind, M, reg, size = {}) {
+  const foam = kind === "foam"; // Sony's polyurethane tips: a solid, squarer plug instead of a hollow skirt
+  const g = solidEarTip(reg, {
+    material: foam ? M.foam : M.silicone, mesh: M.inner, ring: M.sleeve, core: 0.046, mouth: 0.04, at: 0.035,
+    ...(foam ? { radius: 0.09, length: 0.172, wall: 0.022, skirt: 0.2, full: 0.62, depth: 0.045 } : { radius: 0.103, length: 0.14 }), ...size,
+  });
   const nozzle = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 32).rotateZ(Math.PI / 2), M.inner), "tips");
   nozzle.position.x = -0.04;
   g.add(nozzle);
-  const prof = [];
-  if (kind === "foam") {
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24;
-      const body = 0.072 + 0.014 * Math.sin(Math.min(1, t / 0.7) * Math.PI * 0.5); // swells slightly toward the ear
-      const cap = t < 0.7 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.7) / 0.3) ** 2));
-      prof.push(new THREE.Vector2(Math.max(0.036, body * (0.45 + 0.55 * cap)), t * 0.17));
-    }
-  } else {
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24;
-      prof.push(new THREE.Vector2(0.05 + 0.055 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.62), t * 0.14));
-    }
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 48).rotateZ(Math.PI / 2), kind === "foam" ? M.foam : M.silicone), "tips");
-  tip.position.x = -0.06;
-  g.add(tip);
-  // The coloured inner sleeve seen down the tip's mouth.
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.05, 28, 1, true).rotateZ(Math.PI / 2), M.sleeve);
-  sleeve.position.x = kind === "foam" ? -0.215 : -0.185;
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.03, 24).rotateY(-Math.PI / 2), M.inner);
-  hole.position.x = sleeve.position.x - 0.02;
-  g.add(sleeve, hole);
   return g;
 }
 
-/** A domed touch overlay for a face of radius a whose surface bulges by `dome`. */
+/** A domed touch overlay for a face of radius a whose surface bulges by `dome` (or follows a height function of u, v). */
 function touchFace(a, b, dome, side) {
-  const t = new THREE.Mesh(ovalDisc(a, b, 2.2, (u, v) => dome * (1 - Math.min(1, u * u + v * v)), { rings: 12, seg: 72 }), touchPanelMaterial([12, 12]));
+  const t = new THREE.Mesh(ovalDisc(a, b, 2.2, typeof dome === "function" ? dome : (u, v) => dome * (1 - Math.min(1, u * u + v * v)), { rings: 12, seg: 72 }), touchPanelMaterial([12, 12]));
   t.rotation.y = Math.PI / 2;
   t.userData.part = "touch";
   t.userData.side = side === "R" ? 1 : 0;
@@ -300,42 +284,48 @@ function budXM4(side, M, reg) {
   return { group: g, head, tipGroup, driverGroup: drv, stemGroup: new THREE.Group(), touch, micMat: ring.material, tipBase: tipGroup.position.x, drvBase: drv.position.x };
 }
 
-// LinkBuds S: a matte ball (the touch surface) blended into a smaller nozzle housing with a crease, a recessed
-// round mesh grille on the housing, silicone tip with a coloured sleeve.
+// LinkBuds S: a wide, softly flattened outer lobe (the touch surface) sitting over a smaller, darker inner housing with a
+// crease where they meet. The housing's chin carries the round mic mesh and, right behind it, the short nozzle.
 function linkShape() {
-  const BC = V3(0.04, 0.06, -0.04), RB = 0.19;
-  const ball = sphere(BC.x, BC.y, BC.z, RB);
-  const HC = V3(-0.07, -0.075, 0.085);
-  const housing = ellipsoid(HC.x, HC.y, HC.z, 0.14, 0.125, 0.145);
-  const sA = V3(-0.13, -0.08, 0.1), sB = V3(-0.232, -0.085, 0.122);
-  const stem = capsule(sA.x, sA.y, sA.z, sB.x, sB.y, sB.z, 0.05);
-  const base = (x, y, z) => smin(smin(ball(x, y, z), housing(x, y, z), 0.028), stem(x, y, z), 0.045);
-  const gDir = V3(0.42, 0.05, 0.9).normalize();
+  const p = 2.7, C = V3(0.045, 0.05, -0.035), A = 0.15, B = 0.196;
+  // A squarish ellipsoid: rounder than a drum, flatter than a ball, and curved everywhere.
+  const lobe = (x, y, z) => {
+    const u = Math.abs(x - C.x) / A, r = Math.hypot(y - C.y, z - C.z), v = r / B;
+    const k = (u ** p + v ** p) ** (1 / p);
+    if (k < 1e-6) return -A;
+    const g = Math.hypot((u / k) ** (p - 1) / A, (v / k) ** (p - 1) / B);
+    return (k - 1) / g;
+  };
+  const face = (r) => A * (1 - Math.min(1, r / B) ** p) ** (1 / p); // height of the outer face at radius r
+  const HC = V3(-0.055, -0.045, 0.045);
+  const housing = ellipsoid(HC.x, HC.y, HC.z, 0.128, 0.142, 0.15);
+  const sA = V3(-0.11, -0.07, 0.07), sB = V3(-0.166, -0.088, 0.095);
+  const stem = capsule(sA.x, sA.y, sA.z, sB.x, sB.y, sB.z, 0.052);
+  const inner = (x, y, z) => smin(housing(x, y, z), stem(x, y, z), 0.06);
+  const base = (x, y, z) => smin(lobe(x, y, z), inner(x, y, z), 0.01);
+  const gDir = V3(0.12, -0.28, 0.95).normalize();
   const G = surfacePoint(base, HC.clone(), gDir, 0.3);
-  const pocket = discAlong(G, gDir, 0.046, 0.009);
+  const pocket = discAlong(G, gDir, 0.04, 0.009);
   const f = (x, y, z) => smax(base(x, y, z), -pocket(x, y, z), 0.005);
-  return { f, BC, RB, G, gDir, sA, sB };
+  const part = (x, y, z) => (inner(x, y, z) < lobe(x, y, z) ? 1 : 0);
+  return { f, part, C, face, G, gDir, sA, sB };
 }
 function budLinkBuds(side, M, reg) {
   const S = linkShape();
-  const geo = cached("linkbuds", () => sdfGeometry(S.f, [-0.3, -0.23, -0.26], [0.26, 0.28, 0.27], STEP_BUD));
+  const geo = cached("linkbuds", () => sdfGeometry(S.f, [-0.28, -0.23, -0.26], [0.23, 0.28, 0.23], STEP_BUD, { classify: S.part }));
   const g = new THREE.Group();
-  const head = reg(new THREE.Mesh(geo, M.body), "touch");
-  const out = V3(1, 0.15, -0.05).normalize();
-  const touch = touchFace(0.14, 0.14, S.RB - Math.sqrt(S.RB * S.RB - 0.14 * 0.14), side);
-  const holder = new THREE.Group();
-  holder.quaternion.setFromUnitVectors(V3(1, 0, 0), out);
-  holder.position.copy(S.BC).addScaledVector(out, Math.sqrt(S.RB * S.RB - 0.14 * 0.14) + 0.0015);
-  holder.add(touch);
+  const head = reg(new THREE.Mesh(geo, [M.body, M.under]), "touch");
+  const touch = touchFace(0.13, 0.13, (u, v) => S.face(0.13 * Math.min(1, Math.hypot(u, v))), side);
+  touch.position.set(S.C.x + 0.0015, S.C.y, S.C.z);
   const micMat = M.darkGrille.clone();
   micMat.emissive = new THREE.Color(0);
-  const grille = reg(faceY(new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.004, 48), micMat), S.gDir), "mics");
+  const grille = reg(faceY(new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.004, 48), micMat), S.gDir), "mics");
   grille.position.copy(S.G).addScaledVector(S.gDir, -0.008);
-  const tipGroup = earTip("silicone", M, reg);
+  const tipGroup = earTip("silicone", M, reg, { radius: 0.12, length: 0.145 });
   placeTip(tipGroup, S.sA, S.sB);
   const drv = driverGroup(M, reg);
-  drv.position.set(-0.1, -0.08, 0.1);
-  g.add(head, holder, grille, tipGroup, drv);
+  drv.position.set(-0.1, -0.06, 0.07);
+  g.add(head, touch, grille, tipGroup, drv);
   return { group: g, head, tipGroup, driverGroup: drv, stemGroup: new THREE.Group(), touch, micMat: grille.material, tipBase: tipGroup.position.x, drvBase: drv.position.x };
 }
 
@@ -403,21 +393,21 @@ function caseShapes(v) {
   const HB = H - LH, T = 0.028, g = 0.005;
   const slab = roundSlab(hw, hd, r, 0, H, rr);
   const outer = (x, y, z) => slab(x, y, z) - (dome ? dome * Math.max(0, Math.min(1, (y - HB) / LH)) * Math.max(0, 1 - (x / hw) ** 2) : 0);
-  const cavity = roundSlab(hw - T, hd - T, r - T, HB - 0.2, H - T - 0.01, Math.max(0.02, rr - T));
-  const deck = roundSlab(hw - T, hd - T, r - T, HB - 0.03, HB + 0.2, 0.01);
+  const cavity = domedCeiling(roundSlab(hw - T, hd - T, r - T, HB - 0.2, H - T - 0.01, Math.max(0.02, rr - T)), hw - T, hd - T);
+  const deck = moulded(roundSlab(hw - T, hd - T, r - T, HB - 0.03, HB + 0.2, 0.024), relief(hw - T, hd - T));
   const [wx, wr, wdepth, wz] = C.well;
   const wellL = ellipsoid(-wx, HB - 0.03, 0, wr, wdepth, wz), wellR = ellipsoid(wx, HB - 0.03, 0, wr, wdepth, wz);
   const usb = roundBox(0, HB * 0.42, -hd, 0.048, 0.015, 0.03, 0.013);
   const notch = roundBox(0, HB - g, hd, 0.075, 0.011, 0.03, 0.009);
   const base = (x, y, z) => {
-    let d = smax(outer(x, y, z), y - (HB - g), 0.008);
-    d = smax(d, -deck(x, y, z), 0.008);
-    d = smax(d, -Math.min(wellL(x, y, z), wellR(x, y, z)), 0.02);
+    let d = smax(outer(x, y, z), y - (HB - g), 0.016);
+    d = smax(d, -deck(x, y, z), 0.016);
+    d = smax(d, -Math.min(wellL(x, y, z), wellR(x, y, z)), 0.05);
     d = smax(d, -usb(x, y, z), 0.003);
     if (C.notch) d = smax(d, -notch(x, y, z), 0.004);
     return d;
   };
-  const lid = (x, y, z) => smax(smax(outer(x, y, z), HB + g - y, 0.008), -cavity(x, y, z), 0.01);
+  const lid = (x, y, z) => smax(smax(outer(x, y, z), HB + g - y, 0.016), -cavity(x, y, z), 0.016);
   return { C, HB, outer, base, lid };
 }
 

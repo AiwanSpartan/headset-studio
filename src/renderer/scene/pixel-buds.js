@@ -14,7 +14,8 @@ import * as THREE from "three";
 import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
-import { sdfGeometry, surfacePoint, ellipsoid, capsule, roundBox, roundRect2, smin, smax } from "./sdf.js";
+import { sdfGeometry, surfacePoint, ellipsoid, capsule, roundBox, roundRect2, smin, smax, relief } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const GRAIN = grainTexture(512, 0.7);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -114,25 +115,10 @@ function materials(v, F) {
 
 /** Silicone ear tip pointing down -X (same construction as sony-buds.js), slightly oval like Google's. */
 function earTip(M, reg, S) {
-  const g = new THREE.Group();
+  const g = solidEarTip(reg, { material: M.silicone, mesh: M.inner, ring: M.sleeve, radius: 0.103, length: 0.14, core: 0.046, mouth: 0.04, at: 0.035, scale: [1, S.tipOval] });
   const nozzle = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 32).rotateZ(Math.PI / 2), M.inner), "tips");
   nozzle.position.x = -0.04;
   g.add(nozzle);
-  const prof = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    prof.push(new THREE.Vector2(0.05 + 0.055 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.62), t * 0.14));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 48).rotateZ(Math.PI / 2), M.silicone), "tips");
-  tip.position.x = -0.06;
-  tip.scale.set(1, 1, S.tipOval);
-  g.add(tip);
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.05, 28, 1, true).rotateZ(Math.PI / 2), M.sleeve);
-  sleeve.position.x = -0.185;
-  sleeve.scale.set(1, 1, S.tipOval);
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.03, 24).rotateY(-Math.PI / 2), M.inner);
-  hole.position.x = sleeve.position.x - 0.02;
-  g.add(sleeve, hole);
   return g;
 }
 function placeTip(tipGroup, from, to) {
@@ -392,11 +378,11 @@ function wellFields(v, S, C, HB) {
     return (x, y, z) => {
       const lx = b0 * x + b4 * y + b8 * z + cx, ly = b1 * x + b5 * y + b9 * z + cy, lz = b2 * x + b6 * y + b10 * z + cz;
       const rr = Math.hypot(lx, ly, lz);
-      return rr > 0.7 ? rr - 0.66 : S.cut(lx, ly, lz);
+      return rr > 0.7 ? Math.max(rr - 0.66, 0.12) : S.cut(lx, ly, lz);
     };
   };
   const L = mk("L"), R = mk("R");
-  return (x, y, z) => Math.min(L(x, y, z), R(x, y, z)) - C.margin;
+  return (x, y, z) => smin(L(x, y, z), R(x, y, z), 0.03) - C.margin;
 }
 
 /** An upright egg: the front outline (rounded rectangle, radius r) extruded through the depth, every edge rounded by rr. */
@@ -416,9 +402,11 @@ function caseShapes(v, S) {
   const cavity = eggSlab(hw - T, H / 2 - T, hd - T, Math.max(0.03, r - T), Math.max(0.02, rr - T), H / 2, C.egg);
   const wells = wellFields(v, S, C, HB);
   const notch = roundBox(0, HB - g, hd, 0.07, 0.012, 0.03, 0.009);
+  // The top is a shallow dish, flush with the rim at its edge.
+  const dish = relief(hw - T, hd - T, { crown: -0.024, moat: 0 });
   const base = (x, y, z) => {
-    let d = smax(outer(x, y, z), y - (HB - g), 0.02);
-    d = smax(d, -Math.max(wells(x, y, z), outer(x, y, z) + 0.03), 0.01); // never cut through the skin
+    let d = smax(outer(x, y, z), y - (HB - g) - dish(x, z), 0.02);
+    d = smax(d, -Math.max(wells(x, y, z), outer(x, y, z) + 0.03), 0.045); // never cut through the skin
     if (C.notch) d = smax(d, -notch(x, y, z), 0.004);
     return d;
   };

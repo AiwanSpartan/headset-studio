@@ -150,7 +150,7 @@ function makeMaterials(V) {
       clearcoat: 0.22, clearcoatRoughness: 0.45, sheen: 0.15, sheenColor: new THREE.Color(0x6c717d), sheenRoughness: 0.6,
     }),
     groove: new THREE.MeshPhysicalMaterial({ color: 0x070708, roughness: 0.55, clearcoat: 0.2 }),
-    seam: new THREE.MeshPhysicalMaterial({ color: 0x090909, roughness: 0.5, clearcoat: 0.3 }),
+    seam: new THREE.MeshStandardMaterial({ color: 0x070708, roughness: 0.95, envMapIntensity: 0.25 }), // deep in a gap: it mustn't catch the light
     pad: new THREE.MeshPhysicalMaterial({
       color: 0x111113, roughness: 0.62, bumpMap: LPAD, bumpScale: 0.55,
       sheen: 0.5, sheenColor: new THREE.Color(0x60646f), sheenRoughness: 0.45, clearcoat: 0.08, clearcoatRoughness: 0.5, envMapIntensity: 0.5,

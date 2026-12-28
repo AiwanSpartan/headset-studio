@@ -7,7 +7,8 @@ import * as THREE from "three";
 import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
-import { sphere, ellipsoid, capsule, roundBox, roundSlab, smin, smax, sdfGeometry, surfacePoint } from "./sdf.js";
+import { sphere, ellipsoid, capsule, roundBox, roundSlab, smin, smax, sdfGeometry, surfacePoint, relief, moulded } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const GRAIN = grainTexture(512, 0.7);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -89,19 +90,7 @@ function budShape() {
 }
 
 function earTip(M, reg) {
-  const g = new THREE.Group();
-  const prof = [new THREE.Vector2(0.03, 0)]; // closed back where it meets the nozzle
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    // A dome: widest by the bud, closing to a narrow mouth at the ear.
-    prof.push(new THREE.Vector2(0.044 + 0.062 * Math.sin(Math.min(1, (1 - t) / 0.75) * Math.PI * 0.5) * (0.8 + 0.2 * Math.min(1, t * 5)), t * 0.12));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 48).rotateZ(Math.PI / 2), M.silicone), "tips");
-  tip.scale.set(1, 1, 1.12); // slightly oval, like the real tips
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.036, 28).rotateY(-Math.PI / 2), M.nozzleMesh);
-  mesh.position.x = -0.118;
-  g.add(tip, mesh);
-  return g;
+  return solidEarTip(reg, { material: M.silicone, mesh: M.nozzleMesh, radius: 0.104, length: 0.122, core: 0.05, mouth: 0.038, scale: [1, 1.12] });
 }
 
 function buildBud(side, M, reg) {
@@ -170,7 +159,7 @@ function caseShapes() {
     return slab(x / s, y, z / s) * s - dome;
   };
   const cavity = roundSlab(hw - T, hd - T, r - T, HB - 0.2, H - T - 0.01, Math.max(0.03, rr - T));
-  const deck = roundSlab(hw - T, hd - T, r - T, HB - 0.035, HB + 0.2, 0.012);
+  const deck = moulded(roundSlab(hw - T, hd - T, r - T, HB - 0.035, HB + 0.2, 0.026), relief(hw - T, hd - T));
   // Sloped wells: the head sits at the back, the stem runs down toward the front.
   const wells = [-0.26, 0.26].map((wx) => {
     const head = ellipsoid(wx, HB - 0.08, -0.17, 0.16, 0.14, 0.17);
@@ -181,14 +170,14 @@ function caseShapes() {
   const bar = roundBox(0, HB - 0.085, hd + 0.02, 0.12, 0.024, 0.06, 0.022);
   const usb = roundBox(0, 0.1, hd + 0.04, 0.05, 0.016, 0.06, 0.014);
   const base = (x, y, z) => {
-    let d = smax(outer(x, y, z), y - (HB - g), 0.008);
-    d = smax(d, -deck(x, y, z), 0.01);
-    d = smax(d, -Math.min(wells[0](x, y, z), wells[1](x, y, z)), 0.025);
+    let d = smax(outer(x, y, z), y - (HB - g), 0.016);
+    d = smax(d, -deck(x, y, z), 0.016);
+    d = smax(d, -Math.min(wells[0](x, y, z), wells[1](x, y, z)), 0.05);
     d = smax(d, -bar(x, y, z), 0.004);
     d = smax(d, -usb(x, y, z), 0.003);
     return d;
   };
-  const lid = (x, y, z) => smax(smax(outer(x, y, z), HB + g - y, 0.008), -cavity(x, y, z), 0.012);
+  const lid = (x, y, z) => smax(smax(outer(x, y, z), HB + g - y, 0.016), -cavity(x, y, z), 0.016);
   return { HB, outer, base, lid };
 }
 

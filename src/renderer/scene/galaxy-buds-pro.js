@@ -14,6 +14,7 @@ import { grainTexture } from "./textures.js";
 import { ovalDisc, touchPanelMaterial } from "./headphones.js";
 import { cached } from "./geo-cache.js";
 import { sdfGeometry, surfacePoint, sphere, capsule, roundBox, roundSlab, union, smin, smax } from "./sdf.js";
+import { solidEarTip } from "./ear-tip.js";
 
 const GRAIN = grainTexture(512, 0.7);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -192,30 +193,12 @@ const faceDist = (f, from, dir, max = 0.4) => surfacePoint(f, from, dir, max);
 
 /** Ear tip pointing down -X: short stem plus a silicone dome (oval when oval != 1). */
 function earTip(M, reg, { r0 = 0.055, dome = 0.088, len = 0.12, oval = 1 } = {}) {
-  const g = new THREE.Group();
-  const nozzle = reg(new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.95, r0, 0.1, 32).rotateZ(Math.PI / 2), M.silicone), "tips");
-  nozzle.position.x = -0.03;
+  const length = Math.max(len, 0.09); // the newer tips are short, but still soft domes
+  const g = solidEarTip(reg, { material: M.silicone, mesh: M.dark, radius: dome, length, core: r0 * 0.9, mouth: r0 * 0.62, at: 0.05 - (length - len) * 0.65, scale: [1, oval] });
+  const nozzle = reg(new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.95, r0, 0.08, 32).rotateZ(Math.PI / 2), M.silicone), "tips");
+  nozzle.position.x = -0.02;
   nozzle.scale.z = oval;
   g.add(nozzle);
-  const prof = [];
-  const rEnd = r0 * 0.72;
-  for (let i = 0; i <= 32; i++) {
-    const t = i / 32;
-    const r = t < 0.6 ? r0 * 0.95 + (dome - r0 * 0.95) * Math.sin((t / 0.6) * Math.PI * 0.5)
-      : rEnd + (dome - rEnd) * Math.sqrt(Math.max(0, 1 - ((t - 0.6) / 0.4) ** 2));
-    prof.push(new THREE.Vector2(r, t * len));
-  }
-  const tip = reg(new THREE.Mesh(new THREE.LatheGeometry(prof, 48).rotateZ(Math.PI / 2), M.silicone), "tips");
-  tip.position.x = -0.05;
-  tip.scale.z = oval;
-  g.add(tip);
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.75, r0 * 0.75, 0.05, 28, 1, true).rotateZ(Math.PI / 2), M.sleeve);
-  sleeve.position.x = -0.05 - len + 0.0;
-  sleeve.scale.z = oval;
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(r0 * 0.6, 24).rotateY(-Math.PI / 2), M.dark);
-  hole.position.x = sleeve.position.x - 0.022;
-  hole.scale.z = oval;
-  g.add(sleeve, hole);
   return g;
 }
 function placeTip(tipGroup, to, dir) {
@@ -529,8 +512,8 @@ function caseShapes(v) {
   const lipFront = roundBox(0, HB - g, hd, 0.08, 0.012, 0.03, 0.009);
   // The hinge neck: the case body is cut away a little either side of the middle at the back.
   const base = (x, y, z) => {
-    let d = smax(outer(x, y, z), y - (HB - g), 0.008);
-    d = smax(d, -deck(x, y, z), 0.008);
+    let d = smax(outer(x, y, z), y - (HB - g), 0.016);
+    d = smax(d, -deck(x, y, z), 0.016);
     d = smin(d, smax(ledge(x, y, z), outer(x, y, z), 0.004), 0.012);
     d = smax(d, -Math.min(wellL(x, y, z), wellR(x, y, z)), 0.03);
     d = smax(d, -usb(x, y, z), 0.003);
@@ -539,7 +522,7 @@ function caseShapes(v) {
   };
   const lidBumps = [ell(V3(-W.x, H - T - 0.005, W.z), W.rx * 0.82, 0.02, W.rz * 0.8), ell(V3(W.x, H - T - 0.005, W.z), W.rx * 0.82, 0.02, W.rz * 0.8)];
   const lid = (x, y, z) => {
-    let d = smax(smax(outer(x, y, z), HB + g - y, 0.008), -cavity(x, y, z), 0.01);
+    let d = smax(smax(outer(x, y, z), HB + g - y, 0.016), -cavity(x, y, z), 0.016);
     d = smax(d, -Math.min(lidBumps[0](x, y, z), lidBumps[1](x, y, z)), 0.012);
     return d;
   };

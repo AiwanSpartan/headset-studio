@@ -40,7 +40,11 @@ Product names are trademarks of their owners.
 
 **Search terms:** headphones, earbuds, equalizer, noise cancelling, bluetooth, WH-1000XM6, soundcore
 
-**What's new in 0.4.3**
+**What's new in 0.4.4**
+
+The WH-1000XM4 has a new, more accurate 3D model, and charging cases are now shaped inside instead of flat.
+
+Also new since 0.4.1:
 
 Check battery levels and change supported noise modes from the Windows system tray. Set a low battery alert at
 10%, 20% or 30%, or turn it off. You can now choose the model of a renamed headset before connecting.
