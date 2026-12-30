@@ -70,13 +70,12 @@ export function homeScreen({ onConnect, onAdd, onForget, onDemo, onPreview, onRe
   search.addEventListener("input", () => {
     query = search.value.trim();
     if (!query) { const m = modelInfo(current()?.model); brand = brandGroup(m.id); }
-    const before = sel;
     collect();
     if (query) sel = items[0]?.key ?? null;
     render();
     rail.scrollLeft = 0;
     clearTimeout(showTimer);
-    if (sel && sel !== before) showTimer = setTimeout(() => { const it = current(); if (it && onShowcase) onShowcase(it.model); }, 250);
+    if (sel) showTimer = setTimeout(() => { const it = current(); if (it && onShowcase) onShowcase(it.model); }, 250);
   });
   search.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && search.value) { e.stopPropagation(); search.value = ""; search.dispatchEvent(new Event("input")); }
