@@ -40,7 +40,11 @@ Product names are trademarks of their owners.
 
 **Search terms:** headphones, earbuds, equalizer, noise cancelling, bluetooth, WH-1000XM6, soundcore
 
-**What's new in 0.4.5**
+**What's new in 0.4.6**
+
+This update only changes the publisher name. The app works the same as before.
+
+New in 0.4.5:
 
 The WH-1000XM4 has a new, more accurate 3D model, and charging cases are now shaped inside instead of flat.
 Searching on the home screen now always shows the 3D model you searched for.

@@ -1,17 +1,18 @@
 # Publishing Headset Studio
 
-## Release checklist for 0.4.5
+## Release checklist for 0.4.6
 
 1. Run `npm test` and `npm run test:site`. Build the installer and portable app with `npm run dist`.
    Test the update over an existing install, including saved presets, switching between a WH-1000XM6 and
    Liberty 4 NC, link loss and reconnection, a renamed device, Forget, and separate reports. Check tray
    noise controls, Hide and restore, and one battery alert at the chosen threshold. Confirm Off persists.
 2. If `PRIVACY.md` changed, publish it before distributing the release. Keep `HEADSET_COMPATIBILITY_ORIGIN` unset for manual sharing.
-3. This working copy is already at 0.4.5. Tag that tested commit `v0.4.5` once. Skip the usual version bump.
+3. This working copy is already at 0.4.6. Tag that tested commit `v0.4.6` once. Skip the usual version bump.
    Verify the setup and portable downloads, blockmap and `latest.yml` in the published GitHub release.
    Deploy the website copy after the files are available. The website reads the release version from GitHub.
-4. The publisher name in Partner Center is now `HeadsetStudio`, and `package.json` matches it. Follow the Microsoft
-   Store instructions below to build package 1.4.5.0. Check the listing in every language before submitting.
+4. Package 1.4.6.0 uses the publisher name `AiwanSpartan`. Upload it only after **Product identity** in Partner Center
+   shows `AiwanSpartan`. The package identity and `CN=` publisher stay the same, so installed copies keep updating. Follow the
+   Microsoft Store instructions below to build it. Check the listing in every language before submitting.
    Promote the Store on the website only after the new version and publisher are visible publicly.
 
 ## GitHub Releases (automatic)
